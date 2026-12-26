@@ -4,7 +4,7 @@ A PC with an 80286, built to fit a Sipeed Tang Nano 20K (GW2AR-18). It is not a 
 the PC/AT: the CPU is real (SPK286), the rest is a small chipset of our own with the
 ports PC software expects. The goal is DOS and games.
 
-Status: work in progress. In simulation the machine boots FreeDOS from an SD card image
+Status: It works, but I haven't been able to do a thorough test. In simulation the machine boots FreeDOS from an SD card image
 (floppy or hard disk). On the board it boots FreeDOS, runs games (Monkey Island, Lotus,
 SkyRoads, Commander Keen 4) and Windows 3.1 in standard mode, with the mouse. Another computer
 can type, read the screen and copy files to and from its disk over the USB cable.
