@@ -203,6 +203,17 @@
      endtask
      function automatic integer reference_base(input integer rm);
          case (rm)
+--- a/sim/unit/spk286_muldiv_lifecycle_tb.sv
++++ b/sim/unit/spk286_muldiv_lifecycle_tb.sv
+@@ -69,7 +69,7 @@
+             7: begin kind=3; narrow=1; dividend=32'h5678FFD1; source=16'h0007; normal_low=16'hFBFA; normal_high=16'h0000; normal_candidate=16'h0000; normal_mask=16'h0000; end
+             default: $fatal(1,"unknown independent arithmetic vector");
+         endcase
+-        steps=kind>=2?32:narrow?8:16;
++        steps=kind<2?2:narrow?9:17;
+         execute_enable=0;reset=1;ready=0;intr=0;nmi=0;hold_request=0;
+         gpr_write_en=0;segment_load_en=0;flags_write_en=0;redirect=0;ip_write_en=0;waits=0;
+         tick();reset=0;
 --- a/sim/unit/spk286_native_tb.sv
 +++ b/sim/unit/spk286_native_tb.sv
 @@ -184,7 +184,7 @@

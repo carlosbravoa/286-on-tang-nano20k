@@ -1,9 +1,12 @@
-# Posted writes
+# A faster SPK286
 
-`posted-writes.patch` changes three files of SPK286 (made on commit f1e4089, MIT): the CPU goes
-on a clock after the bus unit has taken a memory write, as a real 286 does, and does not wait
-for the write to end. `make` applies it to copies of the files in `build/cpu_fast`;
-`ref/SPK286` is not changed. `PLAINCPU=1` builds without it.
+Patches for four files of SPK286 (made on commit f1e4089, MIT). `make` applies them to copies of
+the files in `build/cpu_fast`; `ref/SPK286` is not changed. `PLAINCPU=1` builds without them.
+
+## Posted writes: `posted-writes.patch`
+
+The CPU goes on a clock after the bus unit has taken a memory write, as a real 286 does, and
+does not wait for the write to end.
 
 - `spk286_operand.sv`: a posted write completes a clock after it is accepted. Limits and access
   rights are checked before that, as always, so no fault comes late.
@@ -12,6 +15,19 @@ for the write to end. `make` applies it to copies of the files in `build/cpu_fas
 - `spk286.sv`: the parameter `POSTED_WRITES`, and which writes are posted: not I/O, not while the
   bus is locked, and not those of descriptors, TSS, LOADALL and protected mode interrupts.
 
+## Multiply and divide: `fast-muldiv.patch`
+
+Only `spk286_muldiv.sv`; results, flags and divide errors are the same as before, those of the
+80286's byte `idiv` overflow included.
+
+- Multiply: the FPGA's multiplier in two clocks, not one bit per clock. `mul` reg16 takes 16
+  clocks in the simulator (it was 30; Intel's takes 21).
+- Divide: one step per bit of the quotient, 16 or 8, not always 32. Overflow is seen before the
+  first step. `div` reg16 takes 31 clocks (it was 46; Intel's takes 22).
+
+## The unit tests
+
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
 a write has ended when the instruction ends; with it they wait for the write first. The stages
-that hold the response of a write are left out: there is none.
+that hold the response of a write are left out: there is none. The test of the multiply and
+divide unit's steps has the new number of steps.

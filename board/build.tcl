@@ -17,9 +17,9 @@ set left_out {spk286_task_switch_service.sv spk286_tss_service.sv
               spk286_tss_descriptor_service.sv spk286_task_segment_service.sv}
 set stand_in {spk286_task_switch_service.sv}
 if {$noload} { lappend left_out spk286_loadall_service.sv; lappend stand_in spk286_loadall_service.sv }
-# posted writes: three files of SPK286 patched by make, unless PLAINCPU=1 (see rtl/cpu_fast)
+# posted writes, faster multiply and divide: four files of SPK286 patched by make, unless PLAINCPU=1 (see rtl/cpu_fast)
 set fast {}
-if {![info exists ::env(PLAINCPU)] || $::env(PLAINCPU) eq ""} { set fast {spk286.sv spk286_biu.sv spk286_operand.sv} }
+if {![info exists ::env(PLAINCPU)] || $::env(PLAINCPU) eq ""} { set fast {spk286.sv spk286_biu.sv spk286_operand.sv spk286_muldiv.sv} }
 foreach f [lsort [glob "$spk/rtl/*.sv"]] {
     if {[lsearch $fast [file tail $f]] >= 0} continue
     if {[string match *_pkg.sv $f]} continue

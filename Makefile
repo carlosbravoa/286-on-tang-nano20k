@@ -15,10 +15,11 @@ CPU_OUT += $(S)/rtl/spk286_loadall_service.sv
 CPU_IN  += rtl/cpu_trim/spk286_loadall_service.sv
 endif
 endif
-# Memory writes that do not hold the CPU: three files of SPK286 with a patch (rtl/cpu_fast).
+# A faster CPU (posted writes, multiply and divide): four files of SPK286 with patches (rtl/cpu_fast).
 # PLAINCPU=1 builds them as they are. After changing between the two: make clean-cpu
 ifndef PLAINCPU
-FAST    := spk286.sv spk286_biu.sv spk286_operand.sv
+FAST    := spk286.sv spk286_biu.sv spk286_operand.sv spk286_muldiv.sv
+PATCHES := rtl/cpu_fast/posted-writes.patch rtl/cpu_fast/fast-muldiv.patch
 CPU_OUT += $(addprefix $(S)/rtl/,$(FAST))
 CPU_IN  += $(addprefix build/cpu_fast/,$(FAST))
 endif
@@ -42,14 +43,14 @@ build/hid_table.hex: tools/mkhidtable.py
 	@mkdir -p build
 	python3 $< $@
 
-# all three are made at once; a patch that does not fit stops the build
-build/cpu_fast/spk286_biu.sv build/cpu_fast/spk286_operand.sv: build/cpu_fast/spk286.sv
-build/cpu_fast/spk286.sv: rtl/cpu_fast/posted-writes.patch $(addprefix $(S)/rtl/,spk286.sv spk286_biu.sv spk286_operand.sv)
+# all are made at once; a patch that does not fit stops the build
+$(addprefix build/cpu_fast/,$(filter-out spk286.sv,$(FAST))): build/cpu_fast/spk286.sv
+build/cpu_fast/spk286.sv: $(PATCHES) $(addprefix $(S)/rtl/,$(FAST))
 	@rm -rf build/cpu_fast && mkdir -p build/cpu_fast/rtl
 	cp $(filter %.sv,$^) build/cpu_fast/rtl
-	patch -p1 -F0 -d build/cpu_fast < $<
+	cat $(PATCHES) | patch -p1 -F0 -d build/cpu_fast
 	mv build/cpu_fast/rtl/*.sv build/cpu_fast && rmdir build/cpu_fast/rtl
-	@touch build/cpu_fast/spk286_biu.sv build/cpu_fast/spk286_operand.sv
+	@touch $(addprefix build/cpu_fast/,$(filter-out spk286.sv,$(FAST)))
 
 clean-cpu:
 	rm -rf build/cpu_fast build/sim build/simsys build/obj build/obj_sys

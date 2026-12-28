@@ -1,0 +1,112 @@
+--- a/rtl/spk286_muldiv.sv
++++ b/rtl/spk286_muldiv.sv
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+-// Captured iterative integer arithmetic; no opcode, register or bus owner.
++// Integer arithmetic: a registered multiplier (two clocks, fits a DSP block) and
++// a divider of one quotient bit per clock plus a clock for signs and overflow; no opcode, register or bus owner.
+ `timescale 1ns/1ps
+ module spk286_muldiv (
+     input logic clk, reset, cancel, enable, request_valid,
+@@ -15,16 +16,15 @@
+ );
+     // kind: unsigned product, signed product, unsigned quotient, signed quotient.
+     logic busy_q, divide_q, signed_q, byte_q, negative_q, remainder_negative_q;
+-    logic zero_divisor_q;
++    logic zero_divisor_q, first_q, high_overflow_q;
+     logic [5:0] remaining_q;
+-    logic [31:0] factor_q, product_q, quotient_q;
+-    logic [15:0] multiplier_q, divisor_q, remainder_q;
+-    logic [31:0] normalized_dividend, absolute_dividend, next_product, signed_product;
++    logic [31:0] product_q;
++    logic [15:0] factor_q, quotient_q, multiplier_q, divisor_q, remainder_q;
++    logic [31:0] normalized_dividend, absolute_dividend, signed_product;
+     logic [15:0] normalized_source, absolute_source;
+     logic dividend_negative, source_negative;
+     logic [16:0] shifted_remainder;
+     logic [15:0] reduced_remainder;
+-    logic [31:0] next_quotient;
+     logic [15:0] signed_quotient;
+     logic [15:0] signed_remainder, high_product;
+     logic subtract_divisor, overflow;
+@@ -32,8 +32,8 @@
+     logic [7:0] byte_remainder, byte_quotient, byte_corrected_remainder, byte_corrected_quotient;
+     logic byte_remainder_wrap, byte_overflow_accept;
+     // The captured 286 byte-IDIV overflow path retains an eight-step finite
+-    // quotient. Reuse product storage while the ordinary divider runs; no
+-    // new timing states or external dependencies are introduced.
++    // quotient. It uses the product storage beside the ordinary divider, whose
++    // byte form takes the same eight steps.
+     assign byte_shift = {product_q[14:0],1'b0};
+     assign byte_trial = {divisor_q[7:0],8'd0};
+     assign byte_step = byte_shift >= byte_trial ? byte_shift-byte_trial+16'd1 : byte_shift;
+@@ -60,20 +60,20 @@
+     assign absolute_dividend = dividend_negative ? ((32'd0-normalized_dividend) &
+         (kind[1] ? (operand_byte ? 32'h0000FFFF : 32'hFFFFFFFF) : (operand_byte ? 32'h000000FF : 32'h0000FFFF))) : normalized_dividend;
+     assign absolute_source = source_negative ? ((16'd0-normalized_source) & (operand_byte ? 16'h00FF : 16'hFFFF)) : normalized_source;
+-    assign next_product = product_q + (multiplier_q[0] ? factor_q : 32'd0);
+-    assign signed_product = negative_q ? 32'd0-next_product : next_product;
++    assign signed_product = negative_q ? 32'd0-product_q : product_q;
+     assign high_product = byte_q ? {8'd0,signed_product[15:8]} : signed_product[31:16];
+-    assign shifted_remainder = {remainder_q,quotient_q[31]};
++    assign shifted_remainder = {remainder_q,quotient_q[15]};
+     assign subtract_divisor = shifted_remainder >= {1'b0,divisor_q};
+     assign reduced_remainder = 16'(subtract_divisor ? shifted_remainder-{1'b0,divisor_q} : shifted_remainder);
+-    assign next_quotient = {quotient_q[30:0],subtract_divisor};
+-    assign signed_quotient = negative_q ? 16'd0-next_quotient[15:0] : next_quotient[15:0];
+-    assign signed_remainder = remainder_negative_q ? 16'd0-reduced_remainder[15:0] : reduced_remainder[15:0];
+-    assign overflow = signed_q ? next_quotient > (byte_q ? (negative_q ? 32'd128 : 32'd127) : (negative_q ? 32'd32768 : 32'd32767)) :
+-                                        next_quotient > (byte_q ? 32'd255 : 32'd65535);
++    assign signed_quotient = negative_q ? 16'd0-quotient_q : quotient_q;
++    assign signed_remainder = remainder_negative_q ? 16'd0-remainder_q : remainder_q;
++    // A quotient that does not fit its 8 or 16 bits shows before the first
++    // step: the upper half of the dividend is not below the divisor.
++    assign overflow = high_overflow_q ||
++                      (signed_q && quotient_q > (byte_q ? (negative_q ? 16'd128 : 16'd127) : (negative_q ? 16'd32768 : 16'd32767)));
+     always_ff @(posedge clk) begin
+         if (reset || cancel) begin
+-            busy_q<=0;divide_q<=0;signed_q<=0;byte_q<=0;negative_q<=0;remainder_negative_q<=0;zero_divisor_q<=0;remaining_q<=0;
++            busy_q<=0;divide_q<=0;signed_q<=0;byte_q<=0;negative_q<=0;remainder_negative_q<=0;zero_divisor_q<=0;first_q<=0;high_overflow_q<=0;remaining_q<=0;
+             factor_q<=0;product_q<=0;quotient_q<=0;multiplier_q<=0;divisor_q<=0;remainder_q<=0;
+             response_valid<=0;result_low<=0;result_high<=0;candidate_flags<=0;flags_mask<=0;result_write<=0;arithmetic_fault<=0;
+         end else if (enable) begin
+@@ -81,26 +81,32 @@
+             if (request_valid && request_ready) begin
+                 busy_q<=1;divide_q<=kind[1];signed_q<=kind[0];byte_q<=operand_byte;
+                 negative_q<=dividend_negative ^ source_negative;remainder_negative_q<=dividend_negative;
+-                zero_divisor_q<=absolute_source==0;remaining_q<=kind[1] ? 6'd32 : (operand_byte ? 6'd8 : 6'd16);
+-                factor_q<=absolute_dividend;
++                zero_divisor_q<=absolute_source==0;first_q<=1;high_overflow_q<=0;
++                remaining_q<=kind[1] ? (operand_byte ? 6'd9 : 6'd17) : 6'd2;
++                factor_q<=absolute_dividend[15:0];
+                 product_q<=kind==3 && operand_byte ? {16'd0,dividend[15:0] ^ {16{dividend_negative}}} : 32'd0;
+                 multiplier_q<=absolute_source;
+-                quotient_q<=absolute_dividend;divisor_q<=absolute_source;remainder_q<=0;
++                quotient_q<=operand_byte ? {absolute_dividend[7:0],8'd0} : absolute_dividend[15:0];divisor_q<=absolute_source;
++                remainder_q<=operand_byte ? {8'd0,absolute_dividend[15:8]} : absolute_dividend[31:16];
+                 result_write<=0;arithmetic_fault<=0;candidate_flags<=0;flags_mask<=0;
+             end else if (busy_q) begin
+                 remaining_q<=remaining_q-6'd1;
++                first_q<=0;
++                if (first_q) high_overflow_q<=divide_q && remainder_q >= divisor_q;
+                 if (divide_q) begin
+-                    quotient_q<=next_quotient;remainder_q<=reduced_remainder[15:0];
+-                    if (signed_q && byte_q && remaining_q>24) product_q<={16'd0,byte_step};
++                    if (remaining_q!=1) begin
++                        quotient_q<={quotient_q[14:0],subtract_divisor};remainder_q<=reduced_remainder;
++                        if (signed_q && byte_q) product_q<={16'd0,byte_step};
++                    end
+                 end
+-                else begin product_q<=next_product;factor_q<=factor_q<<1;multiplier_q<=multiplier_q>>1;end
++                else if (first_q) product_q<=factor_q*multiplier_q;
+                 if (remaining_q==1) begin
+                     busy_q<=0;response_valid<=1;
+                     if (divide_q) begin
+                         arithmetic_fault<=zero_divisor_q || (overflow && !byte_overflow_accept);
+                         result_write<=!zero_divisor_q && (!overflow || byte_overflow_accept);
+                         result_low<=byte_overflow_accept ? {byte_corrected_remainder,byte_corrected_quotient} :
+-                                    byte_q ? {signed_remainder[7:0],signed_quotient[7:0]} : signed_quotient[15:0];
++                                    byte_q ? {signed_remainder[7:0],signed_quotient[7:0]} : signed_quotient;
+                         result_high<=byte_q ? 16'd0 : signed_remainder;
+                         // Intel defines no arithmetic FLAGS after DIV/IDIV.
+                         // Preserve them; no historical undefined-bit claim.
