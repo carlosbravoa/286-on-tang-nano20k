@@ -1,0 +1,200 @@
+# The optimisations, and where they leave the specification
+
+The CPU is [SPK286](https://github.com/aitorgomez-net/SPK286), which was checked against captures
+from real 80286 chips. It gives the right results but takes more clocks per instruction than the
+chip, so the machine has been made faster in steps. This file lists every step: what it does, what
+it gained on the board, and how it departs from SPK286 and from a real 80286.
+
+The CPU changes are patches in `rtl/cpu_fast`, applied to a copy of SPK286 when the machine is
+built; `ref/SPK286` is never changed. `make bitstream PLAINCPU=1` builds the machine with SPK286
+as it is. The numbers are from `tests/mbench.asm` and TOPBENCH on the board, 25.3125 MHz, on
+2026-12-28; [benchmarks.md](benchmarks.md) says how they are taken.
+
+## The tags
+
+| Tag | Meaning |
+|---|---|
+| **OUT OF SPEC** | The machine does something a real 80286, or the AT around it, does not do |
+| **TIMING** | Same results, registers, flags, faults and order of bus cycles as SPK286; only the number of clocks changes |
+| **NOT THE CPU** | A change to the machine around the CPU (memory, video) |
+| **AS THE CHIP** | The change brings SPK286 closer to what a real 80286 does |
+
+No step changes a result, a flag or a fault of any instruction: that is checked for each one
+(see "How each step was checked"). What is out of specification is timing and what happens around
+a reset.
+
+## Summary
+
+| Step | Where | Tags | TOPBENCH | Out of spec |
+|---|---|---|---|---|
+| SPK286 as it is | `PLAINCPU=1` | | 43 | |
+| 1. Posted writes | main | TIMING, AS THE CHIP | 46 | A reset drops a write that is still waiting |
+| 2. Multiply and divide | branch `fast-muldiv` | TIMING, **OUT OF SPEC** | 47 | `mul` is faster than the chip |
+| 3. Repeated strings | branch `fast-strings` | TIMING | 50 | no |
+| 4. Between instructions | branch `fast-overlap` | TIMING | 54 | no |
+| 5. Write buffer | branch `fast-fill` | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
+
+Each branch is built on the one before it, so each score includes the steps above it.
+
+## Out of specification for every step
+
+- **No instruction takes Intel's number of clocks.** Most still take more, one takes fewer
+  (step 2). A program that measures time by counting instruction loops runs differently from any
+  real 286. This was already so with SPK286 as it is in this machine.
+- **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
+  `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
+  new numbers of steps. From step 3 on, its `make microcode-audit` fails: the microcode is
+  compiled again and its entries are at other addresses, so traces and captures that name
+  microcode addresses no longer line up.
+- Departures that were there before any of these steps: the 32 KB cache in front of the SDRAM,
+  the 25.3 MHz clock, and the hardware task switch left out of the build (`rtl/cpu_trim`).
+
+## 1. Posted writes: `posted-writes.patch`
+
+**TIMING, AS THE CHIP.** In main since ff9c7a7.
+
+SPK286 holds an instruction until its memory write has ended on the bus. With this patch the
+instruction ends a clock after the bus unit has taken the write, and the write ends while the
+next instruction runs. A real 80286 also overlaps its writes with execution; SPK286 does not.
+
+- Not posted: I/O, writes while the bus is locked, and the writes of descriptors, the TSS,
+  LOADALL and protected mode interrupts.
+- Limits and access rights are checked before the write is taken, so no fault comes late.
+- The next memory or I/O access, an interrupt acknowledge and a bus hold wait until the write is
+  out: the order of bus cycles is the same as before.
+
+| | Before | After |
+|---|---|---|
+| `mov` [si],reg | 10 | 8.1 |
+| `push` + `pop` | 17 | 14.1 |
+| `rep stosw`, per word | 7.1 | 6.1 |
+| `rep movsw`, per word, in the cache | 12.2 | 10.2 |
+
+**Out of spec:** a reset while a write is still waiting drops that write. The reset button and
+the monitor's reset could already cut a write in progress.
+
+A defect of this step, corrected in branch `fast-fill` (8731ae9): a CPU shutdown (triple fault)
+right after a write that waited 10 clocks or more reset the CPU before the write was out. Now
+`pc286_core` starts that reset only when the bus is idle. It was seen in a simulation of the CPU
+alone, never on the board.
+
+## 2. Multiply and divide: `fast-muldiv.patch`
+
+**TIMING, OUT OF SPEC.** Branch `fast-muldiv`.
+
+SPK286 multiplies with one add per bit and divides in 32 steps. Now the multiply is one 16 by 16
+multiplication in a DSP block of the FPGA, over two clocks, and the divide takes one step per bit
+of the quotient: 16, or 8 for bytes. Overflow is seen before the first step.
+
+Results, flags and divide errors are the same as SPK286's, including the flags that Intel leaves
+undefined.
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `mul`, `imul` reg16 | 30 | 16.0 | 21 |
+| `div`, `idiv` reg16 | 46 | 31.0 | 22, 25 |
+
+With step 4 as well: `mul` 14.0, `div` 29.0.
+
+**Out of spec:** `mul` and `imul` take fewer clocks than on the chip. Nothing else here is faster
+than a real 286 at the same clock.
+
+The Intel figures in this file are the 80286 column of appendix D of Randall Hyde's *The Art of
+Assembly Language*, not Intel's own manual. "+n" figures there are per word, after a start of 4 or
+5 clocks; a jump costs 7 to 10 clocks and a return 11 to 14, depending on what comes next.
+
+## 3. Repeated strings: `fast-strings.patch`
+
+**TIMING.** Branch `fast-strings`.
+
+Fewer micro-operations in each turn of `rep movs`, `rep stos` and `rep lods`: the read or the
+store counts CX itself, and the read of `movs` steps DI as it ends.
+
+The bus cycles are the same, and so are CX, SI and DI after a fault or an interrupt in the middle
+of a repeat.
+
+| Per word | Before | After | Intel 80286 |
+|---|---|---|---|
+| `rep movsw`, in the cache | 10.2 | 8.2 | 4 |
+| `rep movsw`, not in the cache | 11.6 | 9.7 | 4 |
+| `rep lodsw`, not in the cache | 9.4 | 8.4 | 5 for one `lodsw` |
+| `rep stosw`, RAM | 6.1 | 6.1 | 3 |
+
+`rep stosw` gains nothing here: each SDRAM write has to end before the next one starts. That is
+what step 5 is for.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 4. Between instructions: `overlap.patch`
+
+**TIMING.** Branch `fast-overlap`.
+
+SPK286 takes a clock for the `END` of an instruction's microcode and one more to report it
+retired, before it takes the next opcode.
+
+- The operation before `END` retires the instruction, where that operation cannot raise an event
+  as it completes (flag `LAST` in the microcode ROM).
+- The next opcode is taken in the clock that reports the last instruction retired, unless a trap
+  or an interrupt is taken there.
+- An empty prefetch queue passes on a byte as it arrives: a clock less after each jump.
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `nop` | 7 | 5.0 | 3 |
+| `mov`, `add` reg,reg | 4 | 3.0 | 2 |
+| `mov` reg,[si] | 11 | 9.0 | 5 |
+| `mov` [si],reg | 8.1 | 6.1 | 3 |
+| `push` + `pop` | 14.1 | 11.1 | 8 |
+| `call` + `ret` | 24.6 | 21.5 | 18 to 24 |
+
+Single-step traps, and the interrupt that must wait one instruction after `STI`, `POPF`,
+`MOV SS` and `POP SS`, were compared with SPK286 on purpose: 147 bus traces, real and protected
+mode, all the same.
+
+**Out of spec:** no functional departure is known. The prefetch queue fills at other moments
+than in SPK286, so a program that changes the instructions just ahead of itself can meet a
+different queue. On a real 286 that depends on timing too.
+
+## 5. Write buffer: in `rtl/sdram_bridge.sv`
+
+**NOT THE CPU, OUT OF SPEC.** Branch `fast-fill`.
+
+A CPU write waits in a 32-bit buffer while the SDRAM is busy, and the next write joins it if it
+is to the same 32 bits: a fill or a copy needs one SDRAM write for two words. CPU reads that miss
+the cache, and reads and writes by the Sound Blaster's DMA and the monitor, go after the waiting
+write, so they always see it. Reads the cache answers already have it.
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `rep stosw`, RAM, per word | 6.1 | 4.0 | 3 |
+| `rep stosw`, mode 13h screen, per word | 6.5 | 4.2 | |
+| `rep stosb`, mode 13h screen, per byte | 6.8 | 4.0 | |
+| `rep movsw`, not in the cache, per word | 9.7 | 9.8 | 4 |
+| RAM fill | 8.3 MB/s | 12.5 MB/s | |
+| Mode 13h screen fill | 8.2 ms | 5.4 ms | |
+
+Copies gain nothing: their time goes in the reads.
+
+**Out of spec:** an AT has no cache and no write buffer in front of its RAM. Two CPU writes can
+reach the memory as one, and the video, which does not wait for the buffer, can show a word one
+fetch late. No program can see either. Like any waiting write, the one in the buffer is lost on
+a reset.
+
+## How each step was checked
+
+| Check | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - |
+| Code read by a second reviewer | yes | yes | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass |
+| Windows 3.1 and games on the board | yes | no | no | no | no |
+
+The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
+the author of the changes in the simulator; the rest on the
+build machine and the board. "-" is not run, or does not apply.
+
+A step that is added goes in this file, with its tags, before it is merged.
