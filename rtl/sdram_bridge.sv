@@ -10,6 +10,8 @@
 // Writes wait for the SDRAM in a buffer of 32 bits: the next write joins the one waiting there
 // if it is to the same 32 bits, so a fill or a copy needs one SDRAM write for two words. Reads
 // of the SDRAM by the CPU, the sound and the monitor go after the write that waits.
+// The video and the planes do not wait for it: the picture may show a word one fetch late, and
+// the planes have addresses of their own (the top 256 KB).
 // Video reads 16 bytes at a time; they stay in vf_rdata until its next read.
 // The Sound Blaster and the monitor read single bytes (a plain SDRAM read; the SDRAM always has
 // what was written). The monitor also writes them: the cache then forgets the line at that place.

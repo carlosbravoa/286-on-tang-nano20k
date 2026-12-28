@@ -350,7 +350,8 @@ module pc286_core #(
         blank_s <= {blank_s[1:0], vid_blank};
         vsync_s <= {vsync_s[1:0], vid_vsync};
         if (rst_cnt_q != 0) rst_cnt_q <= rst_cnt_q - 5'd1;
-        if (kbd_reset_req || (shutdown && rst_cnt_q == 0)) rst_cnt_q <= 5'd31;
+        // (a write that the CPU has not finished yet goes out first: it does not wait for its writes)
+        if (kbd_reset_req || (shutdown && !bus_valid && rst_cnt_q == 0)) rst_cnt_q <= 5'd31;
         if (a20_set) a20_q <= a20_value;
         if (io_wr) begin
             if (sel_p61) p61_q <= io_wdata[1:0];

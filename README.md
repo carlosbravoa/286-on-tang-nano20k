@@ -149,6 +149,7 @@ memory). The same tool talks to the simulator: `build/simsys --pty build/pty ...
   protected mode, sound, the clock, the PC link and its drive B:), and `tests/run.py`, which runs them all
   in the simulator
 - `tests/cputest.asm` a DOS program that checks the CPU on the machine itself (how to build it is in the file)
+- `tests/cputrace/compare.py` runs random programs on the CPU as built and on SPK286 as it comes, and compares the bus cycles
 - `docs/` the PC link guide, [benchmarks](docs/benchmarks.md) against real 286 machines, pictures
 - `board/` pins, timing constraints, the Gowin build script
 - `fit/` the first measurements (SPK286 alone on this FPGA)

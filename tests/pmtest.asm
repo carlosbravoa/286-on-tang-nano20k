@@ -4,7 +4,7 @@
 ; a software interrupt through an interrupt gate. Back in real mode it reads the word with
 ; INT 15h AH=87h. Prints: P (before), then R (back), then the word (BEEF) and the value the
 ; interrupt handler left (55). With -DFAULT the reset is a triple fault, not the keyboard
-; controller's reset line.
+; controller's reset line, right after the word is written: the write must not be lost.
         cpu 286
         org 0x7C3E
 start:  xor ax, ax
@@ -35,10 +35,18 @@ pm:     mov ax, 0x10                ; data: base 0
         mov ss, ax
         mov ax, 0x18                ; data: base 110000h
         mov es, ax
+%ifndef FAULT
         mov word [es:0], 0xBEEF
+%endif
         int 1                       ; through the gate
 %ifdef FAULT
         lidt [noidt]
+%assign n 60
+%rep 15
+        mov [es:n*64], ax           ; writes that keep the memory busy
+%assign n n-4
+%endrep
+        mov word [es:0], 0xBEEF     ; the last one must be out before the reset
         int 3
 %else
         mov al, 0xFE
