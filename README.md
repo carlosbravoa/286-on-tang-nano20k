@@ -148,7 +148,7 @@ memory). The same tool talks to the simulator: `build/simsys --pty build/pty ...
 - `tests/` small boot sectors that test one thing each (video modes, mouse, memory move,
   protected mode, sound, the clock, the PC link and its drive B:), and `tests/run.py`, which runs them all
   in the simulator
-- `docs/` the PC link guide, pictures
+- `docs/` the PC link guide, [benchmarks](docs/benchmarks.md) against real 286 machines, pictures
 - `board/` pins, timing constraints, the Gowin build script
 - `fit/` the first measurements (SPK286 alone on this FPGA)
 - `ref/` reference repositories and DOS images (not in git; see below)
