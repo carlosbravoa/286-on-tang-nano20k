@@ -59,7 +59,9 @@ Clocks in the simulator, memory answering in two clocks: `mov` reg,reg 3 (it was
 No clock is saved: the same results are ready earlier in the clock, so the FPGA tools meet the
 timing with room. The check of an access against its segment's limit waited until the microcode had
 told which segment serves it. Now the check of the stack looks at SS alone, only the last choice
-waits, and the checks of the table operands (`LGDT` and the like) do not wait at all.
+waits, and the checks of the table operands (`LGDT` and the like) do not wait at all. With
+`execute_enable` at 0, which this machine never does, these checks look at the segment of the
+instruction and not at the one that the debug port reads.
 
 ## The unit tests
 

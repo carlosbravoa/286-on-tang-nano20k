@@ -343,7 +343,8 @@ module pc286_core #(
 
     // CPU reset: the keyboard controller's reset line, port 92h bit 0, or a triple fault
     logic [4:0] rst_cnt_q;
-    assign cpu_reset = reset || rst_cnt_q != 0;
+    // from a register: the reset goes to all of the CPU, and the count is far from it on the chip
+    always_ff @(posedge clk) cpu_reset <= reset || rst_cnt_q != 0;
 
     always_ff @(posedge clk) begin
         dbg_char_valid <= 1'b0;
