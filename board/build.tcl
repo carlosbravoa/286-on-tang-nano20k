@@ -2,9 +2,9 @@
 #   QT_QPA_PLATFORM=offscreen gw_sh.sh board/build.tcl      (or: make bitstream)
 # Needs LM_LICENSE_FILE for place and route. Run "make sim" first: it builds the BIOS.
 set root [file normalize [file dirname [info script]]/..]
-# the CPU: the faster copy that make puts in build/cpu_fast (see rtl/cpu_fast), or SPK286 as it is
+# the CPU: the faster copy that make puts in build/cpu_fast (see rtl/cpu_fast), or SPK286 almost as it is
 set spk "$root/build/cpu_fast"
-if {[info exists ::env(PLAINCPU)] && $::env(PLAINCPU) ne ""} { set spk "$root/ref/SPK286" }
+if {[info exists ::env(PLAINCPU)] && $::env(PLAINCPU) ne ""} { set spk "$root/build/cpu_plain" }
 create_project -name pc286 -dir "$root/build/gowin" -pn GW2AR-LV18QN88C8/I7 -device_version C -force
 
 foreach f {microcode/generated/spk286_microcode_pkg.sv microcode/generated/spk286_microcode_rom.sv

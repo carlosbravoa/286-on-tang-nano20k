@@ -42,7 +42,9 @@ module sdram_bridge (
     input  logic [1:0]  mem_be,
     input  logic [15:0] mem_wdata,
     output logic [15:0] mem_rdata,
-    output logic        mem_ack,
+    output logic        mem_ack /*verilator public_flat_rd*/,
+    input  logic [14:1] mem_next,       // these bits of the next clock's mem_addr, and whether they
+    input  logic        mem_next_ok,    // can be relied on if there is a request then
     // video: 16 bytes from vf_addr (a multiple of 16)
     input  logic        vf_req,
     input  logic [22:0] vf_addr,
@@ -78,7 +80,7 @@ module sdram_bridge (
     typedef enum logic [1:0] {IDLE, BUSY, DONE, CLEAR} state_t;
     state_t st_q;
     logic        owner_video_q, owner_dma_q, owner_px_q;
-    logic        lk_q;                  // the cache's answer for the present request is in
+    logic        lk_q;                  // the cache's answer is for the present request
     logic [10:0] clr_q;
     logic [8:0]  ref_q;
     assign sd_refresh = ref_q[8];
@@ -88,7 +90,7 @@ module sdram_bridge (
     wire cpu_new = mem_req;             // a request ends in the clock of its mem_ack
 
     // ── the cache ──
-    logic [127:0] line;                 // the line at mem_addr[14:4], a clock later
+    logic [127:0] line;                 // the line at mem_addr[14:4]
     logic [8:0]   tag;                  // which line that is: {kept, address 22:15}
     wire hit   = tag[8] && tag[7:0] == mem_addr[22:15];
     wire take  = cpu_new && lk_q && !above;
@@ -109,24 +111,25 @@ module sdram_bridge (
     wire fill   = st_q == BUSY && sd_complete && !owner_video_q && !owner_dma_q && !owner_px_q && sd_read;
     wire clear  = st_q == CLEAR;
     wire forget = st_q == BUSY && sd_complete && owner_dma_q && sd_write;   // a byte was written behind the cache
-    // The answer goes to the CPU in the same clock: a kept read takes two clocks in all.
+    // The answer goes to the CPU in the same clock: a kept read takes one clock, if the
+    // CPU told its address in the clock before (it nearly always does), and two if not.
     assign mem_ack   = cpu_new && (above || (lk_q && (mem_we ? room || join_ok : hit)));
     assign mem_rdata = above ? 16'hFFFF : line[{mem_addr[3:1], 4'b0} +: 16];
 
     cache_ram #(.W(9)) tags (.clk, .we(fill || clear || forget), .wa(clear ? clr_q : sd_addr[14:4]),
-        .wd(clear || forget ? 9'd0 : {1'b1, sd_addr[22:15]}), .ra(mem_addr[14:4]), .rd(tag));
+        .wd(clear || forget ? 9'd0 : {1'b1, sd_addr[22:15]}), .ra(mem_next[14:4]), .rd(tag));
     for (genvar i = 0; i < 16; i++) begin : lane
         wire upd = wr_go && hit && mem_addr[3:1] == 3'(i / 2) && mem_be[i % 2];
         cache_ram bytes (.clk, .we(fill || upd), .wa(fill ? sd_addr[14:4] : mem_addr[14:4]),
             .wd(fill ? sd_brdata[i*8 +: 8] : mem_wdata[(i % 2)*8 +: 8]),
-            .ra(mem_addr[14:4]), .rd(line[i*8 +: 8]));
+            .ra(mem_next[14:4]), .rd(line[i*8 +: 8]));
     end
 
     always_ff @(posedge clk) begin
         vf_ack <= 1'b0; dm_ack <= 1'b0; px_ack <= 1'b0;
         ref_q <= ref_q + 9'd1;
-        // the answer is in a clock after the request, if the cache was not written meanwhile
-        lk_q <= cpu_new && !mem_ack && !fill && !clear && !forget;
+        // the cache is looked up in the clock before; not if the place was written in that clock
+        lk_q <= mem_next_ok && !fill && !clear && !forget && !(wr_go && hit && mem_next[14:4] == mem_addr[14:4]);
         case (st_q)
             IDLE, DONE: begin
                 st_q <= IDLE;

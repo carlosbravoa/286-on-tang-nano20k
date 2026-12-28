@@ -34,13 +34,15 @@ a reset.
 | 4. Between instructions | branch `fast-overlap` | TIMING | 54 | no |
 | 5. Write buffer | branch `fast-fill` | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
 | 6. Shorter limit checks | branch `fast-timing` | none: same clocks | 55 | no |
+| 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | not measured yet | no |
+| 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | `push` + `pop` is faster than the chip |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
-- **No instruction takes Intel's number of clocks.** Most still take more, one takes fewer
-  (step 2). A program that measures time by counting instruction loops runs differently from any
+- **The clocks are not Intel's.** Some instructions take Intel's number, most still take more, and
+  a few take fewer (steps 2 and 8). A program that measures time by counting instruction loops runs differently from any
   real 286. This was already so with SPK286 as it is in this machine.
 - **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
   `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
@@ -97,8 +99,7 @@ undefined.
 
 With step 4 as well: `mul` 14.0, `div` 29.0.
 
-**Out of spec:** `mul` and `imul` take fewer clocks than on the chip. Nothing else here is faster
-than a real 286 at the same clock.
+**Out of spec:** `mul` and `imul` take fewer clocks than on the chip.
 
 The Intel figures in this file are the 80286 column of appendix D of Randall Hyde's *The Art of
 Assembly Language*, not Intel's own manual. "+n" figures there are per word, after a start of 4 or
@@ -192,21 +193,67 @@ comes from a register of its own.
 
 **Out of spec:** nothing.
 
+## 7. Faster reads: `fast-reads.patch`, and in `rtl/sdram_bridge.sv`
+
+**TIMING, NOT THE CPU.** Branch `fast-reads`.
+
+The cache answered two clocks after the address: one to read its memory, one to compare. The CPU
+now gives the address of its next bus cycle a clock ahead, when it knows it (`next_address`,
+`next_known`), and the cache starts reading then: a hit answers in the first clock. When the
+address was not known ahead, the hit takes the two clocks it took before.
+
+The word read also goes to the instruction as it arrives, not through a register first.
+
+The simulator checks, at every bus cycle, that the address given ahead is the one that comes.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 8. Merged micro-operations: `fused.patch`
+
+**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+
+SPK286's microcode moves a value in small steps: read into a temporary, write the temporary to the
+register, commit the flags. The microcode compiler now joins such steps (`FUSIONS`), after SPK286's
+own checks of the sources, which are not changed:
+
+- what is read from memory goes to its register at once (`mov`, `pop`, `lea`);
+- the result of an ALU operation and its flags are written in the clock that computes them;
+- the register operand, or the constant, of a memory form is read while its ModR/M byte is decoded;
+- `push` reads its register itself, and a near jump works out its target as it jumps.
+
+Clocks in the simulator, every access a hit in the cache:
+
+| | Step 6 | Step 7 | Step 8 | Intel 80286 |
+|---|---|---|---|---|
+| `mov` reg,[si] | 9 | 6 | 5 | 5 |
+| `mov` [si],reg | 6 | 6 | 5 | 3 |
+| `add` reg,[si] | | 9 | 6 | 7 |
+| `add` [si],reg | | 10 | 7 | 7 |
+| `push` + `pop` | 11 | 8 | 6 | 8 |
+| `lea` | | 6 | 5 | 3 |
+| `call` + `ret` | 21.5 | 17 | 14 | 18 to 24 |
+| short `jmp` | 7 | 6 | 5 | 7 to 10 |
+| `jz`, not taken | | 4 | 3 | 3 |
+| `rep movsw`, per word | 8 | 6 | 6 | 4 |
+
+**Out of spec:** `add` reg,[mem], `push` with `pop`, `call` with `ret` and a short `jmp` take fewer
+clocks than on the chip, when the cache has what they need.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 |
-|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 |
+|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | no |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
-the author of the changes in the simulator; the rest on the
-build machine and the board. "-" is not run, or does not apply.
+the author of the changes in the simulator; the rest on the build
+machine and the board. "-" is not run, or does not apply.
 
 A step that is added goes in this file, with its tags, before it is merged.

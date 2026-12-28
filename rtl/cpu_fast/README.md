@@ -63,6 +63,25 @@ waits, and the checks of the table operands (`LGDT` and the like) do not wait at
 `execute_enable` at 0, which this machine never does, these checks look at the segment of the
 instruction and not at the one that the debug port reads.
 
+## Faster reads: `fast-reads.patch`
+
+- `spk286_biu.sv`: gives the address of the next bus cycle a clock ahead (`next_address`, and
+  `next_known` when it is sure), and passes the word read straight to the operand (`FAST_READS`).
+- `spk286_fetch.sv`, `spk286_operand.sv`: tell the bus unit what comes next.
+
+`plain.patch` adds only the two outputs to SPK286 as it is, for `PLAINCPU=1`: they give the
+address of the cycle that is waiting.
+
+## Merged micro-operations: `fused.patch`
+
+- `compile_microcode.py`: `FUSIONS` lists the sequences that become one operation. They are replaced
+  after the checks of the sources, and never across a branch target.
+- `spk286_micro_executor.sv`: the new operations. A merged operation has its effects only as it
+  completes, so a fault leaves the registers and flags as before.
+- `spk286_registers.sv`: a second write port for SP alone, for `pop`.
+
+Clocks per instruction before and after are in `docs/optimizations.md`.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

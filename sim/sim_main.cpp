@@ -275,7 +275,7 @@ int main(int argc, char** argv) {
         if (top->sd_req) st_busy++;
         { auto* r = top->rootp;
           if (r->pc286_system__DOT__core__DOT__is_rom) st_rom++;
-          else if (r->pc286_system__DOT__core__DOT__is_mem) { st_mem++; if (r->pc286_system__DOT__mem_ack) st_acks++; }
+          else if (r->pc286_system__DOT__core__DOT__is_mem) { st_mem++; if (r->pc286_system__DOT__bridge__DOT__mem_ack) st_acks++; }
           else if (r->pc286_system__DOT__core__DOT__is_io) st_io++; }
         if (top->sd_req && !sd_prev) { if (top->sd_write) st_wr++; else if (top->sd_burst) st_burst++; else st_rd++; }
         sd_prev = top->sd_req;

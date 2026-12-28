@@ -16,12 +16,14 @@ CPU_IN  += rtl/cpu_trim/spk286_loadall_service.sv
 endif
 endif
 # A faster CPU: a copy of SPK286 with the patches of rtl/cpu_fast, its microcode made again.
-# PLAINCPU=1 builds SPK286 as it is. After changing between the two: make clean-cpu
+# PLAINCPU=1 builds SPK286 as it is, with two outputs more that the memory wants (plain.patch).
+# After changing between the two: make clean-cpu
 ifndef PLAINCPU
 C       := build/cpu_fast
-PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch overlap.patch limit-checks.patch)
+PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch overlap.patch limit-checks.patch fast-reads.patch fused.patch)
 else
-C       := $(S)
+C       := build/cpu_plain
+PATCHES := rtl/cpu_fast/plain.patch
 endif
 MICRO := $(addprefix $(C)/microcode/generated/spk286_microcode_,pkg.sv rom.sv sync_rom.sv)
 CPU := $(MICRO) $(C)/rtl/spk286_protected_pkg.sv $(C)/rtl/spk286_tss_pkg.sv \
@@ -43,7 +45,6 @@ build/hid_table.hex: tools/mkhidtable.py
 	@mkdir -p build
 	python3 $< $@
 
-ifndef PLAINCPU
 # a patch that does not fit stops the build
 $(filter $(C)/%,$(CPU)): $(C)/made ;
 $(C)/made: $(PATCHES) $(wildcard $(S)/rtl/*.sv $(S)/microcode/source/*.mc) $(S)/tools/microcode/compile_microcode.py
@@ -52,10 +53,9 @@ $(C)/made: $(PATCHES) $(wildcard $(S)/rtl/*.sv $(S)/microcode/source/*.mc) $(S)/
 	cat $(PATCHES) | patch -p1 -F0 -d $(C)
 	cd $(C) && python3 -m tools.microcode.compile_microcode
 	touch $@ && sleep 0.1 && touch $(filter $(C)/%,$(CPU))
-endif
 
 clean-cpu:
-	rm -rf build/cpu_fast build/sim build/simsys build/obj build/obj_sys
+	rm -rf build/cpu_fast build/cpu_plain build/sim build/simsys build/obj build/obj_sys
 
 build/sim: $(RTL) $(CPU) sim/sim_main.cpp build/bios16.hex build/hid_table.hex
 	verilator --cc --exe --build -j 8 -O3 --x-assign fast --no-timing --x-initial fast -Wno-fatal -Wno-WIDTH -Wno-UNUSED \
@@ -71,7 +71,7 @@ build/simsys: $(RTL) $(SYS) $(CPU) sim/sim_main.cpp build/bios16.hex build/hid_t
 	verilator $(VFLAGS) --top-module pc286_system -Mdir build/obj_sys -o ../simsys \
 	    $(CPU) $(RTL) $(SYS) sim/sim_main.cpp -CFLAGS "-O3 -march=native -DSYSTEM" > build/verilator_sys.log 2>&1 || (tail -40 build/verilator_sys.log; false)
 
-bitstream: build/bios16.hex build/hid_table.hex $(filter build/cpu_fast/%,$(CPU))
+bitstream: build/bios16.hex build/hid_table.hex $(filter $(C)/%,$(CPU))
 	FULLCPU=$(FULLCPU) PLAINCPU=$(PLAINCPU) NOLOADALL=$(NOLOADALL) LINES=$(LINES) QT_QPA_PLATFORM=offscreen $(HOME)/Documents/gowin/IDE/bin/gw_sh.sh board/build.tcl > build/gowin.log 2>&1 || (grep ERROR build/gowin.log; false)
 	@grep -A4 "Resource Usage Summary" -m1 build/gowin/pc286/impl/pnr/pc286.rpt.txt | tail -3
 
