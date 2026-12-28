@@ -1,13 +1,16 @@
 # How fast is it?
 
-Measured on the board on 2026-12-28, CPU clock 25.3125 MHz. In short: it performs like a real
-286 at about 16 MHz, with faster video than any 286 in the TOPBENCH database.
+Measured on the board on 2026-12-28, CPU clock 25.3125 MHz. In short: its TOPBENCH score is
+between those of real 286 machines at 16 and at 20 MHz, with faster video than any of them.
+
+"Before" is the CPU as it is in SPK286 (`PLAINCPU=1`); "now" is with posted writes
+(`rtl/cpu_fast`): a memory write no longer holds the CPU.
 
 ## TOPBENCH, against real machines
 
 [TOPBENCH](https://github.com/MobyGamer/TOPBENCH) 0.40c (it calls itself 0.40b), `topbench /i`.
-Three runs gave the same score, and times within 1 µs. The other machines are from the database
-in its repository. Times are in µs: less is better.
+Before: three runs gave the same score, and times within 1 µs. Now: one run. The other machines
+are from the database in its repository. Times are in µs: less is better.
 
 | Machine | Score | Memory | Opcodes | Addressing | Video | 3D games |
 |---|---|---|---|---|---|---|
@@ -16,34 +19,35 @@ in its repository. Times are in µs: less is better.
 | Compaq Deskpro 286, 12 MHz | 22 | 623 | 268 | 346 | 800 | 264 |
 | 286-16 clone | 36 | 393 | 204 | 266 | 317 | 195 |
 | Biostar clone, 16 MHz | 42 | 393 | 152 | 183 | 290 | 162 |
-| **This machine, 25.3 MHz** | **43** | **412** | **204** | **237** | **163** | **191** |
+| This machine, before | 43 | 412 | 204 | 237 | 163 | 191 |
+| **This machine, now** | **46** | **396** | **196** | **207** | **138** | **186** |
 | M216, 20 MHz | 50 | 316 | 165 | 204 | 171 | 134 |
 | Overclocked 286, 27.2 MHz | 64 | 226 | 115 | 148 | 184 | 96 |
 
 ## Clocks per instruction
 
-From `tests/mbench.asm`, one run: 100 copies in a row, 200 times, code and data in the cache. The
+From `tests/mbench.asm`, one run each: 100 copies in a row, 200 times, code and data in the cache. The
 Intel column was written from memory: check it against the 80286 manual before relying on it.
 
-| Instruction | Here | Intel 80286 |
-|---|---|---|
-| `nop` | 7 | 3 |
-| `mov`, `add` reg,reg | 4 | 2 |
-| `add` reg,imm16 | 7 | 3 |
-| `mov` reg,[si] | 11 | 5 |
-| `mov` [si],reg | 10 | 3 |
-| `add` reg,[si] | 13 | 7 |
-| `add` [si],reg | 17 | 7 |
-| `push` + `pop` | 17 | 8 |
-| `lea` reg,[bx+di+2] | 8 | 3 |
-| `shl` reg,8 | 19 | 13 |
-| `mul` reg16 | 30 | 21 |
-| `div` reg16 | 46 | 22 |
-| `call` + `ret` | 26.6 | about 22 |
-| `rep stosw`, per word | 7.1 | 3 |
-| `rep lodsw`, per word (not in the cache) | 9.4 | 4 |
-| `rep movsw`, per word (in the cache) | 12.2 | 4 |
-| `rep movsw`, per word (not in the cache) | 13.5 | 4 |
+| Instruction | Before | Now | Intel 80286 |
+|---|---|---|---|
+| `nop` | 7 | 7 | 3 |
+| `mov`, `add` reg,reg | 4 | 4 | 2 |
+| `add` reg,imm16 | 7 | 7 | 3 |
+| `mov` reg,[si] | 11 | 11 | 5 |
+| `mov` [si],reg | 10 | **8** | 3 |
+| `add` reg,[si] | 13 | 13 | 7 |
+| `add` [si],reg | 17 | **15** | 7 |
+| `push` + `pop` | 17 | **14** | 8 |
+| `lea` reg,[bx+di+2] | 8 | 8 | 3 |
+| `shl` reg,8 | 19 | 19 | 13 |
+| `mul` reg16 | 30 | 30 | 21 |
+| `div` reg16 | 46 | 46 | 22 |
+| `call` + `ret` | 26.6 | **24.6** | about 22 |
+| `rep stosw`, per word | 7.1 | **6.1** | 3 |
+| `rep lodsw`, per word (not in the cache) | 9.4 | 9.4 | 4 |
+| `rep movsw`, per word (in the cache) | 12.2 | **10.2** | 4 |
+| `rep movsw`, per word (not in the cache) | 13.5 | **11.6** | 4 |
 
 The memory is not the main limit: a cache miss costs about 10 clocks, and block copies are
 nearly as slow from the cache. The clocks go in the CPU core, most of all in memory
@@ -51,13 +55,13 @@ instructions and the repeated string ones.
 
 ## Throughput
 
-| | |
-|---|---|
-| RAM fill (`rep stosw`) | 7.2 MB/s |
-| RAM copy (`rep movsw`) | 3.8 MB/s |
-| Mode 13h screen fill | 6.4 MB/s, 9.9 ms a screen |
-| Mode 13h screen copy from RAM | 3.6 MB/s, 17.7 ms a screen |
-| SD card, INT 13h reads of 16 KB | about 570 KB/s |
+| | Before | Now |
+|---|---|---|
+| RAM fill (`rep stosw`) | 7.2 MB/s | 8.3 MB/s |
+| RAM copy (`rep movsw`) | 3.8 MB/s | 4.4 MB/s |
+| Mode 13h screen fill | 6.4 MB/s, 9.9 ms a screen | 7.8 MB/s, 8.2 ms |
+| Mode 13h screen copy from RAM | 3.6 MB/s, 17.7 ms a screen | 4.1 MB/s, 15.5 ms |
+| SD card, INT 13h reads of 16 KB | about 570 KB/s | the same |
 
 ## Doing it again
 
