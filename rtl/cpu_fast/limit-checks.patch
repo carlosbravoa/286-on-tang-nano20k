@@ -1,0 +1,57 @@
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -481,7 +481,8 @@
+     assign protected_selected_range_fault = !parallel_operand_within_limit;
+     // Compare cache ranges before selecting the cache and offset sources.
+     // Keep real-mode hidden limits, vector/I-O overlap and LOADALL state exact.
+-    (* keep *) logic [3:0] operand_io_ranges, operand_address_ranges, operand_stack_ranges;
++    (* keep *) logic [3:0] operand_io_ranges, operand_address_ranges;
++    (* keep *) logic operand_stack_range;
+     (* keep *) logic [3:0] operand_regular_ranges, operand_vector_ranges;
+     (* keep *) logic [3:0] operand_system_word0, operand_system_word1, operand_system_word2;
+     logic parallel_operand_within_limit;
+@@ -499,8 +500,11 @@
+             !protected_range_exceeded(16'd0, cache_limit, cache_expand_down, operand_byte);
+         assign operand_address_ranges[operand_cache_index] =
+             !protected_range_exceeded(address_offset, cache_limit, cache_expand_down, operand_byte);
+-        assign operand_stack_ranges[operand_cache_index] =
+-            !protected_range_exceeded(stack_offset, cache_limit, cache_expand_down, operand_byte);
++        // A stack access is always in SS.
++        if (operand_cache_index == 2) begin : g_stack
++            assign operand_stack_range =
++                !protected_range_exceeded(stack_offset, cache_limit, cache_expand_down, operand_byte);
++        end
+         assign operand_regular_ranges[operand_cache_index] =
+             !protected_range_exceeded(operand_offset, cache_limit, cache_expand_down, operand_byte);
+         assign operand_vector_ranges[operand_cache_index] =
+@@ -516,16 +520,22 @@
+             protected_range_exceeded(operand_offset + 16'd4, cache_limit, cache_expand_down, 1'b0);
+     end
+     endgenerate
++    // Whether the access is on the stack is known late: only the last choice
++    // waits for it. The table operands (LGDT and the like) are never on the
++    // stack or strings, so their check does not wait for the micro-operation.
++    logic [1:0] data_segment, unstacked_segment;
++    assign data_segment = segment_override ? override_segment : operand_segment;
++    assign unstacked_segment = string_request ? (string_destination ? 2'd0 : (segment_override ? override_segment : 2'd3)) : data_segment;
+     assign parallel_operand_within_limit =
+         (protected_event_access || protected_descriptor_access || protected_tss_access || protected_call_stack_access) ? 1'b1 :
+-        vector_request ? operand_vector_ranges[selected_segment_index] :
+-        io_transfer ? operand_io_ranges[selected_segment_index] :
+-        address_override && !stack_request ? operand_address_ranges[selected_segment_index] :
+-        stack_request ? operand_stack_ranges[selected_segment_index] :
+-        operand_regular_ranges[selected_segment_index];
+-    assign parallel_system_cache_fault = {operand_system_word2[selected_segment_index],
+-                                          operand_system_word1[selected_segment_index],
+-                                          operand_system_word0[selected_segment_index]};
++        vector_request ? operand_vector_ranges[unstacked_segment] :
++        io_transfer ? operand_io_ranges[unstacked_segment] :
++        address_override && !stack_request ? operand_address_ranges[unstacked_segment] :
++        stack_request ? operand_stack_range :
++        operand_regular_ranges[unstacked_segment];
++    assign parallel_system_cache_fault = {operand_system_word2[data_segment],
++                                          operand_system_word1[data_segment],
++                                          operand_system_word0[data_segment]};
+     assign protected_call_range_fault = stack_request ?
+         protected_range_exceeded(stack_offset, protected_call_stack_limit, protected_call_stack_expand_down, operand_byte) :
+         address_override ? protected_range_exceeded(address_offset, protected_call_stack_limit, protected_call_stack_expand_down, operand_byte) :

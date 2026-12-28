@@ -19,7 +19,7 @@ endif
 # PLAINCPU=1 builds SPK286 as it is. After changing between the two: make clean-cpu
 ifndef PLAINCPU
 C       := build/cpu_fast
-PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch overlap.patch)
+PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch overlap.patch limit-checks.patch)
 else
 C       := $(S)
 endif

@@ -33,6 +33,7 @@ a reset.
 | 3. Repeated strings | branch `fast-strings` | TIMING | 50 | no |
 | 4. Between instructions | branch `fast-overlap` | TIMING | 54 | no |
 | 5. Write buffer | branch `fast-fill` | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
+| 6. Shorter limit checks | branch `fast-timing` | none: same clocks | not measured | no |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
@@ -180,18 +181,27 @@ reach the memory as one, and the video, which does not wait for the buffer, can 
 fetch late. No program can see either. Like any waiting write, the one in the buffer is lost on
 a reset.
 
+## 6. Shorter limit checks: `limit-checks.patch`
+
+Branch `fast-timing`. No instruction changes, not even in clocks: this step is for the FPGA tools.
+The build of step 5 met its timing by 0.057 ns only. The slowest path was the check of the table
+operands of `LGDT` and the like, which waited to know whether the access was on the stack; it
+never is. That check no longer waits, and the check of a stack access looks at SS alone.
+
+**Out of spec:** nothing.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - |
-| Code read by a second reviewer | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass |
-| Windows 3.1 and games on the board | yes | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | - |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | - |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | - |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the

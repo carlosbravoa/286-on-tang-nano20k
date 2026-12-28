@@ -54,6 +54,13 @@ retired, before it takes the next opcode.
 Clocks in the simulator, memory answering in two clocks: `mov` reg,reg 3 (it was 4), `mov` reg,[si]
 8 (10), `mov` [si],reg 6 (8), `push` + `pop` 11 (14), short `jmp` 7 (9), `call` + `ret` 21.5 (24.5).
 
+## Shorter paths: `limit-checks.patch`
+
+No clock is saved: the same results are ready earlier in the clock, so the FPGA tools meet the
+timing with room. The check of an access against its segment's limit waited until the microcode had
+told which segment serves it. Now the check of the stack looks at SS alone, only the last choice
+waits, and the checks of the table operands (`LGDT` and the like) do not wait at all.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
