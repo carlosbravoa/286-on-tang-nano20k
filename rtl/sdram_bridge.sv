@@ -7,6 +7,9 @@
 // SDRAM and, if its line is kept, into the cache as well, so the cache is always true. The
 // CPU is told at once that a write is done and goes on while the SDRAM takes it; reads the
 // cache can answer are answered meanwhile (also during a video read).
+// Writes wait for the SDRAM in a buffer of 32 bits: the next write joins the one waiting there
+// if it is to the same 32 bits, so a fill or a copy needs one SDRAM write for two words. Reads
+// of the SDRAM by the CPU, the sound and the monitor go after the write that waits.
 // Video reads 16 bytes at a time; they stay in vf_rdata until its next read.
 // The Sound Blaster and the monitor read single bytes (a plain SDRAM read; the SDRAM always has
 // what was written). The monitor also writes them: the cache then forgets the line at that place.
@@ -88,17 +91,24 @@ module sdram_bridge (
     wire hit   = tag[8] && tag[7:0] == mem_addr[22:15];
     wire take  = cpu_new && lk_q && !above;
     wire free   = st_q == IDLE || st_q == DONE;       // sd_req is low: the next access can start
+    logic        wb_q;                  // the write that waits
+    logic [20:0] wb_addr_q;
+    logic [31:0] wb_data_q;
+    logic [3:0]  wb_mask_q;
     wire vid_go = free && vf_req && !vf_ack;
-    wire dma_go = free && !vid_go && dm_req && !dm_ack;
+    wire dma_go = free && !vid_go && dm_req && !dm_ack && !wb_q;
     wire px_go  = free && !vid_go && !dma_go && px_req && !px_ack;
     wire can_go = free && !vid_go && !dma_go && !px_go;
-    wire rd_go  = take && !mem_we && !hit && can_go;  // read the line from the SDRAM
-    wire wr_go  = take && mem_we && can_go;
+    wire rd_go  = take && !mem_we && !hit && can_go && !wb_q;     // read the line from the SDRAM
+    wire wb_go  = can_go && wb_q;                     // the write that waits goes to the SDRAM
+    wire join_ok = wb_q && !wb_go && wb_addr_q == mem_addr[22:2];
+    wire room   = (!wb_q || wb_go) && !dm_req;        // (the sound does not wait for a long fill)
+    wire wr_go  = take && mem_we && (room || join_ok);
     wire fill   = st_q == BUSY && sd_complete && !owner_video_q && !owner_dma_q && !owner_px_q && sd_read;
     wire clear  = st_q == CLEAR;
     wire forget = st_q == BUSY && sd_complete && owner_dma_q && sd_write;   // a byte was written behind the cache
     // The answer goes to the CPU in the same clock: a kept read takes two clocks in all.
-    assign mem_ack   = cpu_new && (above || (lk_q && (mem_we ? can_go : hit)));
+    assign mem_ack   = cpu_new && (above || (lk_q && (mem_we ? room || join_ok : hit)));
     assign mem_rdata = above ? 16'hFFFF : line[{mem_addr[3:1], 4'b0} +: 16];
 
     cache_ram #(.W(9)) tags (.clk, .we(fill || clear || forget), .wa(clear ? clr_q : sd_addr[14:4]),
@@ -132,12 +142,12 @@ module sdram_bridge (
                     sd_addr <= {5'h1F, px_addr, 2'b00}; sd_read <= !px_we; sd_write <= px_we;
                     sd_wdata <= px_wdata; sd_wmask <= px_wmask;
                     sd_req <= 1'b1; st_q <= BUSY;
-                end else if (rd_go || wr_go) begin
+                end else if (rd_go || wb_go) begin
                     owner_video_q <= 1'b0; owner_dma_q <= 1'b0; owner_px_q <= 1'b0;
-                    sd_read <= !mem_we; sd_write <= mem_we;
-                    sd_addr <= mem_we ? {mem_addr[22:2], 2'b00} : {mem_addr[22:4], 4'b0};
-                    sd_wdata <= {mem_wdata, mem_wdata};
-                    sd_wmask <= mem_addr[1] ? {mem_be, 2'b00} : {2'b00, mem_be};
+                    sd_read <= !wb_q; sd_write <= wb_q;
+                    sd_addr <= wb_q ? {wb_addr_q, 2'b00} : {mem_addr[22:4], 4'b0};
+                    sd_wdata <= wb_data_q;
+                    sd_wmask <= wb_mask_q;
                     sd_req <= 1'b1; st_q <= BUSY;
                 end
             end
@@ -152,7 +162,16 @@ module sdram_bridge (
                 if (clr_q == '1) st_q <= IDLE;
             end
         endcase
+        if (wb_go) begin wb_q <= 1'b0; wb_mask_q <= 4'b0; end
+        if (wr_go) begin
+            wb_q <= 1'b1; wb_addr_q <= mem_addr[22:2];
+            for (int i = 0; i < 4; i++)
+                if (mem_addr[1] == (i >= 2) && mem_be[i % 2]) begin
+                    wb_data_q[i*8 +: 8] <= mem_wdata[(i % 2)*8 +: 8]; wb_mask_q[i] <= 1'b1;
+                end
+        end
         if (reset) begin
+            wb_q <= 1'b0; wb_mask_q <= 4'b0;
             st_q <= CLEAR; clr_q <= '0; lk_q <= 1'b0;
             sd_req <= 1'b0; sd_read <= 1'b0; sd_write <= 1'b0; owner_dma_q <= 1'b0; dm_ack <= 1'b0; owner_px_q <= 1'b0; px_ack <= 1'b0;
             vf_ack <= 1'b0;
