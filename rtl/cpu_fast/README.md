@@ -38,9 +38,25 @@ Clocks per word in the simulator, memory answering in two clocks: `rep movsw` 8 
 `rep stosw` 4 (5), `rep lodsw` 7 (8). SPK286's `make microcode-audit` does not pass with this patch:
 it wants every entry of the microcode at its old address.
 
+## Between instructions: `overlap.patch`
+
+SPK286 takes a clock for the `END` of the microcode, and one more to report the instruction
+retired, before it takes the next opcode.
+
+- The microcode ROM marks the operations that come just before an `END` (flag `LAST`): the
+  instruction retires with them. Only operations that cannot raise an event as they complete are
+  marked (`LAST_OPERATIONS` in the compiler): with `INT`, or a repeated string, retiring at once
+  would end the event itself.
+- The next instruction starts in the clock that reports the last one retired, if no trap or
+  interrupt is taken there.
+- An empty prefetch queue shows an arriving byte at once: a clock less after each jump.
+
+Clocks in the simulator, memory answering in two clocks: `mov` reg,reg 3 (it was 4), `mov` reg,[si]
+8 (10), `mov` [si],reg 6 (8), `push` + `pop` 11 (14), short `jmp` 7 (9), `call` + `ret` 21.5 (24.5).
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
 a write has ended when the instruction ends; with it they wait for the write first. The stages
 that hold the response of a write are left out: there is none. The tests that go
-through the steps of multiply, divide and strings have the new number of steps.
+through the steps of an instruction have the new number of steps, without the `END` that is gone.

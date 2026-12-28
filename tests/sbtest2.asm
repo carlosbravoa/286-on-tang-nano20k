@@ -1,7 +1,8 @@
 ; A boot sector that plays sounds the way SkyRoads does: no interrupt, DMA channel 1 in
 ; auto-init mode (59h) with single-block play (14h), "pause" (D0h) before every sound.
-; Three sounds one after another with rates 131, 6 and 131; after each it waits and prints
-; the DMA address reached (low word). Each must have moved on from 0000.
+; Three sounds one after another with rates 131, 6 and 131 (8000, 4000 and 8000 Hz); each
+; plays for a timer tick, 54.9 ms, and then it prints the DMA address reached (low word):
+; about 439 (01B7), 220 (00DC) and 439.
         cpu 286
         org 0x7C3E
 start:  xor ax, ax
@@ -30,7 +31,8 @@ start:  xor ax, ax
         call play
 .halt:  hlt
         jmp .halt
-play:   mov al, 0xD0                ; stop what plays
+play:   call tick
+        mov al, 0xD0                ; stop what plays
         call wr
         mov al, 5
         out 0x0A, al
@@ -60,8 +62,7 @@ play:   mov al, 0xD0                ; stop what plays
         call wr
         mov al, (3000-1) >> 8
         call wr
-        mov cx, 0
-.w:     loop .w                     ; some tens of milliseconds
+        call tick                   ; 55 ms from the tick before
         out 0x0C, al
         in al, 0x02
         mov ah, al
@@ -73,6 +74,10 @@ play:   mov al, 0xD0                ; stop what plays
         call hex
         mov al, ' '
         jmp putc
+tick:   mov ax, [0x46C]             ; wait for the next timer tick, whatever the CPU's speed
+.t:     cmp ax, [0x46C]
+        je .t
+        ret
 wr:     push ax
         mov dx, 0x22C
 .w:     in al, dx

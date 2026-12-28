@@ -1,3 +1,14 @@
+--- a/sim/unit/spk286_adjust_lifecycle_tb.sv
++++ b/sim/unit/spk286_adjust_lifecycle_tb.sv
+@@ -121,7 +121,7 @@
+     endtask
+     initial begin
+         for(integer i=0;i<65536;i++) memory[i]=8'h0F;
+-        for(integer stage=0;stage<9;stage++) begin
++        for(integer stage=0;stage<8;stage++) begin
+             reach(stage); saved_pc=debug_micro_pc; execute_enable=0;
+             repeat(7) begin service(); check(debug_micro_pc==saved_pc && retired_count==0 && deliveries==0 &&
+                 debug_gpr[15:0]==(stage>=6?16'h1709:16'hBEEF) && debug_flags==(stage>=7?16'h0C17:16'h0CD7),"pause holds arithmetic, conditional write, status and END boundaries"); end
 --- a/sim/unit/spk286_alu_instructions_tb.sv
 +++ b/sim/unit/spk286_alu_instructions_tb.sv
 @@ -58,7 +58,7 @@
@@ -29,11 +40,13 @@
          if(restarted) begin
              check(debug_ip==16'h0203 && debug_gpr[127:112]==16'h1234,"replacement stream result");
              check(debug_flags==saved_flags,"canceled ALU cannot commit stale FLAGS into MOV");
-@@ -97,7 +97,7 @@
+@@ -96,8 +96,8 @@
+     initial begin
          for(integer i=0;i<65536;i=i+1) memory[i]=8'hF4;
          for(integer cmp=0;cmp<2;cmp=cmp+1)
-           for(integer stage=0;stage<13;stage=stage+1)
+-          for(integer stage=0;stage<13;stage=stage+1)
 -            if(!(cmp!=0 && stage>=8 && stage<=10))
++          for(integer stage=0;stage<12;stage=stage+1)
 +            if(!(cmp!=0 && stage>=8 && stage<=10) && stage!=10) // a posted write has no response stage
                for(integer action=0;action<4;action=action+1) begin
                  setup(1'(cmp)); reach(stage);
@@ -127,10 +140,19 @@
          for(integer i=0;i<65536;i=i+1) memory[i]=8'h0F;
          for(integer wr=0;wr<2;wr=wr+1)
 -            for(integer stage=0;stage<6;stage=stage+1) begin
-+            for(integer stage=0;stage<(wr!=0?5:6);stage=stage+1) begin // a posted write has no response stage
++            for(integer stage=0;stage<(wr!=0?4:6);stage=stage+1) begin // a posted write has no response stage
                  setup(1'(wr)); reach(stage); saved_pc=debug_micro_pc;
                  // Freeze semantic execution, then let accepted physical data finish.
                  execute_enable=0; ready=1;
+@@ -143,7 +143,7 @@
+                 // A new architectural setup then executes a different word load.
+                 setup(0); redirect_to(16'h0200); finish(0,1); cases=cases+1;
+             end
+-        for(integer stage=0;stage<6;stage++) begin
++        for(integer stage=0;stage<5;stage++) begin
+             reach_exchange(stage); saved_pc=debug_micro_pc;
+             execute_enable=0; ready=1;
+             repeat(7) begin
 --- a/sim/unit/spk286_event_instructions_tb.sv
 +++ b/sim/unit/spk286_event_instructions_tb.sv
 @@ -123,7 +123,7 @@
@@ -182,6 +204,26 @@
                  histories=histories+1;
              end
              execute_enable=0;
+--- a/sim/unit/spk286_far_lifecycle_tb.sv
++++ b/sim/unit/spk286_far_lifecycle_tb.sv
+@@ -71,7 +71,7 @@
+         next_ip=variant<2?32'h00000106:32'h00000200;
+         case(variant)
+             0,1:begin
+-                entry_address=int'(spk286_microcode_pkg::MC_ENTRY_LOAD_POINTER);entry_length=10;
++                entry_address=int'(spk286_microcode_pkg::MC_ENTRY_LOAD_POINTER);entry_length=9;
+                 if(variant==0)begin expected_gpr[63:48]=16'h0200;expected_segments[15:0]=16'h0030;end
+                 else begin expected_gpr[111:96]=16'h0200;expected_segments[63:48]=16'h0030;end
+             end
+@@ -155,7 +155,7 @@
+             memory[262]=variant==2?8'h9A:8'hEA;memory[263]=0;memory[264]=2;memory[265]=8'h30;memory[266]=0;
+             finish_event(13,1,16'h2000,32'h00000100,0);check(reads==2 && writes==3,"byte eleven faults before far stack or context disposition");cases++;
+         end
+-        check(cases==247,"complete far lifecycle matrix");
++        check(cases==241,"complete far lifecycle matrix");
+         $display("FAR_LIFECYCLE PASS: %0d pause/cancel/reset/event/fault cases; %0d checks",cases,checks);$finish;
+     end
+ endmodule
 --- a/sim/unit/spk286_immediate_throughput_tb.sv
 +++ b/sim/unit/spk286_immediate_throughput_tb.sv
 @@ -87,6 +87,7 @@
@@ -214,6 +256,15 @@
          execute_enable=0;reset=1;ready=0;intr=0;nmi=0;hold_request=0;
          gpr_write_en=0;segment_load_en=0;flags_write_en=0;redirect=0;ip_write_en=0;waits=0;
          tick();reset=0;
+@@ -140,7 +140,7 @@
+         for(integer i=0;i<65536;i++)memory[i]=8'h0F;
+         for(integer variant=0;variant<8;variant++)begin
+             setup(variant,16'h0CD7,16'h2000);
+-            for(integer stage=0;stage<steps+(narrow?8:9);stage++)begin
++            for(integer stage=0;stage<steps+(narrow?7:8);stage++)begin
+                 reach(variant,stage);saved_pc=debug_micro_pc;saved_gpr=debug_gpr;saved_flags=debug_flags;saved_service=service_state;
+                 execute_enable=0;
+                 repeat(7)begin service();check(debug_micro_pc==saved_pc && debug_gpr==saved_gpr && debug_flags==saved_flags && service_state==saved_service && retired_count==0 && deliveries==0,"pause holds every arithmetic iteration and result boundary");end
 --- a/sim/unit/spk286_native_tb.sv
 +++ b/sim/unit/spk286_native_tb.sv
 @@ -184,7 +184,7 @@
@@ -252,7 +303,7 @@
          for(integer i=0;i<65536;i=i+1) memory[i]=8'h0F;
          for(integer wr=0;wr<2;wr=wr+1)
 -            for(integer stage=0;stage<6;stage=stage+1) begin
-+            for(integer stage=0;stage<(wr!=0?5:6);stage=stage+1) begin // a posted write has no response stage
++            for(integer stage=0;stage<(wr!=0?4:6);stage=stage+1) begin // a posted write has no response stage
                  setup(1'(wr)); reach(stage); saved_pc=debug_micro_pc;
                  // Freeze semantic execution, then let accepted physical data finish.
                  execute_enable=0; ready=1;
@@ -267,6 +318,26 @@
      spk286_operand dut (.*);
  
      task automatic check(input logic condition, input string message);
+--- a/sim/unit/spk286_prefetch_fidelity_tb.sv
++++ b/sim/unit/spk286_prefetch_fidelity_tb.sv
+@@ -211,12 +211,13 @@
+                 end
+ 
+                 if (consume_accept) begin
+-                    if (before_count == 0)
++                    // an empty queue passes on the byte that arrives in this clock
++                    if (before_count == 0 && !response_accept)
+                         $fatal(1, "DUT consumed an instruction byte with an empty reference queue");
+-                    expected_consume = {24'd0, model_queue[model_head]};
+-                    if (dut.queue_consume_data !== model_queue[model_head])
++                    expected_consume = {24'd0, before_count == 0 ? pending_bytes[0] : model_queue[model_head]};
++                    if (dut.queue_consume_data !== expected_consume[7:0])
+                         $fatal(1, "instruction byte loss/duplication/order error: dut=%02h expected=%02h",
+-                               dut.queue_consume_data, model_queue[model_head]);
++                               dut.queue_consume_data, expected_consume[7:0]);
+                     model_head = next_model_pointer(model_head);
+                     model_count = model_count - 1;
+                     consumes = consumes + 1;
 --- a/sim/unit/spk286_segment_instructions_tb.sv
 +++ b/sim/unit/spk286_segment_instructions_tb.sv
 @@ -135,7 +135,7 @@
@@ -329,6 +400,17 @@
              check(debug_gpr==expected_gpr,"all architectural GPR results and preservation");
              check(debug_flags==initial_flags,"FLAGS preserved");
              check(debug_segment_selectors==64'h4000800010002000,"segments preserved");
+--- a/sim/unit/spk286_stack_frame_lifecycle_tb.sv
++++ b/sim/unit/spk286_stack_frame_lifecycle_tb.sv
+@@ -208,7 +208,7 @@
+             if(mode==3)check(debug_nmi_pending,"completed-instruction trap retains pending NMI");
+             cases++;
+         end
+-        for(integer form=0;form<5;form++)for(integer stage=0;stage<(form==0?20:form==1?17:form==2?25:form==3?6:9);stage++)for(integer action=0;action<3;action++)begin
++        for(integer form=0;form<5;form++)for(integer stage=0;stage<(form==0?19:form==1?16:form==2?24:form==3?5:9);stage++)for(integer action=0;action<3;action++)begin
+             wait_length=1;frame_stream(form,2);wait_stage(form,stage);
+             saved_gpr=debug_gpr;saved_flags=debug_flags;saved_pc=debug_micro_pc;
+             saved_auxiliary=dut.micro_executor.auxiliary_q;saved_allocation=dut.micro_executor.allocation_q;
 --- a/sim/unit/spk286_stack_lifecycle_tb.sv
 +++ b/sim/unit/spk286_stack_lifecycle_tb.sv
 @@ -99,7 +99,7 @@
@@ -340,11 +422,14 @@
          if(replacement!=0)begin
              check(debug_ip==(replacement==2?16'h020B:16'h0203),"latest external redirect IP");
              check(debug_gpr[111:0]==saved_gpr[111:0] && debug_gpr[127:112]==(replacement==2?16'h5678:16'h1234),
-@@ -122,6 +122,7 @@
+@@ -120,8 +120,9 @@
+     initial begin
+         for(integer a=0;a<65536;a=a+1)memory[a]=8'hF4;
          for(integer kind=0;kind<5;kind=kind+1)
-           for(integer stage=0;stage<8;stage=stage+1)
+-          for(integer stage=0;stage<8;stage=stage+1)
++          for(integer stage=0;stage<7;stage=stage+1)
              if(!((kind==2 || kind==3) && (stage==1 || stage==6)))
-+              if(!(stage==5 && (kind==0 || kind==2 || kind==4))) // a posted write has no response stage
++              if(!(stage==5 && (kind==0 || kind==2 || kind==4)) && !(stage==4 && kind==2)) // a posted write has no response stage; PUSH retires before its second byte
                for(integer action=0;action<5;action=action+1)begin
                  setup(kind);reach(stage);
                  if(action==0)begin

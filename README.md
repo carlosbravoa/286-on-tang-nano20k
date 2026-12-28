@@ -53,7 +53,7 @@ below), and the machine boots FreeDOS.
 
 | Part | How |
 |---|---|
-| CPU | [SPK286](https://github.com/aitorgomez-net/SPK286), in `ref/SPK286`, with two changes for speed: memory writes do not hold the CPU, and multiply and divide take fewer clocks (`rtl/cpu_fast`; `PLAINCPU=1` builds it without). The hardware task switch is left out of the build and replaced by a stand-in that faults (`rtl/cpu_trim`); `NOLOADALL=1` leaves LOADALL out as well (about 3,900 logic cells less in all), `FULLCPU=1` builds the whole CPU |
+| CPU | [SPK286](https://github.com/aitorgomez-net/SPK286), in `ref/SPK286`, with some changes for speed: memory writes do not hold the CPU, there are fewer clocks between instructions, and multiply, divide and repeated strings are shorter (`rtl/cpu_fast`; `PLAINCPU=1` builds it without). The hardware task switch is left out of the build and replaced by a stand-in that faults (`rtl/cpu_trim`); `NOLOADALL=1` leaves LOADALL out as well (about 3,900 logic cells less in all), `FULLCPU=1` builds the whole CPU |
 | RAM | the board's 8 MB SDRAM: 640 KB, plain RAM at C0000-FBFFF, 6.75 MB above 1 MB; a 32 KB cache in block RAM in front of it (`rtl/sdram_bridge.sv`) |
 | BIOS | our own (`bios/`), 16 KB in block RAM at FC000 |
 | Video | text 40x25 and 80x25, CGA 320x200x4 and 640x200x2, VGA 320x200x256 (mode 13h) with the VGA palette, EGA/VGA 16 colours in four planes (modes 0Dh, 0Eh, 10h, 12h: write modes 0-3, set/reset, bit mask, functions, both read modes, start address, line length, pixel panning, split screen, palette registers; `rtl/ega_planes.sv`); 640x480 at 60 Hz on HDMI, or 640x400 at 70 Hz as a VGA card sends it (`make bitstream LINES=449`) (`rtl/video.sv`) |
@@ -148,6 +148,7 @@ memory). The same tool talks to the simulator: `build/simsys --pty build/pty ...
 - `tests/` small boot sectors that test one thing each (video modes, mouse, memory move,
   protected mode, sound, the clock, the PC link and its drive B:), and `tests/run.py`, which runs them all
   in the simulator
+- `tests/cputest.asm` a DOS program that checks the CPU on the machine itself (how to build it is in the file)
 - `docs/` the PC link guide, [benchmarks](docs/benchmarks.md) against real 286 machines, pictures
 - `board/` pins, timing constraints, the Gowin build script
 - `fit/` the first measurements (SPK286 alone on this FPGA)

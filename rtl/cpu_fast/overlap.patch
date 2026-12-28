@@ -1,0 +1,166 @@
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -860,11 +860,17 @@
+     );
+ 
+     assign micro_end = micro_flags[spk286_microcode_pkg::MC_FLAG_END];
++    // The operation before END retires the instruction itself. Those that do
++    // (LAST_OPERATIONS in the microcode compiler) never branch or dispatch.
++    logic sequencer_retire;
++    assign sequencer_retire = operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_LAST];
+     assign loadall_start = operation_valid && micro_word == spk286_microcode_pkg::MC_LOADALL;
+     assign operation_done = micro_end || executor_done || loadall_complete;
+-    assign opcode_start = decode_ready && !event_active && !event_request && !event_completed && !raw_retired &&
++    // The next instruction can start in the clock that reports the last one
++    // retired, unless an event is taken there.
++    assign opcode_start = decode_ready && !event_active && !event_request && !event_completed &&
+                           !unsupported_q && queue_consume_valid && decode_supported && !is_prefix && !prefix_fault;
+-    assign prefix_accept = decode_ready && !event_active && !event_request && !event_completed && !raw_retired &&
++    assign prefix_accept = decode_ready && !event_active && !event_request && !event_completed &&
+                            !unsupported_q && queue_consume_valid && is_prefix && !prefix_fault;
+     assign length_fault = !event_active && !raw_retired && !event_completed && instruction_bytes == 10 &&
+                           (micro_active ? executor_byte_ready : decode_ready);
+@@ -897,7 +903,7 @@
+     assign micro_start = opcode_start || event_dispatch;
+     // Clear transient services at a candidate dispatch without feeding their
+     // combinational fault/request outputs back into their own start gating.
+-    assign service_start = event_dispatch || (decode_ready && !event_active && !raw_retired &&
++    assign service_start = event_dispatch || (decode_ready && !event_active &&
+                                              !event_completed && queue_consume_valid && decode_supported && !is_prefix);
+ 
+     spk286_microsequencer #(
+@@ -909,7 +915,7 @@
+                                           (protected_msw[0] ? spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY_PROTECTED :
+                                                                spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY) :
+                                           decode_entry), .start_ready(decode_ready),
+-        .rom_valid(micro_valid), .rom_end(micro_end), .operation_done(operation_done), .operation_retire(operation_retire),
++        .rom_valid(micro_valid), .rom_end(micro_end), .operation_done(operation_done), .operation_retire(sequencer_retire),
+         .branch_request(dispatch_request || counter_branch_request),
+         .branch_target(counter_branch_request ? counter_branch_target[spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] : dispatch_entry),
+         .branch_target_valid(counter_branch_request ? counter_branch_target[spk286_microcode_pkg::MC_ADDR_WIDTH] : dispatch_valid),
+@@ -1134,10 +1140,10 @@
+             unsupported_q <= 1'b0;
+         end else if (operand_context_valid && micro_active && !event_active && !form_supported && !invalid_form) begin
+             unsupported_q <= 1'b1;
+-        end else if (decode_ready && !event_active && !event_request && !event_completed && !raw_retired && !unsupported_q && queue_consume_valid && !is_prefix && !prefix_fault) begin
++        end else if (decode_ready && !event_active && !event_request && !event_completed && !unsupported_q && queue_consume_valid && !is_prefix && !prefix_fault) begin
+             opcode_q <= queue_consume_data;
+             if (decode_supported) begin destination_q <= decode_destination; source_index_q <= decode_source_index; end
+-            else unsupported_q <= 1'b1;
++            else if (!raw_retired) unsupported_q <= 1'b1;
+         end
+     end
+ 
+--- a/rtl/spk286_instruction_context.sv
++++ b/rtl/spk286_instruction_context.sv
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ // Instruction byte/prefix lifetime. No architectural storage or bus sequencing.
++// The first byte of the next instruction can come in the clock of complete:
++// that clock already shows no active instruction and no prefix.
+ `timescale 1ns/1ps
+ module spk286_instruction_context (
+     input logic clk, reset, cancel, complete,
+@@ -10,24 +12,29 @@
+     output logic [1:0] segment_index, repeat_kind,
+     output logic [3:0] byte_count
+ );
+-    logic extended_q;
+-    assign extended_opcode = extended_q;
++    logic extended_q, active_q, lock_q;
++    logic [3:0] count_q;
++    assign extended_opcode = extended_q && !complete;
++    assign active = active_q && !complete;
++    assign lock_prefix = lock_q; // LOCK itself lasts through that clock
++    assign byte_count = complete ? 4'd0 : count_q;
+     assign is_prefix = byte_data == 8'h26 || byte_data == 8'h2E || byte_data == 8'h36 || byte_data == 8'h3E ||
+                        byte_data == 8'hF0 || byte_data == 8'hF2 || byte_data == 8'hF3 ||
+-                       (byte_data == 8'h0F && !extended_q);
++                       (byte_data == 8'h0F && !extended_opcode);
+     always_ff @(posedge clk) begin
+         if (reset || cancel || complete) begin
+-            active <= 0; segment_override <= 0; lock_prefix <= 0; extended_q <= 0;
+-            segment_index <= 0; repeat_kind <= 0; byte_count <= 0;
+-        end else if (consume) begin
+-            active <= 1;
+-            if (byte_count < 10) byte_count <= byte_count + 4'd1;
++            active_q <= 0; segment_override <= 0; lock_q <= 0; extended_q <= 0;
++            segment_index <= 0; repeat_kind <= 0; count_q <= 0;
++        end
++        if (!reset && !cancel && consume) begin
++            active_q <= 1;
++            if (byte_count < 10) count_q <= byte_count + 4'd1;
+             if (prefix_accept) begin
+                 case (byte_data)
+                     8'h26, 8'h2E, 8'h36, 8'h3E: begin
+                         segment_override <= 1; segment_index <= byte_data[4:3];
+                     end
+-                    8'hF0: lock_prefix <= 1;
++                    8'hF0: lock_q <= 1;
+                     8'hF2: repeat_kind <= 1;
+                     8'hF3: repeat_kind <= 2;
+                     8'h0F: extended_q <= 1'b1;
+--- a/rtl/spk286_prefetch_queue.sv
++++ b/rtl/spk286_prefetch_queue.sv
+@@ -30,13 +30,18 @@
+     endfunction
+ 
+     assign count = count_q;
+-    assign consume_valid = (count_q != 4'd0);
++    // An empty queue shows the arriving byte at once: the first instruction
++    // after a jump starts a clock earlier.
++    logic empty;
++    assign empty = count_q == 4'd0;
++    assign consume_valid = !empty || do_fill;
+     // Decode the six legal head positions in parallel, keeping the selection
+     // before the byte reduction instead of cascading byte-wide mux stages.
+     // The pointer resets to zero and increment_pointer wraps at five.
+     (* keep *) logic [5:0] consume_head_select;
+     assign consume_head_select = 6'b000001 << head_q;
+-    assign consume_data = ({8{consume_head_select[0]}} & storage_q[0]) |
++    assign consume_data = empty ? fill_data[7:0] :
++                          ({8{consume_head_select[0]}} & storage_q[0]) |
+                           ({8{consume_head_select[1]}} & storage_q[1]) |
+                           ({8{consume_head_select[2]}} & storage_q[2]) |
+                           ({8{consume_head_select[3]}} & storage_q[3]) |
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -26,6 +26,11 @@
+ # ROM stores one flag per entry beside each word, so the core reads these
+ # decisions directly instead of comparing the word.
+ FLAG_OPERATIONS = ("END", "TASK_SWITCH", "TASK_RETURN", "PUSH_EVENT_ERROR")
++# One more flag, LAST: the word after this one is END and this one cannot raise
++# an event as it completes, so the instruction can retire with it.
++LAST_OPERATIONS = ("MOVE", "MOVE8", "WRITE_RM16", "WRITE_RM8", "WRITE_REG16", "WRITE_REG8",
++                   "WRITE_REG16_TMP1", "WRITE_REG8_TMP1", "WRITE_AX_TMP0", "WRITE_BP_TMP0",
++                   "COMMIT_FLAGS", "FLAGS_DECODED", "CHECK_ARITHMETIC", "PUSH16", "REDIRECT")
+ OPERATIONS = {"INVALID": 0, "FETCH_IMM16": 1, "MOVE": 2, "END": 3,
+               "DECODE_MODRM": 4, "READ_REG16": 5, "READ_RM16": 6,
+               "WRITE_REG16": 7, "WRITE_RM16": 8,
+@@ -1168,8 +1173,10 @@
+     package += f"    localparam integer MC_WORD_WIDTH = {word_width};\n"
+     package += f"    localparam integer MC_DEPTH = {program.depth};\n"
+     package += ("    // Word flags stored beside each ROM word: whether the word is the named\n"
+-                "    // operation. They decode in the ROM what gates every micro-operation.\n")
+-    package += f"    localparam integer MC_FLAG_WIDTH = {len(FLAG_OPERATIONS)};\n"
++                "    // operation. They decode in the ROM what gates every micro-operation.\n"
++                "    // LAST: the next word is END, which this one makes unnecessary.\n")
++    package += f"    localparam integer MC_FLAG_WIDTH = {len(FLAG_OPERATIONS) + 1};\n"
++    package += f"    localparam integer MC_FLAG_LAST = {len(FLAG_OPERATIONS)};\n"
+     for index, name in enumerate(FLAG_OPERATIONS):
+         package += f"    localparam integer MC_FLAG_{name} = {index};\n"
+     for name, value in operations.items():
+@@ -1240,9 +1247,12 @@
+         for (integer index = 0; index < STORAGE_DEPTH; index = index + 1)
+             contents[index] = {1'b0, {spk286_microcode_pkg::MC_FLAG_WIDTH{1'b0}}, spk286_microcode_pkg::MC_INVALID};
+ """
+-    flag_width = len(FLAG_OPERATIONS)
++    flag_width = len(FLAG_OPERATIONS) + 1
++    ends = {op.address for op in program.operations if op.operation == "END"}
+     for op in program.operations:
+         flags = sum(1 << index for index, name in enumerate(FLAG_OPERATIONS) if op.operation == name)
++        if op.address + 1 in ends and op.operation in LAST_OPERATIONS:
++            flags |= 1 << len(FLAG_OPERATIONS)
+         sync_rom += (f"        contents[{width}'d{op.address}] = "
+                 f"{{1'b1, {flag_width}'b{flags:0{flag_width}b}, spk286_microcode_pkg::MC_{op.operation}}};\n")
+     sync_rom += """    end
