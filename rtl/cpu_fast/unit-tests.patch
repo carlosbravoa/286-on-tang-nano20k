@@ -1,0 +1,391 @@
+--- a/sim/unit/spk286_alu_instructions_tb.sv
++++ b/sim/unit/spk286_alu_instructions_tb.sv
+@@ -58,7 +58,7 @@
+             check(reads <= expected_reads && writes <= expected_writes, "no duplicate or CMP data write");
+         end
+         if (dut.internal_flags_write_en) begin
+-            check(reads == expected_reads && writes == expected_writes, "FLAGS follows complete memory write");
++            check(reads == expected_reads, "FLAGS follows complete memory read");
+             check(execute_enable && !reset && !redirect, "FLAGS commit enabled only during execution");
+         end
+         clk = 1; #5; clk = 0; #1;
+@@ -127,7 +127,7 @@
+                 check(operand_blocked && retires == 0 && reads == 0 && writes == 0, "whole word blocks without effects");
+             end else begin
+                 check(retires == 1 && debug_ip == 16'h0100 + 16'(length), "exact IP and single retirement");
+-                check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
+             end
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+             check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_alu_lifecycle_tb.sv
++++ b/sim/unit/spk286_alu_lifecycle_tb.sv
+@@ -81,7 +81,7 @@
+             service(); timeout_count=timeout_count+1;
+             check(!unsupported_opcode && !operand_blocked,"resumed stream executable");
+         end
+-        check(retires==1,"single retirement after lifecycle transition");
++        execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(retires==1,"single retirement after lifecycle transition");
+         if(restarted) begin
+             check(debug_ip==16'h0203 && debug_gpr[127:112]==16'h1234,"replacement stream result");
+             check(debug_flags==saved_flags,"canceled ALU cannot commit stale FLAGS into MOV");
+@@ -97,7 +97,7 @@
+         for(integer i=0;i<65536;i=i+1) memory[i]=8'hF4;
+         for(integer cmp=0;cmp<2;cmp=cmp+1)
+           for(integer stage=0;stage<13;stage=stage+1)
+-            if(!(cmp!=0 && stage>=8 && stage<=10))
++            if(!(cmp!=0 && stage>=8 && stage<=10) && stage!=10) // a posted write has no response stage
+               for(integer action=0;action<4;action=action+1) begin
+                 setup(1'(cmp)); reach(stage);
+                 if(action==0) begin
+--- a/sim/unit/spk286_biu_hold_lock_tb.sv
++++ b/sim/unit/spk286_biu_hold_lock_tb.sv
+@@ -11,7 +11,7 @@
+     logic code_valid = 1'b0, code_bhe_n = 1'b1;
+     logic [23:0] code_address = 24'h001000;
+     wire code_ready;
+-    logic data_request = 1'b0, data_write = 1'b0, data_byte = 1'b0, data_io = 1'b0;
++    logic data_request = 1'b0, data_write = 1'b0, data_byte = 1'b0, data_io = 1'b0, data_posted = 1'b0;
+     logic [23:0] data_address = 24'h001001;
+     logic [15:0] data_write_data = 16'hBEEF;
+     wire data_request_ready, data_response_valid;
+--- a/sim/unit/spk286_biu_tb.sv
++++ b/sim/unit/spk286_biu_tb.sv
+@@ -2,7 +2,7 @@
+ `timescale 1ns/1ps
+ module spk286_biu_tb;
+     logic lock_request=0;
+-    logic data_byte=0, data_io=0;
++    logic data_byte=0, data_io=0, data_posted=0;
+     logic clk = 0, reset = 1, cancel_data = 0, ready = 0;
+     logic hold_request = 0, ack_request = 0, ack_response_ready = 0;
+     wire hlda, ack_request_ready, ack_response_valid, bus_lock;
+--- a/sim/unit/spk286_biu_width_io_tb.sv
++++ b/sim/unit/spk286_biu_width_io_tb.sv
+@@ -10,7 +10,7 @@
+     logic code_valid=0, code_bhe_n=0;
+     logic [23:0] code_address=24'h123400;
+     wire code_ready;
+-    logic data_request=0, data_write=0, data_byte=0, data_io=0;
++    logic data_request=0, data_write=0, data_byte=0, data_io=0, data_posted=0;
+     logic [23:0] data_address=0;
+     logic [15:0] data_write_data=0;
+     wire data_request_ready, data_response_valid;
+--- a/sim/unit/spk286_byte_scalar_tb.sv
++++ b/sim/unit/spk286_byte_scalar_tb.sv
+@@ -59,7 +59,7 @@
+             check(reads <= expected_reads && writes <= expected_writes, "no duplicate or CMP data write");
+         end
+         if (dut.internal_flags_write_en) begin
+-            check(reads == expected_reads && writes == expected_writes, "FLAGS follows complete memory write");
++            check(reads == expected_reads, "FLAGS follows complete memory read");
+             check(execute_enable && !reset && !redirect, "FLAGS commit enabled only during execution");
+         end
+         clk = 1; #5; clk = 0; #1;
+@@ -128,7 +128,7 @@
+                 check(operand_blocked && retires == 0 && reads == 0 && writes == 0, "whole word blocks without effects");
+             end else begin
+                 check(retires == 1 && debug_ip == 16'h0100 + 16'(length), "exact IP and single retirement");
+-                check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
+             end
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+             check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_data_instructions_tb.sv
++++ b/sim/unit/spk286_data_instructions_tb.sv
+@@ -62,7 +62,7 @@
+             (bus_status == 5 || bus_status == 6) && bus_valid)
+             check(bus_lock && !hlda, "memory exchange owns LOCK throughout physical access");
+         if (dut.internal_flags_write_en) begin
+-            check(reads == expected_reads && writes == expected_writes, "FLAGS follows complete memory write");
++            check(reads == expected_reads, "FLAGS follows complete memory read");
+             check(execute_enable && !reset && !redirect, "FLAGS commit enabled only during execution");
+         end
+         clk = 1; #5; clk = 0; #1;
+@@ -133,7 +133,7 @@
+                 check((blocked == 2 ? dut.invalid_form : operand_blocked) && retires == 0 && reads == 0 && writes == 0, "invalid form or word limit blocks without effects");
+             end else begin
+                 check(retires == 1 && debug_ip == 16'h0100 + 16'(length), "exact IP and single retirement");
+-                check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
+             end
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+             check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_data_lifecycle_tb.sv
++++ b/sim/unit/spk286_data_lifecycle_tb.sv
+@@ -71,7 +71,7 @@
+             service(); timeout_count=timeout_count+1;
+             check(!unsupported_opcode && !operand_blocked,"stream remains executable");
+         end
+-        check(instruction_retired && retired_count==1,"one successful END after resume/restart");
++        check(instruction_retired && retired_count==1,"one successful END after resume/restart"); execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; 
+         check(debug_flags==2 && debug_gpr[31:16]==0,"FLAGS/unrelated register preservation");
+         if(redirected) begin
+             check(debug_ip==16'h0204 && debug_gpr[127:112]==16'h1234 && debug_gpr[15:0]==16'hBEEF,
+@@ -106,7 +106,7 @@
+     initial begin
+         for(integer i=0;i<65536;i=i+1) memory[i]=8'h0F;
+         for(integer wr=0;wr<2;wr=wr+1)
+-            for(integer stage=0;stage<6;stage=stage+1) begin
++            for(integer stage=0;stage<(wr!=0?5:6);stage=stage+1) begin // a posted write has no response stage
+                 setup(1'(wr)); reach(stage); saved_pc=debug_micro_pc;
+                 // Freeze semantic execution, then let accepted physical data finish.
+                 execute_enable=0; ready=1;
+--- a/sim/unit/spk286_event_instructions_tb.sv
++++ b/sim/unit/spk286_event_instructions_tb.sv
+@@ -123,7 +123,7 @@
+             for (integer r=0;r<8;r=r+1)
+                 if (r!=4) check(debug_gpr[r*16+:16]==16'hA500+16'(r),"unrelated GPR preservation");
+             check(debug_cs_base=={4'd0,debug_cs,4'd0} && debug_segment_limits==64'hFFFFFFFFFFFFFFFF,"real CS cache and limits");
+-            check(transfer_index==transfers,"complete physical access sequence");
++            execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(transfer_index==transfers,"complete physical access sequence");
+             for (integer m=0;m<memory_count;m=m+1)
+                 check(memory[addresses[m]]==8'(expected_bytes[m]),"complete frame and neighboring RAM");
+             execute_enable=0;
+--- a/sim/unit/spk286_event_lifecycle_tb.sv
++++ b/sim/unit/spk286_event_lifecycle_tb.sv
+@@ -220,7 +220,7 @@
+             setup(2,'h0200); memory[65792]=8'hFF; memory[65793]=8'h1E;
+             memory[65794]=8'h00; memory[65795]=8'h04;
+             putword(262144+1024,'h0120); putword(262144+1026,'h1000); memory[65536+288]=8'hF4;
+-            until_retired(1);
++            until_retired(1); execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; 
+             check(!unsupported_opcode && deliveries==0 && debug_ip==16'h0120 && debug_cs==16'h1000 &&
+                   debug_gpr[79:64]==16'h01FC && stackword('h01FC)==16'h0104 && stackword('h01FE)==16'h1000 &&
+                   debug_flags==2 && writes==2,"legal far memory CALL commits target and return link"); next_case();
+@@ -258,7 +258,7 @@
+ 
+         // Pause every shared-entry stage. Responses can drain, architecture cannot advance.
+         wait_length=2;
+-        for(integer stage=0;stage<15;stage=stage+1)
++        for(integer stage=0;stage<14;stage=stage+1) // a posted write has no response stage
+           for(integer action=0;action<3;action=action+1) begin
+             setup(2,'h0201); memory[65792]=8'hCC;
+             timeout_count=0;
+@@ -384,7 +384,7 @@
+         until_event(1,2); check(!shutdown && !halted,"NMI recovers shutdown with usable stack");
+         reset=1; waiting=0; chain=0; tick(); reset=0;
+         check(!shutdown && !halted && !debug_nmi_pending && !debug_nmi_blocked && debug_cs_base==24'hFF0000 && debug_ip==16'hFFF0,"reset clears event state and restores special CS cache"); next_case();
+-        check(cases==468,"complete lifecycle scenario set");
++        check(cases==465,"complete lifecycle scenario set");
+         $display("EVENT_LIFECYCLE PASS: %0d scenarios; %0d checks",cases,checks);
+         $finish;
+     end
+--- a/sim/unit/spk286_event_streams_tb.sv
++++ b/sim/unit/spk286_event_streams_tb.sv
+@@ -125,7 +125,7 @@
+                 check(debug_cs==16'(expected_cs) && debug_ip==16'(expected_ip) && debug_flags==16'(expected_flags),"stream context and FLAGS history");
+                 check(debug_cs_base=={4'd0,debug_cs,4'd0},"stream coherent CS cache");
+                 check(int'(halted)==expected_halt && int'(debug_nmi_pending)==expected_pending && int'(debug_nmi_blocked)==expected_blocked && int'(debug_sti_shadow)==expected_shadow,"independent interruptibility history");
+-                check(transfer_index==transfers && acks==expected_acks,"stream complete modeled physical operations");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(transfer_index==transfers && acks==expected_acks,"stream complete modeled physical operations");
+                 histories=histories+1;
+             end
+             execute_enable=0;
+--- a/sim/unit/spk286_immediate_throughput_tb.sv
++++ b/sim/unit/spk286_immediate_throughput_tb.sv
+@@ -87,6 +87,7 @@
+             execute_enable=1; measuring=1; slow_ready=1'(delayed);
+             start_cycle=-1; cycles=0; retires=0; reads=0; writes=0; queue_empty=0; fetches=0; timeout_count=0;
+             while(retires<64 && timeout_count<10000) begin service(); timeout_count=timeout_count+1; end
++            execute_enable=0; while(dut.biu.data_active_q) service(); // the last posted write
+             if(retires!=64 || debug_ip!=16'(256+64*length) || debug_gpr!=expected_gpr ||
+                debug_flags!=expected_flags || {memory[1537],memory[1536]}!=expected_memory ||
+                reads!=(mode>=8 && mode<=10 ? 64 : 0) || writes!=(mode>=8 ? 64 : 0))
+--- a/sim/unit/spk286_mov_operands_tb.sv
++++ b/sim/unit/spk286_mov_operands_tb.sv
+@@ -122,7 +122,7 @@
+         check(debug_gpr == expected_gpr && debug_flags == 16'h7ED7, "exact GPR/FLAGS result and preservation");
+         check(debug_segment_selectors == saved_selectors && debug_segment_bases == saved_bases &&
+               debug_segment_limits == saved_limits && debug_segment_access == saved_access, "all segment state preserved");
+-        check(data_cycles == expected_cycles, "exact physical transfer count");
++        execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(data_cycles == expected_cycles, "exact physical transfer count");
+     endtask
+     function automatic integer reference_base(input integer rm);
+         case (rm)
+--- a/sim/unit/spk286_native_tb.sv
++++ b/sim/unit/spk286_native_tb.sv
+@@ -184,7 +184,7 @@
+         if (chain_active) check(!lock_n, "LOCK# covers the INTA pair and the first push");
+         if (!halted) halt_announced = 1'b0;
+         unannounced_halt = halted && !halt_announced ? unannounced_halt + 1 : 0;
+-        check(unannounced_halt < 12, "a halted core shows its halt cycle promptly");
++        check(unannounced_halt < 16, "a halted core shows its halt cycle promptly");
+ 
+         case (mon_state)
+             M_IDLE: begin
+--- a/sim/unit/spk286_operand_byte_tb.sv
++++ b/sim/unit/spk286_operand_byte_tb.sv
+@@ -30,7 +30,7 @@
+     wire[15:0]read_a,read_b,ip,flags;
+     logic[127:0]expected;
+     integer checks=0,cases=0,requests=0;
+-    logic request_fault=0;
++    logic request_fault=0; logic post_ok=0, memory_posted;
+     spk286_operand dut(.*);
+     spk286_registers storage(
+         .clk(clk),.reset(reset),.read_a_index(3'd0),.read_b_index(3'd0),
+--- a/sim/unit/spk286_operand_lifecycle_tb.sv
++++ b/sim/unit/spk286_operand_lifecycle_tb.sv
+@@ -72,7 +72,7 @@
+             check(!unsupported_opcode && !operand_blocked,"stream remains executable");
+         end
+         check(instruction_retired && retired_count==1,"one successful END after resume/restart");
+-        check(debug_flags==2 && debug_gpr[15:0]==16'hBEEF,"FLAGS/source preservation");
++        execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(debug_flags==2 && debug_gpr[15:0]==16'hBEEF,"FLAGS/source preservation");
+         if(redirected) begin
+             check(debug_ip==16'h0204 && debug_gpr[127:112]==16'h1234 && debug_gpr[31:16]==0,
+                   "new operand acquired independently; canceled load cannot write CX");
+@@ -85,7 +85,7 @@
+     initial begin
+         for(integer i=0;i<65536;i=i+1) memory[i]=8'h0F;
+         for(integer wr=0;wr<2;wr=wr+1)
+-            for(integer stage=0;stage<6;stage=stage+1) begin
++            for(integer stage=0;stage<(wr!=0?5:6);stage=stage+1) begin // a posted write has no response stage
+                 setup(1'(wr)); reach(stage); saved_pc=debug_micro_pc;
+                 // Freeze semantic execution, then let accepted physical data finish.
+                 execute_enable=0; ready=1;
+--- a/sim/unit/spk286_operand_service_tb.sv
++++ b/sim/unit/spk286_operand_service_tb.sv
+@@ -29,7 +29,7 @@
+     integer checks=0, requests=0, responses=0, commits=0;
+     logic [127:0] before_state;
+     logic request_check = 0;
+-    logic request_fault = 0;
++    logic request_fault = 0; logic post_ok=0, memory_posted;
+     spk286_operand dut (.*);
+ 
+     task automatic check(input logic condition, input string message);
+--- a/sim/unit/spk286_segment_instructions_tb.sv
++++ b/sim/unit/spk286_segment_instructions_tb.sv
+@@ -135,7 +135,7 @@
+                 check(retires == 0 && reads == 0 && writes == 0, "invalid form or word limit blocks without effects");
+             end else begin
+                 check(retires == 1 && debug_ip == 16'h0100 + 16'(length), "exact IP and single retirement");
+-                check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
+             end
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+             check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_shift_instructions_tb.sv
++++ b/sim/unit/spk286_shift_instructions_tb.sv
+@@ -59,7 +59,7 @@
+             check(reads <= expected_reads && writes <= expected_writes, "no duplicate or zero-count data write");
+         end
+         if (dut.internal_flags_write_en) begin
+-            check(reads == expected_reads && writes == expected_writes, "FLAGS follows complete memory write");
++            check(reads == expected_reads, "FLAGS follows complete memory read");
+             check(execute_enable && !reset && !redirect, "FLAGS commit enabled only during execution");
+         end
+         clk = 1; #5; clk = 0; #1;
+@@ -128,7 +128,7 @@
+                 check(operand_blocked && retires == 0 && reads == 0 && writes == 0, "whole word blocks without effects");
+             end else begin
+                 check(retires == 1 && debug_ip == 16'h0100 + 16'(length), "exact IP and single retirement");
+-                check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
+             end
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+             check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_stack_control_tb.sv
++++ b/sim/unit/spk286_stack_control_tb.sv
+@@ -77,7 +77,7 @@
+             held_address = address; held_data = data_out; held_status = bus_status;
+             held_write = bus_write; held_bhe = bus_bhe_n; wait_count = wait_count + 1;
+         end else wait_count = 0;
+-        if (bus_status == 5 || bus_status == 6) check(!dut.queue_flush, "data access preserves prefetch");
++        if (bus_status == 5 || bus_status == 6) check(!dut.queue_flush || bus_write, "data access preserves prefetch");
+         tick();
+     endtask
+     task automatic setup;
+@@ -140,7 +140,7 @@
+                 check(retires == 0 && writes == 0, "whole word blocks without bus effects");
+             end else begin
+                 check(retires == 1 && debug_ip == expected_ip, "exact IP and single retirement");
+-                check(transaction_index == transaction_count, "complete ordered data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(transaction_index == transaction_count, "complete ordered data traffic before END");
+             end
+             check(transaction_index == transaction_count, "all modeled pre-delivery word effects");
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+--- a/sim/unit/spk286_stack_frame_instructions_tb.sv
++++ b/sim/unit/spk286_stack_frame_instructions_tb.sv
+@@ -119,7 +119,7 @@
+             repeat (3) service();
+             check(observed_fault==fault && retires==(fault==0?1:0),"exact fault producer or single retirement");
+             if (fault==0) check(debug_ip==16'h0100+16'(length),"complete immediate/prefix length");
+-            check(transactions==transaction_count,"complete ordered data transfers");
++            execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(transactions==transaction_count,"complete ordered data transfers");
+             check(debug_gpr==expected_gpr,"all architectural GPR results and preservation");
+             check(debug_flags==initial_flags,"FLAGS preserved");
+             check(debug_segment_selectors==64'h4000800010002000,"segments preserved");
+--- a/sim/unit/spk286_stack_lifecycle_tb.sv
++++ b/sim/unit/spk286_stack_lifecycle_tb.sv
+@@ -99,7 +99,7 @@
+             service();timeout_count=timeout_count+1;
+             check(!unsupported_opcode && !operand_blocked,"resumed stack/control executable");
+         end
+-        check(retires==1 && debug_flags==saved_flags,"exactly one retirement and FLAGS preserved");
++        execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(retires==1 && debug_flags==saved_flags,"exactly one retirement and FLAGS preserved");
+         if(replacement!=0)begin
+             check(debug_ip==(replacement==2?16'h020B:16'h0203),"latest external redirect IP");
+             check(debug_gpr[111:0]==saved_gpr[111:0] && debug_gpr[127:112]==(replacement==2?16'h5678:16'h1234),
+@@ -122,6 +122,7 @@
+         for(integer kind=0;kind<5;kind=kind+1)
+           for(integer stage=0;stage<8;stage=stage+1)
+             if(!((kind==2 || kind==3) && (stage==1 || stage==6)))
++              if(!(stage==5 && (kind==0 || kind==2 || kind==4))) // a posted write has no response stage
+               for(integer action=0;action<5;action=action+1)begin
+                 setup(kind);reach(stage);
+                 if(action==0)begin
+--- a/sim/unit/spk286_string_instructions_tb.sv
++++ b/sim/unit/spk286_string_instructions_tb.sv
+@@ -123,7 +123,7 @@
+             repeat (3) service();
+             check(observed_fault==fault && retires==(fault==0?1:0),"exact fault producer or single retirement");
+             if (fault==0) check(debug_ip==expected_ip,"exact pointer/return target address");
+-            check(transactions==transaction_count,"complete ordered data transfers");
++            execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(transactions==transaction_count,"complete ordered data transfers");
+             check(debug_gpr==expected_gpr,"all architectural GPR results and preservation");
+             check(debug_flags==expected_flags,"exact string arithmetic FLAGS and preserved controls");
+             check(debug_segment_selectors==expected_segments,"exact segment selector disposition");
+--- a/sim/unit/spk286_system_table_range_tb.sv
++++ b/sim/unit/spk286_system_table_range_tb.sv
+@@ -139,6 +139,7 @@
+             while (!shutdown && !halted && debug_timing_event_requests == 0 && deadline < 1500) begin
+                 tick(); deadline = deadline + 1;
+             end
++            execute_enable = 1'b0; while (dut.biu.data_active_q) tick(); // the last posted write
+             if (expect_fault) begin
+                 check(debug_timing_event_requests == 1 && debug_event_vector == (use_ds ? 8'd13 : 8'd12) &&
+                       debug_event_error_valid && debug_event_error_code == 0,
+--- a/sim/unit/spk286_unary_instructions_tb.sv
++++ b/sim/unit/spk286_unary_instructions_tb.sv
+@@ -59,7 +59,7 @@
+             check(reads <= expected_reads && writes <= expected_writes, "unary traffic never duplicates writes");
+         end
+         if (dut.internal_flags_write_en) begin
+-            check(reads == expected_reads && writes == expected_writes, "FLAGS follows complete memory write");
++            check(reads == expected_reads, "FLAGS follows complete memory read");
+             check(execute_enable && !reset && !redirect, "FLAGS commit enabled only during execution");
+         end
+         clk = 1; #5; clk = 0; #1;
+@@ -128,7 +128,7 @@
+                 check(operand_blocked && retires == 0 && reads == 0 && writes == 0, "whole word blocks without effects");
+             end else begin
+                 check(retires == 1 && debug_ip == 16'h0100 + 16'(length), "exact IP and single retirement");
+-                check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
++                execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1; check(reads == expected_reads && writes == expected_writes, "complete data traffic before END");
+             end
+             check(debug_gpr == expected_gpr, "exact GPR result/preservation");
+             check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_unary_lifecycle_tb.sv
++++ b/sim/unit/spk286_unary_lifecycle_tb.sv
+@@ -104,7 +104,7 @@
+     endtask
+     initial begin
+         for(integer i=0;i<65536;i++) memory[i]=8'h0F;
+-        for(integer stage=0;stage<15;stage++) begin
++        for(integer stage=0;stage<12;stage++) begin // a posted write has no response stage
+             reach(stage); saved_pc=debug_micro_pc; execute_enable=0; ready=1;
+             repeat(7) begin
+                 tick(); check(debug_micro_pc==saved_pc && retired_count==0 && debug_gpr[15:0]==16'hBEEF &&

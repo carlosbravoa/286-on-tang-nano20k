@@ -15,6 +15,13 @@ CPU_OUT += $(S)/rtl/spk286_loadall_service.sv
 CPU_IN  += rtl/cpu_trim/spk286_loadall_service.sv
 endif
 endif
+# Memory writes that do not hold the CPU: three files of SPK286 with a patch (rtl/cpu_fast).
+# PLAINCPU=1 builds them as they are. After changing between the two: make clean-cpu
+ifndef PLAINCPU
+FAST    := spk286.sv spk286_biu.sv spk286_operand.sv
+CPU_OUT += $(addprefix $(S)/rtl/,$(FAST))
+CPU_IN  += $(addprefix build/cpu_fast/,$(FAST))
+endif
 CPU := $(S)/microcode/generated/spk286_microcode_pkg.sv $(S)/microcode/generated/spk286_microcode_rom.sv \
        $(S)/microcode/generated/spk286_microcode_sync_rom.sv $(S)/rtl/spk286_protected_pkg.sv $(S)/rtl/spk286_tss_pkg.sv \
        $(filter-out %_pkg.sv $(CPU_OUT),$(wildcard $(S)/rtl/*.sv)) $(CPU_IN)
@@ -35,6 +42,18 @@ build/hid_table.hex: tools/mkhidtable.py
 	@mkdir -p build
 	python3 $< $@
 
+# all three are made at once; a patch that does not fit stops the build
+build/cpu_fast/spk286_biu.sv build/cpu_fast/spk286_operand.sv: build/cpu_fast/spk286.sv
+build/cpu_fast/spk286.sv: rtl/cpu_fast/posted-writes.patch $(addprefix $(S)/rtl/,spk286.sv spk286_biu.sv spk286_operand.sv)
+	@rm -rf build/cpu_fast && mkdir -p build/cpu_fast/rtl
+	cp $(filter %.sv,$^) build/cpu_fast/rtl
+	patch -p1 -F0 -d build/cpu_fast < $<
+	mv build/cpu_fast/rtl/*.sv build/cpu_fast && rmdir build/cpu_fast/rtl
+	@touch build/cpu_fast/spk286_biu.sv build/cpu_fast/spk286_operand.sv
+
+clean-cpu:
+	rm -rf build/cpu_fast build/sim build/simsys build/obj build/obj_sys
+
 build/sim: $(RTL) $(CPU) sim/sim_main.cpp build/bios16.hex build/hid_table.hex
 	verilator --cc --exe --build -j 8 -O3 --x-assign fast --no-timing --x-initial fast -Wno-fatal -Wno-WIDTH -Wno-UNUSED \
 	    -Wno-PINMISSING -Wno-UNOPTFLAT -Wno-CASEINCOMPLETE -Wno-DECLFILENAME -Wno-UNDRIVEN -Wno-SYNCASYNCNET \
@@ -49,8 +68,8 @@ build/simsys: $(RTL) $(SYS) $(CPU) sim/sim_main.cpp build/bios16.hex build/hid_t
 	verilator $(VFLAGS) --top-module pc286_system -Mdir build/obj_sys -o ../simsys \
 	    $(CPU) $(RTL) $(SYS) sim/sim_main.cpp -CFLAGS "-O3 -march=native -DSYSTEM" > build/verilator_sys.log 2>&1 || (tail -40 build/verilator_sys.log; false)
 
-bitstream: build/bios16.hex build/hid_table.hex
-	FULLCPU=$(FULLCPU) NOLOADALL=$(NOLOADALL) LINES=$(LINES) QT_QPA_PLATFORM=offscreen $(HOME)/Documents/gowin/IDE/bin/gw_sh.sh board/build.tcl > build/gowin.log 2>&1 || (grep ERROR build/gowin.log; false)
+bitstream: build/bios16.hex build/hid_table.hex $(filter build/cpu_fast/%,$(CPU_IN))
+	FULLCPU=$(FULLCPU) PLAINCPU=$(PLAINCPU) NOLOADALL=$(NOLOADALL) LINES=$(LINES) QT_QPA_PLATFORM=offscreen $(HOME)/Documents/gowin/IDE/bin/gw_sh.sh board/build.tcl > build/gowin.log 2>&1 || (grep ERROR build/gowin.log; false)
 	@grep -A4 "Resource Usage Summary" -m1 build/gowin/pc286/impl/pnr/pc286.rpt.txt | tail -3
 
 # The SD card image: C: with FreeDOS, the XMS driver and everything in dos-disk/ (not in git:

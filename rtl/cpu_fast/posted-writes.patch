@@ -1,0 +1,132 @@
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -3,7 +3,11 @@
+ // Architectural state, prefetch storage and physical fetch retain separate owners.
+ `timescale 1ns/1ps
+ 
+-module spk286 (
++module spk286 #(
++    // 1: execution goes on once the BIU has accepted a memory write (a posted
++    // write) instead of waiting for its bus cycles to end.
++    parameter bit POSTED_WRITES = 1'b1
++) (
+     input  logic         clk,
+     input  logic         reset,
+     input  logic         ready,
+@@ -150,6 +154,7 @@
+     logic [1:0] timing_policy_active;
+ 
+     logic queue_flush, queue_fill_ready;
++    logic operand_memory_posted;
+     logic queue_consume_valid, queue_consume_ready;
+     logic [7:0] queue_consume_data;
+     logic [3:0] queue_count;
+@@ -778,7 +783,7 @@
+         .code_valid(fetch_bus_valid), .code_bhe_n(fetch_bus_bhe_n),
+         .code_address(fetch_address), .code_ready(fetch_bus_ready),
+         .data_request(memory_request), .data_request_ready(memory_request_ready),
+-        .data_write(memory_write), .data_byte(memory_byte), .data_io(io_transfer), .data_address(memory_address), .data_write_data(memory_write_data),
++        .data_write(memory_write), .data_byte(memory_byte), .data_posted(operand_memory_posted && !loadall_memory_request && !task_memory_request), .data_io(io_transfer), .data_address(memory_address), .data_write_data(memory_write_data),
+         .data_response_valid(memory_response_valid), .data_response_ready(memory_response_ready),
+         .data_read_data(memory_read_data), .address(biu_address), .data_out(data_out), .data_oe(data_oe),
+         .bus_valid(bus_valid), .bus_write(bus_write), .bus_bhe_n(bus_bhe_n), .bus_status(biu_status)
+@@ -1097,6 +1102,8 @@
+         .USE_PARALLEL_RANGE(1'b1)
+     ) operand (
+         .parallel_within_limit(parallel_operand_within_limit),
++        .post_ok(POSTED_WRITES && !bus_lock && !io_transfer && !protected_descriptor_access && !protected_tss_access && !protected_event_access && !vector_request),
++        .memory_posted(operand_memory_posted),
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .request_valid(operand_request), .request_fault(protected_access_fault),
+         .request_byte(operand_byte), .request_write(operand_write), .request_check(operand_check), .select_rm(operand_select_rm), .write_data(operand_write_data),
+         .done(operand_done), .unlimited_memory_done(unlimited_memory_done), .read_data(operand_read_data), .register_state(register_state),
+--- a/rtl/spk286_biu.sv
++++ b/rtl/spk286_biu.sv
+@@ -19,7 +19,7 @@
+     input  logic code_valid, code_bhe_n,
+     input  logic [23:0] code_address,
+     output logic code_ready,
+-    input  logic data_request, data_write, data_byte, data_io,
++    input  logic data_request, data_write, data_byte, data_io, data_posted,
+     input  logic [23:0] data_address,
+     input  logic [15:0] data_write_data,
+     output logic data_request_ready,
+@@ -31,6 +31,7 @@
+     output logic data_oe, bus_valid, bus_write, bus_bhe_n,
+     output logic [3:0] bus_status
+ );
++    logic posted_q;
+     logic data_active_q, write_q, second_q, canceled_q, byte_q, io_q;
+     logic [23:0] address_q;
+     logic [15:0] write_data_q;
+@@ -113,7 +114,7 @@
+     always_ff @(posedge clk) begin
+         if (reset) begin
+             data_active_q <= 1'b0; write_q <= 1'b0; second_q <= 1'b0; canceled_q <= 1'b0;
+-            byte_q <= 1'b0; io_q <= 1'b0;
++            byte_q <= 1'b0; io_q <= 1'b0; posted_q <= 1'b0;
+             address_q <= 24'h000000; write_data_q <= 16'h0000; low_byte_q <= 8'h00;
+             data_response_valid <= 1'b0; data_read_data <= 16'h0000;
+         end else begin
+@@ -125,7 +126,7 @@
+             if (data_request && data_request_ready) begin
+                 data_active_q <= 1'b1; write_q <= data_write; second_q <= 1'b0;
+                 canceled_q <= 1'b0; address_q <= data_io ? {8'd0, data_address[15:0]} : data_address; write_data_q <= data_write_data;
+-                byte_q <= data_byte; io_q <= data_io;
++                byte_q <= data_byte; io_q <= data_io; posted_q <= data_posted;
+             end
+             if (data_complete) begin
+                 if (address_q[0] && !byte_q) begin
+@@ -136,7 +137,7 @@
+                     data_active_q <= 1'b0;
+                     data_read_data <= byte_q ? {8'd0, (address_q[0] ? data_in[15:8] : data_in[7:0])} :
+                                       (second_q ? {data_in[7:0], low_byte_q} : data_in);
+-                    data_response_valid <= !canceled_q && !cancel_data;
++                    data_response_valid <= !canceled_q && !cancel_data && !posted_q;
+                     canceled_q <= 1'b0;
+                 end
+             end
+--- a/rtl/spk286_operand.sv
++++ b/rtl/spk286_operand.sv
+@@ -13,6 +13,8 @@
+ `timescale 1ns/1ps
+ module spk286_operand #(parameter bit USE_PARALLEL_RANGE = 1'b0) (
+     input  logic clk, reset, cancel,
++    input  logic post_ok,
++    output logic memory_posted,
+     input  logic request_valid, request_fault, request_write, request_check, request_byte, select_rm,
+     input  logic [15:0] write_data,
+     output logic done, unlimited_memory_done,
+@@ -49,7 +51,8 @@
+                            (request_byte && offset == segment_limit));
+     assign present = request_valid && !reset && !cancel && !blocked;
+     assign allowed = present && !request_fault;
+-    assign memory_request = allowed && is_memory && !pending_q && within_limit && !request_check;
++    assign memory_posted = post_ok && request_write;
++    assign memory_request = allowed && is_memory && !pending_q && !checked_q && within_limit && !request_check;
+     assign memory_write = request_write;
+     assign memory_byte = request_byte;
+     assign memory_address = physical_address;
+@@ -59,7 +62,7 @@
+     // outstanding response. Register accesses, checks, limit faults,
+     // cancellation and the response-acceptance cycle are not waits.
+     assign timing_wait = allowed && is_memory &&
+-                         ((!pending_q && !request_check && within_limit && !memory_request_ready) ||
++                         ((!pending_q && !checked_q && !request_check && within_limit && !memory_request_ready) ||
+                           (pending_q && !memory_response_valid));
+     // A register check completes like any register access.
+     assign done = present && ((!is_memory && !pending_q) || (pending_q && memory_response_valid) || checked_q);
+@@ -84,12 +87,13 @@
+             blocked <= 1'b0;
+         end else begin
+             if (allowed && is_memory && !within_limit) blocked <= 1'b1;
+-            if (memory_request && memory_request_ready) pending_q <= 1'b1;
++            if (memory_request && memory_request_ready && !memory_posted) pending_q <= 1'b1;
+             if (memory_response_ready && memory_response_valid) pending_q <= 1'b0;
+             // A memory pointer check that passes completes on the next clock.
+             if (done) checked_q <= 1'b0;
+             else if (allowed && request_check && is_memory && within_limit && !pending_q)
+                 checked_q <= 1'b1;
++            else if (memory_request && memory_request_ready && memory_posted) checked_q <= 1'b1;
+         end
+     end
+ endmodule
