@@ -15,17 +15,17 @@ CPU_OUT += $(S)/rtl/spk286_loadall_service.sv
 CPU_IN  += rtl/cpu_trim/spk286_loadall_service.sv
 endif
 endif
-# A faster CPU (posted writes, multiply and divide): four files of SPK286 with patches (rtl/cpu_fast).
-# PLAINCPU=1 builds them as they are. After changing between the two: make clean-cpu
+# A faster CPU: a copy of SPK286 with the patches of rtl/cpu_fast, its microcode made again.
+# PLAINCPU=1 builds SPK286 as it is. After changing between the two: make clean-cpu
 ifndef PLAINCPU
-FAST    := spk286.sv spk286_biu.sv spk286_operand.sv spk286_muldiv.sv
-PATCHES := rtl/cpu_fast/posted-writes.patch rtl/cpu_fast/fast-muldiv.patch
-CPU_OUT += $(addprefix $(S)/rtl/,$(FAST))
-CPU_IN  += $(addprefix build/cpu_fast/,$(FAST))
+C       := build/cpu_fast
+PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch)
+else
+C       := $(S)
 endif
-CPU := $(S)/microcode/generated/spk286_microcode_pkg.sv $(S)/microcode/generated/spk286_microcode_rom.sv \
-       $(S)/microcode/generated/spk286_microcode_sync_rom.sv $(S)/rtl/spk286_protected_pkg.sv $(S)/rtl/spk286_tss_pkg.sv \
-       $(filter-out %_pkg.sv $(CPU_OUT),$(wildcard $(S)/rtl/*.sv)) $(CPU_IN)
+MICRO := $(addprefix $(C)/microcode/generated/spk286_microcode_,pkg.sv rom.sv sync_rom.sv)
+CPU := $(MICRO) $(C)/rtl/spk286_protected_pkg.sv $(C)/rtl/spk286_tss_pkg.sv \
+       $(patsubst $(S)/%,$(C)/%,$(filter-out %_pkg.sv $(CPU_OUT),$(wildcard $(S)/rtl/*.sv))) $(CPU_IN)
 SYS := rtl/video.sv rtl/sdram_bridge.sv rtl/uart_tx_fifo.sv rtl/monitor.sv rtl/pc286_system.sv
 RTL := rtl/pic8259.sv rtl/pit8254.sv rtl/kbd8042.sv rtl/kbd_ch9350.sv rtl/spi_port.sv $(wildcard rtl/jtopl/*.v) rtl/adlib.sv rtl/sblaster.sv rtl/ega_planes.sv rtl/pc286_core.sv
 BIOS_SRC := $(wildcard bios/*.asm)
@@ -43,14 +43,16 @@ build/hid_table.hex: tools/mkhidtable.py
 	@mkdir -p build
 	python3 $< $@
 
-# all are made at once; a patch that does not fit stops the build
-$(addprefix build/cpu_fast/,$(filter-out spk286.sv,$(FAST))): build/cpu_fast/spk286.sv
-build/cpu_fast/spk286.sv: $(PATCHES) $(addprefix $(S)/rtl/,$(FAST))
-	@rm -rf build/cpu_fast && mkdir -p build/cpu_fast/rtl
-	cp $(filter %.sv,$^) build/cpu_fast/rtl
-	cat $(PATCHES) | patch -p1 -F0 -d build/cpu_fast
-	mv build/cpu_fast/rtl/*.sv build/cpu_fast && rmdir build/cpu_fast/rtl
-	@touch $(addprefix build/cpu_fast/,$(filter-out spk286.sv,$(FAST)))
+ifndef PLAINCPU
+# a patch that does not fit stops the build
+$(filter $(C)/%,$(CPU)): $(C)/made ;
+$(C)/made: $(PATCHES) $(wildcard $(S)/rtl/*.sv $(S)/microcode/source/*.mc) $(S)/tools/microcode/compile_microcode.py
+	rm -rf $(C) && mkdir -p $(C)
+	cp -r $(S)/rtl $(S)/microcode $(S)/tools $(C)
+	cat $(PATCHES) | patch -p1 -F0 -d $(C)
+	cd $(C) && python3 -m tools.microcode.compile_microcode
+	touch $@ && sleep 0.1 && touch $(filter $(C)/%,$(CPU))
+endif
 
 clean-cpu:
 	rm -rf build/cpu_fast build/sim build/simsys build/obj build/obj_sys
@@ -69,7 +71,7 @@ build/simsys: $(RTL) $(SYS) $(CPU) sim/sim_main.cpp build/bios16.hex build/hid_t
 	verilator $(VFLAGS) --top-module pc286_system -Mdir build/obj_sys -o ../simsys \
 	    $(CPU) $(RTL) $(SYS) sim/sim_main.cpp -CFLAGS "-O3 -march=native -DSYSTEM" > build/verilator_sys.log 2>&1 || (tail -40 build/verilator_sys.log; false)
 
-bitstream: build/bios16.hex build/hid_table.hex $(filter build/cpu_fast/%,$(CPU_IN))
+bitstream: build/bios16.hex build/hid_table.hex $(filter build/cpu_fast/%,$(CPU))
 	FULLCPU=$(FULLCPU) PLAINCPU=$(PLAINCPU) NOLOADALL=$(NOLOADALL) LINES=$(LINES) QT_QPA_PLATFORM=offscreen $(HOME)/Documents/gowin/IDE/bin/gw_sh.sh board/build.tcl > build/gowin.log 2>&1 || (grep ERROR build/gowin.log; false)
 	@grep -A4 "Resource Usage Summary" -m1 build/gowin/pc286/impl/pnr/pc286.rpt.txt | tail -3
 

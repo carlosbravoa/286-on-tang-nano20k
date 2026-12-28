@@ -348,6 +348,23 @@
                for(integer action=0;action<5;action=action+1)begin
                  setup(kind);reach(stage);
                  if(action==0)begin
+--- a/sim/unit/spk286_string_boundaries_tb.sv
++++ b/sim/unit/spk286_string_boundaries_tb.sv
+@@ -77,10 +77,10 @@
+         for(integer v=0;v<14;v++)begin memory[v*4]=0;memory[v*4+1]=6;memory[v*4+2]=8'h40;memory[v*4+3]=0;end
+         memory[140]=0;memory[141]=6;memory[142]=8'h40;memory[143]=0;memory[2560]=8'hCF;memory[2561]=8'hF4;
+         case(variant/2)
+-            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=8;end
+-            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=11;end
+-            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=7;end
+-            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=7;end
++            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=6;end
++            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=10;end
++            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=6;end
++            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=6;end
+             4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=10;end
+             default:$fatal(1,"unknown string variant");
+         endcase
 --- a/sim/unit/spk286_string_instructions_tb.sv
 +++ b/sim/unit/spk286_string_instructions_tb.sv
 @@ -123,7 +123,7 @@
@@ -359,6 +376,32 @@
              check(debug_gpr==expected_gpr,"all architectural GPR results and preservation");
              check(debug_flags==expected_flags,"exact string arithmetic FLAGS and preserved controls");
              check(debug_segment_selectors==expected_segments,"exact segment selector disposition");
+--- a/sim/unit/spk286_string_lifecycle_tb.sv
++++ b/sim/unit/spk286_string_lifecycle_tb.sv
+@@ -77,10 +77,10 @@
+         for(integer v=0;v<14;v++)begin memory[v*4]=0;memory[v*4+1]=6;memory[v*4+2]=8'h40;memory[v*4+3]=0;end
+         memory[140]=0;memory[141]=6;memory[142]=8'h40;memory[143]=0;memory[2560]=8'hCF;memory[2561]=8'hF4;
+         case(variant/2)
+-            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=8;end
+-            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=11;end
+-            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=7;end
+-            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=7;end
++            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=6;end
++            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=10;end
++            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=6;end
++            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=6;end
+             4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=10;end
+             default:$fatal(1,"unknown string variant");
+         endcase
+@@ -163,7 +163,7 @@
+             expected_progress(variant,0);expected_gpr[31:16]=0;execute_enable=1;finish_normal(variant,1,0);
+             check(reads==0 && writes==0,"zero count has no data access");cases++;
+         end
+-        check(cases==500,"complete string lifetime and event matrix");
++        check(cases==440,"complete string lifetime and event matrix");
+         $display("STRING_LIFECYCLE PASS: %0d pause/cancel/reset/iteration/event/resumption cases; %0d checks",cases,checks);$finish;
+     end
+ endmodule
 --- a/sim/unit/spk286_system_table_range_tb.sv
 +++ b/sim/unit/spk286_system_table_range_tb.sv
 @@ -139,6 +139,7 @@

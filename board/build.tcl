@@ -2,7 +2,9 @@
 #   QT_QPA_PLATFORM=offscreen gw_sh.sh board/build.tcl      (or: make bitstream)
 # Needs LM_LICENSE_FILE for place and route. Run "make sim" first: it builds the BIOS.
 set root [file normalize [file dirname [info script]]/..]
-set spk  "$root/ref/SPK286"
+# the CPU: the faster copy that make puts in build/cpu_fast (see rtl/cpu_fast), or SPK286 as it is
+set spk "$root/build/cpu_fast"
+if {[info exists ::env(PLAINCPU)] && $::env(PLAINCPU) ne ""} { set spk "$root/ref/SPK286" }
 create_project -name pc286 -dir "$root/build/gowin" -pn GW2AR-LV18QN88C8/I7 -device_version C -force
 
 foreach f {microcode/generated/spk286_microcode_pkg.sv microcode/generated/spk286_microcode_rom.sv
@@ -17,17 +19,12 @@ set left_out {spk286_task_switch_service.sv spk286_tss_service.sv
               spk286_tss_descriptor_service.sv spk286_task_segment_service.sv}
 set stand_in {spk286_task_switch_service.sv}
 if {$noload} { lappend left_out spk286_loadall_service.sv; lappend stand_in spk286_loadall_service.sv }
-# posted writes, faster multiply and divide: four files of SPK286 patched by make, unless PLAINCPU=1 (see rtl/cpu_fast)
-set fast {}
-if {![info exists ::env(PLAINCPU)] || $::env(PLAINCPU) eq ""} { set fast {spk286.sv spk286_biu.sv spk286_operand.sv spk286_muldiv.sv} }
 foreach f [lsort [glob "$spk/rtl/*.sv"]] {
-    if {[lsearch $fast [file tail $f]] >= 0} continue
     if {[string match *_pkg.sv $f]} continue
     if {!$full && [lsearch $left_out [file tail $f]] >= 0} continue
     add_file $f
 }
 if {!$full} { foreach f $stand_in { add_file "$root/rtl/cpu_trim/$f" } }
-foreach f $fast { add_file "$root/build/cpu_fast/$f" }
 foreach f [lsort [glob "$root/rtl/jtopl/*.v"]] { add_file $f }
 foreach f {pic8259 pit8254 kbd8042 kbd_ch9350 spi_port adlib sblaster ega_planes pc286_core video sdram_bridge uart_tx_fifo monitor pc286_system} {
     add_file "$root/rtl/$f.sv"

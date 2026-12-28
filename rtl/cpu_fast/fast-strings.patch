@@ -1,0 +1,161 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -213,6 +213,7 @@
+     logic string_step_source, string_step_dest, string_count, string_read0, string_read1, string_store;
+     logic string_read_acc, string_write_acc, string_empty, string_continue, string_again;
+     logic string_range_fault, string_count_write, string_index_write;
++    logic string_move_read, string_move_step, string_memory_count, string_store_fault, string_counted_q;
+     logic [15:0] string_index, string_delta;
+     assign string_empty = allowed && operation == spk286_microcode_pkg::MC_BRANCH_REPEAT_EMPTY;
+     assign string_continue = allowed && operation == spk286_microcode_pkg::MC_BRANCH_REPEAT_CONTINUE;
+@@ -229,12 +230,16 @@
+                              (string_continue && string_again) || string_exhausted;
+     assign repeat_stepped = (string_continue && string_again) || string_exhausted;
+     assign string_step_source = allowed && operation == spk286_microcode_pkg::MC_STEP_STRING_SOURCE;
+-    assign string_step_dest = allowed && operation == spk286_microcode_pkg::MC_STEP_STRING_DEST;
++    // READ_STRING_MOVE is the read of MOVS; it steps DI in the clock in which
++    // it completes, when the source address is no longer needed.
++    assign string_move_read = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_MOVE && address_override;
++    assign string_move_step = string_move_read && operand_done;
++    assign string_step_dest = string_move_step || (allowed && operation == spk286_microcode_pkg::MC_STEP_STRING_DEST);
+     assign string_index_write = string_step_source || string_step_dest;
+     assign string_index = string_step_source ? register_state[96 +: 16] : register_state[112 +: 16];
+     assign string_delta = string_byte ? 16'd1 : 16'd2;
+     assign string_count = allowed && operation == spk286_microcode_pkg::MC_REPEAT_COUNT;
+-    assign string_read0 = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_TMP0 && address_override;
++    assign string_read0 = string_move_read || (allowed && operation == spk286_microcode_pkg::MC_READ_STRING_TMP0 && address_override);
+     assign string_read1 = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_TMP1 && address_override;
+     assign string_store = allowed && operation == spk286_microcode_pkg::MC_WRITE_STRING_TMP0 && address_override && temporary_valid_q[0];
+     assign string_range_fault = string_store && !string_byte && address_offset == 16'hFFFF;
+@@ -242,8 +247,11 @@
+     // the attempted element's earlier decrement. This includes CX=1 -> FFFF.
+     // A protected-mode store past the ES limit does the same on an Intel
+     // N80286-12.
+-    assign string_count_write = repeat_kind != 0 &&
+-                                (string_count || string_range_fault || (string_store && protected_store_limit_fault));
++    // Without a REPEAT_COUNT before it, the read or store of an iteration
++    // counts CX itself, in its first clock and also when that clock faults.
++    assign string_store_fault = string_range_fault || (string_store && protected_store_limit_fault);
++    assign string_memory_count = (string_read0 || string_store) && !string_counted_q;
++    assign string_count_write = repeat_kind != 0 && (string_count || string_memory_count || string_store_fault);
+     assign string_request = string_read0 || string_read1 || (string_store && !string_range_fault);
+     assign string_read_acc = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_ACCUMULATOR;
+     assign string_write_acc = allowed && operation == spk286_microcode_pkg::MC_WRITE_STRING_ACCUMULATOR && temporary_valid_q[0];
+@@ -1716,7 +1724,7 @@
+         (tmp0_q),
+         (stack_pointer+allocation_q),
+         (tmp0_q),
+-        (count_value-16'd1),
++        (string_memory_count && string_store_fault ? count_value-16'd2 : count_value-16'd1),
+         (architectural_flags[10] ? string_index-string_delta : string_index+string_delta),
+         (write_result_dx ? auxiliary_q : tmp2_q),
+         (descriptor_result_data),
+@@ -1752,7 +1760,7 @@
+         if (reset || cancel || start) begin
+             register_pending_q <= 1'b0;
+             register_destination_q <= 3'd0;
+-            string_destination <= 1'b0;
++            string_destination <= 1'b0; string_counted_q <= 1'b0;
+             stack_cursor_q <= 16'd0; stack_cursor_valid_q <= 1'b0; protected_return_cursor_q <= 1'b0;
+             auxiliary_q <= 16'd0; allocation_q <= 16'd0; frame_address_q <= 16'd0; counter_q <= 5'd0;
+             auxiliary_valid_q <= 1'b0; allocation_valid_q <= 1'b0; frame_address_valid_q <= 1'b0; counter_valid_q <= 1'b0;
+@@ -2088,6 +2096,8 @@
+                 tmp0_q <= string_byte ? {8'd0,register_state[7:0]} : register_state[15:0]; temporary_valid_q[0] <= 1'b1;
+             end
+             if (string_continue) address_override <= 1'b0;
++            if (string_empty || string_continue) string_counted_q <= 1'b0;
++            else if (string_count || string_memory_count) string_counted_q <= 1'b1;
+             if (begin_stack_cursor) begin stack_cursor_q <= stack_pointer; stack_cursor_valid_q <= 1'b1; end
+             if (begin_return_cursor) begin
+                 stack_cursor_q <= stack_pointer;
+--- a/microcode/source/zzzzzzzzzzzz_strings.mc
++++ b/microcode/source/zzzzzzzzzzzz_strings.mc
+@@ -2,14 +2,14 @@
+ microcode_format 16
+ 
+ # Explicit functional iteration; opcode decoding and physical bus cycles stay outside.
++# Without REPEAT_COUNT, READ_STRING_TMP0, READ_STRING_MOVE and WRITE_STRING_TMP0 count CX.
++# READ_STRING_MOVE also does STEP_STRING_DEST when it completes.
+ 
+ instruction STRING_MOVE:
+     BRANCH_REPEAT_EMPTY done
+ loop:
+     STEP_STRING_SOURCE
+-    REPEAT_COUNT
+-    READ_STRING_TMP0
+-    STEP_STRING_DEST
++    READ_STRING_MOVE
+     WRITE_STRING_TMP0
+     BRANCH_REPEAT_CONTINUE loop
+ done:
+@@ -20,7 +20,6 @@
+ loop:
+     STEP_STRING_DEST
+     READ_STRING_TMP1
+-    REPEAT_COUNT
+     STEP_STRING_SOURCE
+     READ_STRING_TMP0
+     ALU DECODED TMP0, TMP1 -> TMP2 FLAGS_DECODED
+@@ -34,7 +33,6 @@
+     BRANCH_REPEAT_EMPTY done
+     READ_STRING_ACCUMULATOR
+ loop:
+-    REPEAT_COUNT
+     STEP_STRING_DEST
+     WRITE_STRING_TMP0
+     BRANCH_REPEAT_CONTINUE loop
+@@ -44,7 +42,6 @@
+ instruction STRING_LOAD:
+     BRANCH_REPEAT_EMPTY done
+ loop:
+-    REPEAT_COUNT
+     STEP_STRING_SOURCE
+     READ_STRING_TMP0
+     WRITE_STRING_ACCUMULATOR
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -99,7 +99,7 @@
+                    'CALL_GATE_STACK_SWITCH': 163,
+                    'CHECK_CALL_FRAME': 164,
+                    'COPY_CALL_PARAMETERS': 165})
+-OPERATIONS.update({'BRANCH_REPEAT_EMPTY': 121, 'STEP_STRING_SOURCE': 122, 'STEP_STRING_DEST': 123, 'REPEAT_COUNT': 124, 'READ_STRING_TMP0': 125, 'READ_STRING_TMP1': 126, 'WRITE_STRING_TMP0': 127, 'BRANCH_REPEAT_CONTINUE': 128, 'READ_STRING_ACCUMULATOR': 129, 'WRITE_STRING_ACCUMULATOR': 130})
++OPERATIONS.update({'BRANCH_REPEAT_EMPTY': 121, 'STEP_STRING_SOURCE': 122, 'STEP_STRING_DEST': 123, 'REPEAT_COUNT': 124, 'READ_STRING_TMP0': 125, 'READ_STRING_TMP1': 126, 'WRITE_STRING_TMP0': 127, 'BRANCH_REPEAT_CONTINUE': 128, 'READ_STRING_ACCUMULATOR': 129, 'WRITE_STRING_ACCUMULATOR': 130, 'READ_STRING_MOVE': 198})
+ OPERATIONS.update({'IO_READ8': 131, 'IO_READ16': 132, 'IO_WRITE8': 133, 'IO_WRITE16': 134, 'FETCH_PORT': 135})
+ ROOT = Path(__file__).resolve().parents[2]
+ 
+@@ -270,7 +270,7 @@
+         match = re.fullmatch(r'(BRANCH_REPEAT_EMPTY|BRANCH_REPEAT_CONTINUE) ([a-z][a-z0-9_]*)', normalized)
+         if match:
+             return Statement(location, match[1], (match[2],), text)
+-        if normalized in ('STEP_STRING_SOURCE', 'STEP_STRING_DEST', 'REPEAT_COUNT', 'READ_STRING_TMP0', 'READ_STRING_TMP1', 'WRITE_STRING_TMP0', 'READ_STRING_ACCUMULATOR', 'WRITE_STRING_ACCUMULATOR'):
++        if normalized in ('STEP_STRING_SOURCE', 'STEP_STRING_DEST', 'REPEAT_COUNT', 'READ_STRING_TMP0', 'READ_STRING_MOVE', 'READ_STRING_TMP1', 'WRITE_STRING_TMP0', 'READ_STRING_ACCUMULATOR', 'WRITE_STRING_ACCUMULATOR'):
+             return Statement(location, normalized, (), text)
+     far_extensions={'CHECK_PUSH2':'CHECK_PUSH2','CHECK_POP2':'CHECK_POP2','ADD_ALLOCATION_SP':'ADD_ALLOCATION_SP'}
+     if text in far_extensions:
+@@ -488,7 +488,7 @@
+ 
+ 
+ def validate_string(block: Block) -> None:
+-    sequences = (('BRANCH_REPEAT_EMPTY', 'STEP_STRING_SOURCE', 'REPEAT_COUNT', 'READ_STRING_TMP0', 'STEP_STRING_DEST', 'WRITE_STRING_TMP0', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'STEP_STRING_DEST', 'READ_STRING_TMP1', 'REPEAT_COUNT', 'STEP_STRING_SOURCE', 'READ_STRING_TMP0', 'ALU', 'WRITE_RESULT_DST', 'COMMIT_FLAGS', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'READ_STRING_ACCUMULATOR', 'REPEAT_COUNT', 'STEP_STRING_DEST', 'WRITE_STRING_TMP0', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'REPEAT_COUNT', 'STEP_STRING_SOURCE', 'READ_STRING_TMP0', 'WRITE_STRING_ACCUMULATOR', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'STEP_STRING_DEST', 'REPEAT_COUNT', 'READ_STRING_TMP1', 'READ_STRING_ACCUMULATOR', 'ALU', 'WRITE_RESULT_DST', 'COMMIT_FLAGS', 'BRANCH_REPEAT_CONTINUE', 'END'))
++    sequences = (('BRANCH_REPEAT_EMPTY', 'STEP_STRING_SOURCE', 'READ_STRING_MOVE', 'WRITE_STRING_TMP0', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'STEP_STRING_DEST', 'READ_STRING_TMP1', 'STEP_STRING_SOURCE', 'READ_STRING_TMP0', 'ALU', 'WRITE_RESULT_DST', 'COMMIT_FLAGS', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'READ_STRING_ACCUMULATOR', 'STEP_STRING_DEST', 'WRITE_STRING_TMP0', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'STEP_STRING_SOURCE', 'READ_STRING_TMP0', 'WRITE_STRING_ACCUMULATOR', 'BRANCH_REPEAT_CONTINUE', 'END'), ('BRANCH_REPEAT_EMPTY', 'STEP_STRING_DEST', 'REPEAT_COUNT', 'READ_STRING_TMP1', 'READ_STRING_ACCUMULATOR', 'ALU', 'WRITE_RESULT_DST', 'COMMIT_FLAGS', 'BRANCH_REPEAT_CONTINUE', 'END'))
+     operations = tuple(s.operation for s in block.statements)
+     if block.format_version < 16 or operations not in sequences:
+         raise CompileError(block.location, 'incomplete or invalid string iteration protocol')
+@@ -672,7 +672,7 @@
+     if 'VALIDATE_CS' in names:
+         validate_far(block)
+         return
+-    if any(OPERATIONS.get(s.operation,0)>=131 for s in block.statements):
++    if any(131<=OPERATIONS.get(s.operation,0)<198 for s in block.statements):
+         validate_io(block)
+         return
+     if any(OPERATIONS.get(s.operation,0)>=121 for s in block.statements):
+@@ -1158,7 +1158,7 @@
+     width = program.address_width
+     word_width = program.word_width
+     operations = {name: value for name, value in OPERATIONS.items()
+-                  if value < {1: 4, 2: 9, 3: 19, 4: 29, 5: 46, 6: 58, 7: 62, 8: 64, 9: 71, 10: 74, 11: 76, 12: 78, 13: 113, 14: 116, 15: 121, 16: 131, 17: 151, 18: 161, 19: 165, 20: 171, 21: 173, 22: 193, 23: 193, 24: 195, 25: 196, 26: 198, 27: 198}[program.format_version]}
++                  if name == 'READ_STRING_MOVE' or value < {1: 4, 2: 9, 3: 19, 4: 29, 5: 46, 6: 58, 7: 62, 8: 64, 9: 71, 10: 74, 11: 76, 12: 78, 13: 113, 14: 116, 15: 121, 16: 131, 17: 151, 18: 161, 19: 165, 20: 171, 21: 173, 22: 193, 23: 193, 24: 195, 25: 196, 26: 198, 27: 198}[program.format_version]}
+     package = banner + ("`timescale 1ns/1ps\n"
+                         "// Public constants: standalone consumers use only a subset.\n"
+                         "/* verilator lint_off UNUSEDPARAM */\n"

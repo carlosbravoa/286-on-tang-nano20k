@@ -1,7 +1,8 @@
 # A faster SPK286
 
-Patches for four files of SPK286 (made on commit f1e4089, MIT). `make` applies them to copies of
-the files in `build/cpu_fast`; `ref/SPK286` is not changed. `PLAINCPU=1` builds without them.
+Patches for SPK286 (made on commit f1e4089, MIT). `make` copies it to `build/cpu_fast`, applies
+them there and makes the microcode again with SPK286's own compiler (Python); `ref/SPK286` is not
+changed. `PLAINCPU=1` builds without them.
 
 ## Posted writes: `posted-writes.patch`
 
@@ -25,9 +26,21 @@ Only `spk286_muldiv.sv`; results, flags and divide errors are the same as before
 - Divide: one step per bit of the quotient, 16 or 8, not always 32. Overflow is seen before the
   first step. `div` reg16 takes 31 clocks (it was 46; Intel's takes 22).
 
+## Repeated strings: `fast-strings.patch`
+
+Fewer micro-operations in each turn of the loop; the bus cycles, and SI, DI and CX after a fault
+or an interrupt, are the same as before.
+
+- The read or the store of a turn counts CX itself: `REPEAT_COUNT` is no longer a step of its own.
+- `READ_STRING_MOVE`, a new micro-operation, reads for `movs` and steps DI as the read ends.
+
+Clocks per word in the simulator, memory answering in two clocks: `rep movsw` 8 (it was 10),
+`rep stosw` 4 (5), `rep lodsw` 7 (8). SPK286's `make microcode-audit` does not pass with this patch:
+it wants every entry of the microcode at its old address.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
 a write has ended when the instruction ends; with it they wait for the write first. The stages
-that hold the response of a write are left out: there is none. The test of the multiply and
-divide unit's steps has the new number of steps.
+that hold the response of a write are left out: there is none. The tests that go
+through the steps of multiply, divide and strings have the new number of steps.
