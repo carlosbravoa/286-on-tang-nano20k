@@ -85,7 +85,7 @@ SVGA: VESA mode 101h, 640x480 in 256 colours (INT 10h, AH = 4Fh, version 1.2). O
 with the function to change them that VESA programs call directly. The picture can start at any of the first 32 lines.
 The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`tests/svgatest.asm`; `tests/svgacard.asm` is a test card to look at).
 
-What is known to go wrong and not yet looked at: `docs/open-problems.md`.
+Which games run and which do not: `docs/games.md`. What is known to go wrong: `docs/open-problems.md`.
 
 ## SD card
 
