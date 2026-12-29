@@ -1,0 +1,142 @@
+--- a/rtl/spk286_fetch.sv
++++ b/rtl/spk286_fetch.sv
+@@ -6,7 +6,10 @@
+ module spk286_fetch #(
+     // When enabled, request also reserves the returning beat and the next
+     // beat. The CPU caller accounts for queued and staged bytes before grant.
+-    parameter logic READY_CHAINING = 1'b0
++    parameter logic READY_CHAINING = 1'b0,
++    // A fetched word is shown in the clock in which its cycle ends, if the
++    // response slot is empty, and goes into the slot only if it is not taken.
++    parameter logic DIRECT_RESPONSE = 1'b0
+ ) (
+     input  logic        clk,
+     input  logic        reset,
+@@ -25,6 +28,7 @@
+     output logic [15:0] response_data,
+     output logic [15:0] response_ip,
+     output logic [1:0]  response_count,
++    output logic        response_staged,  // a response waits in the slot
+     output logic [16:0] cursor,
+     output logic        blocked,
+     output logic        bus_valid,
+@@ -44,8 +48,21 @@
+     logic next_blocked;
+     logic single_byte;
+     localparam logic FETCH_CHAINING = 1'b1;
+-    wire response_fire = response_valid && response_ready;
+-    wire response_slot_available = !response_valid ||
++    logic held_valid_q;
++    logic [15:0] held_data_q, held_ip_q, arrived_data;
++    logic [1:0] held_count_q;
++    // With restart too: the caller empties the queue then, as it does for a
++    // word that comes out of the slot.
++    wire direct = DIRECT_RESPONSE && !held_valid_q && bus_valid && ready && !canceled_q;
++    assign arrived_data = request_count_q == 2'd2 ? data_in :
++                          address_q[0] ? {8'h00, data_in[15:8]} : {8'h00, data_in[7:0]};
++    assign response_staged = held_valid_q;
++    assign response_valid = held_valid_q || direct;
++    assign response_data = held_valid_q || !DIRECT_RESPONSE ? held_data_q : arrived_data;
++    assign response_ip = held_valid_q || !DIRECT_RESPONSE ? held_ip_q : request_ip_q;
++    assign response_count = held_valid_q || !DIRECT_RESPONSE ? held_count_q : request_count_q;
++    wire response_fire = held_valid_q && response_ready;
++    wire response_slot_available = !held_valid_q ||
+                                    (FETCH_CHAINING && response_fire);
+ 
+     assign cursor = cursor_q;
+@@ -80,33 +97,31 @@
+             request_ip_q <= 16'h0000;
+             request_count_q <= 2'd0;
+             bhe_n_q <= 1'b1;
+-            response_valid <= 1'b0;
+-            response_data <= 16'h0000;
+-            response_ip <= 16'h0000;
+-            response_count <= 2'd0;
++            held_valid_q <= 1'b0;
++            held_data_q <= 16'h0000;
++            held_ip_q <= 16'h0000;
++            held_count_q <= 2'd0;
+         end else if (restart) begin
+             // The new architectural CS cache is available on the following edge.
+             cursor_q <= {1'b0, restart_ip};
+             restart_pending_q <= 1'b1;
+-            response_valid <= 1'b0;
++            held_valid_q <= 1'b0;
+             if (active_q && bus_valid && !ready) canceled_q <= 1'b1;
+             else begin
+                 active_q <= 1'b0;
+                 canceled_q <= 1'b0;
+             end
+         end else begin
+-            if (response_fire) response_valid <= 1'b0;
++            if (response_fire) held_valid_q <= 1'b0;
+             if (active_q) begin
+                 if (bus_valid && ready) begin
+                     active_q <= 1'b0;
+                     canceled_q <= 1'b0;
+                     if (!canceled_q) begin
+-                        response_valid <= 1'b1;
+-                        response_ip <= request_ip_q;
+-                        response_count <= request_count_q;
+-                        if (request_count_q == 2'd2) response_data <= data_in;
+-                        else if (address_q[0]) response_data <= {8'h00, data_in[15:8]};
+-                        else response_data <= {8'h00, data_in[7:0]};
++                        held_valid_q <= !(direct && response_ready);
++                        held_ip_q <= request_ip_q;
++                        held_count_q <= request_count_q;
++                        held_data_q <= arrived_data;
+                         // Real-mode IP is a 16-bit register and wraps after FFFF.
+                         // Protected fetches retain the 17th bit so an over-limit
+                         // stream is reported instead of silently restarting.
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -12,7 +12,9 @@
+     // The instruction pointer is then one byte ahead when it is reported retired.
+     parameter bit OVERLAPPED_START = 1'b1,
+     // 1: both bytes of a 16-bit immediate or displacement are taken in one clock.
+-    parameter bit BYTE_PAIRS = 1'b1
++    parameter bit BYTE_PAIRS = 1'b1,
++    // 1: a fetched word reaches the queue, and the decoder, in the clock of its bus cycle.
++    parameter bit DIRECT_FETCH = 1'b1
+ ) (
+     input  logic         clk,
+     input  logic         reset,
+@@ -161,7 +163,7 @@
+     logic fetch_bus_ready;
+     logic fetch_response_ready;
+     logic fetch_request_internal, fetch_request_ready_internal;
+-    logic fetch_response_valid;
++    logic fetch_response_valid, fetch_response_staged;
+     logic [15:0] fetch_response_data, fetch_response_ip;
+     logic [1:0] fetch_response_count;
+     logic [1:0] timing_policy_active;
+@@ -606,7 +608,7 @@
+     // fit the six-byte queue even when consumption stops on the next edge.
+     logic [4:0] fetch_reserved_bytes;
+     assign fetch_reserved_bytes = {1'b0, queue_count} +
+-        (fetch_response_valid ? {3'b000, fetch_response_count} : 5'd0) +
++        (fetch_response_staged ? {3'b000, fetch_response_count} : 5'd0) +
+         (fetch_bus_valid ? 5'd2 : 5'd0);
+     assign fetch_request_internal = execute_enable && !event_active && !halted && !shutdown && !unsupported_q && !microcode_fault && !operand_blocked &&
+                                     !protected_fetch_invalid && (fetch_reserved_bytes <= 5'd4);
+@@ -780,8 +782,9 @@
+         .limit_state(real_segment_limits), .access_state(real_segment_access_state)
+     );
+ 
+-    spk286_fetch #(.READY_CHAINING(1'b1)) fetch (
+-        .clk(clk), .reset(reset), .ready(fetch_bus_ready), .data_in(data_in),
++    spk286_fetch #(.READY_CHAINING(1'b1), .DIRECT_RESPONSE(DIRECT_FETCH && FAST_READS)) fetch (
++        .response_staged(fetch_response_staged),
++        .clk(clk), .reset(reset), .ready(fetch_bus_ready), .data_in(DIRECT_FETCH && FAST_READS ? data_in_memory : data_in),
+         .code_base(debug_segment_bases[24 +: 24]),
+         .code_limit(debug_segment_limits[16 +: 16]),
+         .wrap_ip(!protected_msw[0]),
+@@ -1275,7 +1278,7 @@
+                                   !raw_retired && !event_completed && queue_consume_valid &&
+                                   !is_prefix && !length_fault && opcode_invalid;
+     assign demanded_code_fault = execution_allowed && !event_active && !raw_retired && !event_completed &&
+-                                 !queue_consume_valid && !fetch_response_valid && !fetch_bus_valid && fetch_blocked &&
++                                 !queue_consume_valid && !fetch_response_staged && !fetch_bus_valid && fetch_blocked &&
+                                  (micro_active ? executor_byte_ready : decode_ready);
+     assign fault_request = range_fault || stack_limit_fault || bounds_fault || arithmetic_fault || operand_blocked || invalid_form ||
+                            invalid_opcode_fault || system_limit_fault || system_fault ||

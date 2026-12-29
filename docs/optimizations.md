@@ -40,6 +40,7 @@ a reset.
 | 10. Overlapped start | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
 | 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
 | 12. Two instruction bytes at once | branch `fast-reads` | TIMING | not measured yet | no |
+| 13. Fetched words straight to the decoder | branch `fast-reads` | TIMING | not measured yet | no |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
@@ -328,18 +329,30 @@ Not when the instruction would pass its limit of ten bytes, so that fault stays 
 **Out of spec:** nothing beyond what is common to every step. Five of SPK286's unit tests stop
 between the two bytes, or count bytes or clocks one by one; they run with `BYTE_PAIRS` at 0.
 
+## 13. Fetched words straight to the decoder: `direct-fetch.patch`
+
+**TIMING.** Branch `fast-reads`.
+
+A word fetched from memory waited a clock in a register before it went to the instruction queue.
+Now it goes there in the clock of its bus cycle, and if the queue is empty, as after a jump, the
+decoder sees it in that same clock. A jump taken takes 4 clocks instead of 5, `call` + `ret`
+12 instead of 14 (in the simulator, with the code in the cache).
+
+**Out of spec:** nothing beyond what is common to every step. One of SPK286's unit tests asks for
+the clock that is gone; it runs with `DIRECT_FETCH` at 0.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no | yes | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no | no |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no | yes | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

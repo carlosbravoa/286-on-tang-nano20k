@@ -575,7 +575,7 @@
      integer checks = 0;
  
 -    spk286_fetch dut (.*);
-+    spk286_fetch dut (.expect_ready(1'b0), .coming_address(), .*);
++    spk286_fetch dut (.expect_ready(1'b0), .coming_address(), .response_staged(), .*);
  
      task automatic tick;
          #5; clk = 1'b1; #5; clk = 1'b0; #1;
@@ -923,7 +923,7 @@
      logic halted_seen = 1'b0;
  
 -    spk286 dut (.*);
-+    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0), .DIRECT_FETCH(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      function automatic integer next_model_pointer(input integer pointer);
          next_model_pointer = (pointer == 31) ? 0 : pointer + 1;

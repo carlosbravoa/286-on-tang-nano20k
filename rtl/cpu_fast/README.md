@@ -111,6 +111,12 @@ The prefetch queue also shows its second byte (`consume_second`) and can give tw
 constant; the instruction pointer and the instruction's byte count go up by two. The parameter
 `BYTE_PAIRS` turns it off.
 
+## Fetched words straight to the decoder: `direct-fetch.patch`
+
+`spk286_fetch.sv` shows a word in the clock in which its bus cycle ends, if its response slot is empty,
+and keeps it in the slot only if the queue does not take it. The parameter `DIRECT_FETCH` turns
+it off.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
