@@ -1,0 +1,15 @@
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -922,7 +922,11 @@
+     // an 0F opcode, whose marks last to the end of the instruction. A prefix,
+     // or an opcode that is not valid, waits for the next clock.
+     logic completing, chain_start, chained_q;
+-    assign chain_start = OVERLAPPED_START && completing && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY]) &&
++    // A conditional jump or LOOP that goes on with the next instruction leaves
++    // nothing to do in its last operation.
++    logic jump_not_taken;
++    assign jump_not_taken = micro_word == spk286_microcode_pkg::MC_REDIRECT_REL && !branch_taken;
++    assign chain_start = OVERLAPPED_START && completing && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY] || jump_not_taken) &&
+                          !event_active && !event_request && !event_completed && !debug_flags[8] &&
+                          !nmi && !debug_nmi_pending && !(intr && debug_flags[9]) &&
+                          !extended_opcode_active && !lock_prefix && !protected_fetch_invalid &&

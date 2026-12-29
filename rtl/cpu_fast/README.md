@@ -99,6 +99,54 @@ operand; nothing of the operation starts before.
   clock between. The instruction context, the operand decoder and the executor start again at
   that edge.
 
+## Stack address without its checks: `stack-select.patch`
+
+`stack_select` is `stack_request` without the two faults that hold it back. Only the address uses it;
+the request, the checks and the faults use `stack_request` as before.
+
+## Two instruction bytes at once: `byte-pairs.patch`
+
+The prefetch queue also shows its second byte (`consume_second`) and can give two (`consume_two`).
+`spk286_operand_decode.sv` takes a 16-bit displacement so, `spk286_micro_executor.sv` a 16-bit
+constant; the instruction pointer and the instruction's byte count go up by two. The parameter
+`BYTE_PAIRS` turns it off.
+
+## Fetched words straight to the decoder: `direct-fetch.patch`
+
+`spk286_fetch.sv` shows a word in the clock in which its bus cycle ends, if its response slot is empty,
+and keeps it in the slot only if the queue does not take it. The parameter `DIRECT_FETCH` turns
+it off.
+
+## Conditional jumps not taken: `jump-not-taken.patch`
+
+`spk286.sv`: `chain_start` is also allowed as `REDIRECT_REL` completes with `branch_taken` at 0.
+
+## Two more rare checks: `rare-checks-2.patch`
+
+`iret_outer_checked_q`: the outer frame's range is taken from a register and nothing is read before.
+`descriptor_checked_null_q` and `descriptor_checked_ti_q` go with the registers of
+`rare-checks.patch`. In `spk286.sv` the access checks use `address_segment` and `stack_select`; only the
+choice of the fault vector still uses `service_segment`.
+
+## Writes in one clock: `same-clock-writes.patch`
+
+`spk286_operand.sv`: `done` also in the clock in which the BIU takes a posted write, instead of a clock later
+through `checked_q`. The parameter `SAME_CLOCK_WRITES` turns it off.
+
+## Shorter checks for a write: `write-checks.patch`
+
+- `posted_write_checked` (`spk286.sv`): range and segment type per segment in parallel, one late choice. It may say no
+  to a good write, never yes to a bad one: `spk286_operand.sv` uses it only for `done`, and the write itself
+  still goes through all the checks.
+- `waited_done`: `done` without that term, for reads, descriptors, gates and other accesses that are never posted.
+- The stack range is compared for each possible offset before the choice between them.
+
+## Address chosen early: `address-select.patch`
+
+`stack_select`, `string_select` and `stack_push` come from `operation` alone, without `allowed` or the
+valid bits. They count only together with `operand_request`, which has all of those. `segmented_offset`, for
+`segment_address`, leaves out ports and vectors: `operand_physical_address` gives them their own.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

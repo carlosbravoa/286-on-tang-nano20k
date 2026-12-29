@@ -1,0 +1,167 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -708,8 +708,11 @@
+     // begin needs a new check.
+     logic descriptor_checkable, descriptor_checked_q;
+     logic descriptor_table_carry, descriptor_table_limit_valid;
++    logic descriptor_checked_null_q, descriptor_checked_ti_q;
+     always_ff @(posedge clk) begin
+         descriptor_selector_carry <= descriptor_table_carry;
++        descriptor_checked_null_q <= descriptor_selector_null;
++        descriptor_checked_ti_q <= descriptor_selector_ti;
+         descriptor_selector_limit_valid <= descriptor_table_limit_valid;
+         if (reset || cancel || start) descriptor_checked_q <= 1'b0;
+         else descriptor_checked_q <= descriptor_checkable && !descriptor_checked_q;
+@@ -734,38 +737,38 @@
+     assign descriptor_pre_fault = descriptor_begin &&
+                                   (!protected_msw[0] ||
+                                    ((descriptor_load_ldtr || descriptor_load_tr) &&
+-                                    (descriptor_selector_ti || descriptor_selector_carry ||
+-                                     (!descriptor_selector_null && !descriptor_selector_limit_valid) ||
+-                                     (descriptor_load_tr && descriptor_selector_null))) ||
++                                    (descriptor_checked_ti_q || descriptor_selector_carry ||
++                                     (!descriptor_checked_null_q && !descriptor_selector_limit_valid) ||
++                                     (descriptor_load_tr && descriptor_checked_null_q))) ||
+                                    (segment_reload_operation &&
+                                     (descriptor_selector_carry ||
+-                                     (!descriptor_selector_null && !descriptor_selector_limit_valid) ||
+-                                     (descriptor_selector_null && segment_index == 2'd2))) ||
++                                     (!descriptor_checked_null_q && !descriptor_selector_limit_valid) ||
++                                     (descriptor_checked_null_q && segment_index == 2'd2))) ||
+                                    ((cs_validation_operation || call_gate_validation_operation || call_gate_cs_validation_operation ||
+                                       iret_cs_validation_operation) &&
+-                                    (descriptor_selector_carry || descriptor_selector_null ||
++                                    (descriptor_selector_carry || descriptor_checked_null_q ||
+                                      (!descriptor_selector_limit_valid) ||
+-                                     (descriptor_selector_ti && (!protected_ldtr_valid || !protected_ldtr_present)))) ||
++                                     (descriptor_checked_ti_q && (!protected_ldtr_valid || !protected_ldtr_present)))) ||
+                                    (call_ss_validation_operation &&
+-                                    (descriptor_selector_carry || descriptor_selector_null ||
++                                    (descriptor_selector_carry || descriptor_checked_null_q ||
+                                      (!descriptor_selector_limit_valid) ||
+-                                     (descriptor_selector_ti && (!protected_ldtr_valid || !protected_ldtr_present)))) ||
++                                     (descriptor_checked_ti_q && (!protected_ldtr_valid || !protected_ldtr_present)))) ||
+                                    (iret_ss_validation_operation &&
+-                                    (descriptor_selector_carry || descriptor_selector_null ||
++                                    (descriptor_selector_carry || descriptor_checked_null_q ||
+                                      (!descriptor_selector_limit_valid) ||
+-                                     (descriptor_selector_ti && (!protected_ldtr_valid || !protected_ldtr_present)))));
++                                     (descriptor_checked_ti_q && (!protected_ldtr_valid || !protected_ldtr_present)))));
+     assign descriptor_verify_negative = descriptor_begin && descriptor_verify_operation && !descriptor_pre_fault &&
+-                                       (descriptor_selector_null || descriptor_selector_carry ||
++                                       (descriptor_checked_null_q || descriptor_selector_carry ||
+                                         !descriptor_selector_limit_valid ||
+-                                        (descriptor_selector_ti && (!protected_ldtr_valid || !protected_ldtr_present)));
++                                        (descriptor_checked_ti_q && (!protected_ldtr_valid || !protected_ldtr_present)));
+     assign descriptor_inspect_negative = descriptor_begin && descriptor_inspect_operation && !descriptor_pre_fault &&
+-                                        (descriptor_selector_null || descriptor_selector_carry ||
++                                        (descriptor_checked_null_q || descriptor_selector_carry ||
+                                          !descriptor_selector_limit_valid ||
+-                                         (descriptor_selector_ti && (!protected_ldtr_valid || !protected_ldtr_present)));
++                                         (descriptor_checked_ti_q && (!protected_ldtr_valid || !protected_ldtr_present)));
+     assign descriptor_segment_null_commit = !descriptor_active_q && segment_reload_operation &&
+                                            tmp0_q[15:2] == 14'd0 && segment_index != 2'd2;
+     assign descriptor_read_begin = descriptor_begin && !descriptor_pre_fault && !system_privilege_fault && !descriptor_verify_negative && !descriptor_inspect_negative &&
+-                                   !descriptor_segment_null_commit && !descriptor_selector_null;
++                                   !descriptor_segment_null_commit && !descriptor_checked_null_q;
+     // Only the reserved-form check uses word 3. Reduce both possible words
+     // before the late operand-done select, rather than muxing sixteen bits
+     // and then reducing them. Code/data segments ignore this word on a 286.
+@@ -1091,7 +1094,7 @@
+                                             ({1'b0, tmp0_q} <= {1'b0, descriptor_limit}) &&
+                                             descriptor_unused_accessed) ||
+                                            (descriptor_operand_done && descriptor_phase_q == 3'd4 && descriptor_success_q));
+-    assign descriptor_null_commit = descriptor_begin && descriptor_selector_null && !descriptor_pre_fault && !system_privilege_fault && descriptor_load_ldtr;
++    assign descriptor_null_commit = descriptor_begin && descriptor_checked_null_q && !descriptor_pre_fault && !system_privilege_fault && descriptor_load_ldtr;
+     assign system_fault = npx_fault || task_service_fault || system_mode_fault || system_privilege_fault || io_privilege_fault || halt_privilege_fault || arpl_fault || clts_fault || call_tss_pre_fault || (stack_range_fault && protected_msw[0]) ||
+                           descriptor_pre_fault || descriptor_post_fault ||
+                           event_gate_pre_fault || event_gate_post_fault;
+@@ -1329,7 +1332,15 @@
+     assign push_event_error_transfer = push_event_error && push_enabled && event_error_valid;
+     assign iret_outer_required = protected_msw[0] && protected_return_cursor_q &&
+                                  temporary_valid_q[1] && (tmp1_q[1:0] > protected_cpl);
+-    assign iret_outer_pop = iret_outer_frame_operation && iret_outer_required && iret_outer_phase_q < 2'd2;
++    // The range of the outer frame is checked from a register, in the second
++    // clock of the operation; nothing is read before.
++    logic iret_outer_checked_q, iret_outer_outside, iret_outer_outside_q;
++    always_ff @(posedge clk) begin
++        iret_outer_outside_q <= iret_outer_outside;
++        if (reset || cancel || start || chain) iret_outer_checked_q <= 1'b0;
++        else if (allowed) iret_outer_checked_q <= iret_outer_frame_operation && iret_outer_required && !operation_done;
++    end
++    assign iret_outer_pop = iret_outer_frame_operation && iret_outer_required && iret_outer_checked_q && iret_outer_phase_q < 2'd2;
+     assign iret_outer_pop_done = iret_outer_pop && operand_done;
+     // Count in words before widening: 4 base words, up to 31 parameters,
+     // and up to 2 event words. Keep the final byte arithmetic at 17 bits.
+@@ -1353,8 +1364,8 @@
+                                      {1'b0, allocation_valid_q ? allocation_q : 16'd0}) & 17'd3)) << 1;
+     assign iret_outer_last_byte = iret_outer_sum_bits + iret_outer_carry_bits;
+     assign iret_outer_range_fault = iret_outer_frame_operation && iret_outer_required &&
+-                                    iret_outer_phase_q == 2'd0 &&
+-                                    (stack_segment_access[2] ?
++                                    iret_outer_checked_q && iret_outer_phase_q == 2'd0 && iret_outer_outside_q;
++    assign iret_outer_outside =     (stack_segment_access[2] ?
+                                       ({1'b0, return_stack_pointer} <= {1'b0, stack_segment_limit} ||
+                                        (iret_outer_last_byte > 17'h0FFFF)) :
+                                       (iret_outer_last_byte >
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -418,8 +418,8 @@
+                         (loadall_commit_valid ? loadall_ip : debug_ip));
+     assign queue_flush = stream_restart;
+     assign service_segment = string_request ? (string_destination ? 2'd0 : (segment_override ? override_segment : 2'd3)) : stack_request ? 2'd2 : (segment_override ? override_segment : operand_segment);
+-    // The address does not wait for the checks that hold back a stack request:
+-    // without a request it is not used.
++    // The address and its checks do not wait for what holds back a stack
++    // request: without a request they are not used.
+     logic [1:0] address_segment;
+     assign address_segment = string_request ? (string_destination ? 2'd0 : (segment_override ? override_segment : 2'd3)) : stack_select ? 2'd2 : (segment_override ? override_segment : operand_segment);
+     assign implicit_lock = micro_active && !event_active && operand_context_valid && !operand_register_direct && (opcode_q == 8'h86 || opcode_q == 8'h87);
+@@ -485,9 +485,9 @@
+         if (protected_event_access) operand_physical_address = protected_event_address;
+     end
+ 
+-    assign protected_segment_is_loaded = protected_msw[0] && protected_segment_protected[service_segment];
+-    assign protected_segment_is_valid = protected_segment_valid[service_segment];
+-    assign protected_segment_is_present = protected_segment_present[service_segment];
++    assign protected_segment_is_loaded = protected_msw[0] && protected_segment_protected[address_segment];
++    assign protected_segment_is_valid = protected_segment_valid[address_segment];
++    assign protected_segment_is_present = protected_segment_present[address_segment];
+     assign protected_segment_is_code = selected_segment_access[3];
+     assign protected_segment_is_readable = selected_segment_access[1];
+     assign protected_segment_is_writable = !protected_segment_is_code && selected_segment_access[1];
+@@ -555,13 +555,13 @@
+         (protected_event_access || protected_descriptor_access || protected_tss_access || protected_call_stack_access) ? 1'b1 :
+         vector_request ? operand_vector_ranges[unstacked_segment] :
+         io_transfer ? operand_io_ranges[unstacked_segment] :
+-        address_override && !stack_request ? operand_address_ranges[unstacked_segment] :
+-        stack_request ? operand_stack_range :
++        address_override && !stack_select ? operand_address_ranges[unstacked_segment] :
++        stack_select ? operand_stack_range :
+         operand_regular_ranges[unstacked_segment];
+     assign parallel_system_cache_fault = {operand_system_word2[data_segment],
+                                           operand_system_word1[data_segment],
+                                           operand_system_word0[data_segment]};
+-    assign protected_call_range_fault = stack_request ?
++    assign protected_call_range_fault = stack_select ?
+         protected_range_exceeded(stack_offset, protected_call_stack_limit, protected_call_stack_expand_down, operand_byte) :
+         address_override ? protected_range_exceeded(address_offset, protected_call_stack_limit, protected_call_stack_expand_down, operand_byte) :
+         protected_range_exceeded(operand_offset, protected_call_stack_limit, protected_call_stack_expand_down, operand_byte);
+@@ -571,14 +571,14 @@
+                                    !protected_descriptor_access && !protected_tss_access && !protected_event_access &&
+                                    !io_transfer && !vector_request &&
+                                     (protected_call_stack_access ?
+-                                    (service_segment != 2'd2 || protected_call_range_fault) :
++                                    (address_segment != 2'd2 || protected_call_range_fault) :
+                                     (protected_segment_is_loaded &&
+                                      (!protected_segment_is_valid || !protected_segment_is_present ||
+                                       (protected_segment_is_code ? (!protected_segment_is_readable || operand_write) :
+-                                       (stack_request ? (!protected_segment_is_writable || service_segment != 2'd2) :
++                                       (stack_select ? (!protected_segment_is_writable || address_segment != 2'd2) :
+                                         (operand_write && !protected_segment_is_writable))) ||
+                                       protected_selected_range_fault)));
+-    assign protected_access_ss_fault = protected_access_fault && service_segment == 2'd2;
++    assign protected_access_ss_fault = protected_access_fault && address_segment == 2'd2;
+     // A data write past its segment limit; repeated string stores use it for
+     // their extra CX decrement.
+     logic protected_store_limit_fault, stack_limit_fault;

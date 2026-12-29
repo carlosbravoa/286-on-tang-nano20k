@@ -1,0 +1,66 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -43,6 +43,7 @@
+     input  logic decode_byte_ready,
+     output logic operand_request, operand_write, operand_select_rm, operand_check, operand_byte,
+     output logic stack_request,
++    output logic stack_select,  // stack_request, or it would be but for a fault: for the address only
+     output logic [15:0] stack_offset,
+     input logic [15:0] architectural_ip, stack_pointer, count_value,
+     input logic push_enabled, push_return_ip, branch_taken, decrement_count,
+@@ -1406,9 +1407,9 @@
+     // belong to CHECK_* and string operations. Testing just those keeps the
+     // unrelated range compares off the stack request, segment and
+     // operand-completion path.
+-    assign stack_request = !iret_outer_range_fault && !real_push_wrap && !real_push_wrap_q &&
+-                           (push_transfer || push_event_error_transfer || pop_operation || read_frame_address ||
+-                            call_gate_stack_write || call_parameter_read || call_parameter_write);
++    assign stack_select = push_transfer || push_event_error_transfer || pop_operation || read_frame_address ||
++                          call_gate_stack_write || call_parameter_read || call_parameter_write;
++    assign stack_request = !iret_outer_range_fault && !real_push_wrap && !real_push_wrap_q && stack_select;
+     assign read_ip = allowed && operation == spk286_microcode_pkg::MC_READ_IP16;
+     assign target_relative = allowed && operation == spk286_microcode_pkg::MC_TARGET_REL16 && temporary_valid_q[1];
+     assign target_absolute = allowed && operation == spk286_microcode_pkg::MC_TARGET_ABS16 && temporary_valid_q[0];
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -152,7 +152,7 @@
+     logic restart, stream_restart, internal_redirect;
+     logic [15:0] internal_target, stream_ip, stack_offset, service_offset;
+     logic [1:0] service_segment;
+-    logic stack_request, operand_check, condition_taken, branch_taken;
++    logic stack_request, stack_select, operand_check, condition_taken, branch_taken;
+     logic push_enabled, push_return_ip, decrement_count, form_supported;
+     logic [23:0] fetch_address;
+     logic fetch_bus_valid, fetch_bus_bhe_n;
+@@ -413,8 +413,12 @@
+                         (loadall_commit_valid ? loadall_ip : debug_ip));
+     assign queue_flush = stream_restart;
+     assign service_segment = string_request ? (string_destination ? 2'd0 : (segment_override ? override_segment : 2'd3)) : stack_request ? 2'd2 : (segment_override ? override_segment : operand_segment);
++    // The address does not wait for the checks that hold back a stack request:
++    // without a request it is not used.
++    logic [1:0] address_segment;
++    assign address_segment = string_request ? (string_destination ? 2'd0 : (segment_override ? override_segment : 2'd3)) : stack_select ? 2'd2 : (segment_override ? override_segment : operand_segment);
+     assign implicit_lock = micro_active && !event_active && operand_context_valid && !operand_register_direct && (opcode_q == 8'h86 || opcode_q == 8'h87);
+-    assign service_offset = io_transfer ? 16'd0 : address_override && !stack_request && !vector_request ? address_offset : vector_request ? vector_offset : (stack_request ? stack_offset : operand_offset);
++    assign service_offset = io_transfer ? 16'd0 : address_override && !stack_select && !vector_request ? address_offset : vector_request ? vector_offset : (stack_select ? stack_offset : operand_offset);
+     assign execution_allowed = execute_enable && commit_allowed && !reset && !restart && !operand_blocked && !unsupported_q &&
+                                !shutdown && (!halted || micro_active);
+ 
+@@ -450,7 +454,7 @@
+                                            protected_segment_commit_index2 == 2'd2 &&
+                                            protected_segment_commit_selector[1:0] > current_cpl;
+ 
+-    assign selected_segment_index = execute_enable ? service_segment : segment_read_index;
++    assign selected_segment_index = execute_enable ? address_segment : segment_read_index;
+     assign debug_segment_selectors = protected_msw[0] ? protected_segment_selectors : real_segment_selectors;
+     assign debug_segment_bases = protected_msw[0] ? protected_segment_bases : real_segment_bases;
+     assign debug_segment_limits = protected_msw[0] ? protected_segment_limits : real_segment_limits;
+@@ -998,7 +1002,7 @@
+         .decode_operand(operand_decode_enable), .decode_done(operand_decode_done), .decode_modrm_valid(operand_context_valid),
+         .decode_byte_ready(operand_byte_ready), .operand_request(operand_request),
+         .operand_write(operand_write), .operand_byte(operand_byte), .operand_select_rm(operand_select_rm), .operand_check(operand_check),
+-        .stack_request(stack_request), .stack_offset(stack_offset),
++        .stack_request(stack_request), .stack_select(stack_select), .stack_offset(stack_offset),
+         .architectural_ip(debug_ip), .stack_pointer(register_state[64 +: 16]), .count_value(register_state[16 +: 16]),
+         .push_enabled(event_active || push_enabled), .push_return_ip(!event_active && push_return_ip), .branch_taken(branch_taken), .decrement_count(decrement_count),
+         .redirect_request(internal_redirect), .redirect_target(internal_target), .redirect_ready(1'b1),

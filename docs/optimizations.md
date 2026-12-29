@@ -38,13 +38,21 @@ a reset.
 | 8. Merged micro-operations | main | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
 | 9. Rare checks in two clocks | main | TIMING | 80, with step 10 | no |
 | 10. Overlapped start | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
+| 11. Stack address without its checks | main | TIMING | same clocks | no |
+| 12. Two instruction bytes at once | main | TIMING | 89, with step 16 | no |
+| 13. Fetched words straight to the decoder | main | TIMING | 89, with step 16 | no |
+| 14. Conditional jumps not taken | main | TIMING, **OUT OF SPEC** | 89, with step 16 | 2 clocks, 3 on the chip |
+| 15. Two more rare checks | main | TIMING | 89, with step 16 | no |
+| 16. Writes in one clock | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
+| 17. Shorter checks for a write | main | TIMING | same clocks | no |
+| 18. Address chosen early | main | none: same clocks | same clocks | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
 - **The clocks are not Intel's.** Some instructions take Intel's number, most still take more, and
-  a few take fewer (steps 2, 8 and 10). A program that measures time by counting instruction loops runs differently from any
+  a few take fewer (steps 2, 8, 10, 14 and 16). A program that measures time by counting instruction loops runs differently from any
   real 286. This was already so with SPK286 as it is in this machine.
 - **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
   `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
@@ -304,18 +312,117 @@ retired; with this step it is already one byte ahead there, so they run with
 `OVERLAPPED_START` at 0. The step itself is checked by the comparison of bus cycles and by this
 project's tests.
 
+## 11. Stack address without its checks: `stack-select.patch`
+
+**TIMING.** In main.
+
+For the FPGA tools only; no clock changes. The address of a stack access was chosen after two checks
+that hold the access back (a real mode `push` that would wrap at offset FFFF, and the frame of an
+`iret` to another privilege level). Without an access the address is not used, so it no longer
+waits for them. The checks and the faults are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 12. Two instruction bytes at once: `byte-pairs.patch`
+
+**TIMING.** In main.
+
+Both bytes of a 16-bit constant or displacement are taken from the instruction queue in one clock,
+if both are there: one clock less for each. `add` reg,imm16 takes 4 clocks (3 on the chip).
+Not when the instruction would pass its limit of ten bytes, so that fault stays where it was.
+
+**Out of spec:** nothing beyond what is common to every step. Five of SPK286's unit tests stop
+between the two bytes, or count bytes or clocks one by one; they run with `BYTE_PAIRS` at 0.
+
+## 13. Fetched words straight to the decoder: `direct-fetch.patch`
+
+**TIMING.** In main.
+
+A word fetched from memory waited a clock in a register before it went to the instruction queue.
+Now it goes there in the clock of its bus cycle, and if the queue is empty, as after a jump, the
+decoder sees it in that same clock. A jump taken takes 4 clocks instead of 5, `call` + `ret`
+12 instead of 14 (in the simulator, with the code in the cache).
+
+**Out of spec:** nothing beyond what is common to every step. One of SPK286's unit tests asks for
+the clock that is gone; it runs with `DIRECT_FETCH` at 0.
+
+## 14. Conditional jumps not taken: `jump-not-taken.patch`
+
+**TIMING, OUT OF SPEC.** In main.
+
+The overlapped start (step 10) also after a conditional jump or a `loop` that is not taken: it has
+nothing left to do in its last clock. 2 clocks instead of 3.
+
+**Out of spec:** a real 80286 takes 3 clocks for a conditional jump that is not taken.
+
+## 15. Two more rare checks: `rare-checks-2.patch`
+
+**TIMING.** In main.
+
+For the FPGA tools, like step 9. The check of the stack frame of a return to an outer privilege level
+(`iret`, `retf`) comes from a register, a clock later: one clock more for those returns. Whether a
+selector is null, and which table it names, come from registers as the rest of its check already
+did. And the access checks use the segment of the address (step 11) instead of the one that waits
+for the stack's own faults. The checks and the faults are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 16. Writes in one clock: `same-clock-writes.patch`
+
+**TIMING, AS THE CHIP, OUT OF SPEC.** In main.
+
+With posted writes (step 1) an instruction went on a clock after the bus unit had taken its write. Now
+it goes on in that same clock. The limit and access checks are still made before the write is
+taken. Clocks in the simulator, every access a hit in the cache:
+
+| | Step 10 | Step 16 | Intel 80286 |
+|---|---|---|---|
+| `mov` [si],reg | 4 | 3 | 3 |
+| `add` [si],reg | 6 | 5 | 7 |
+| `rep stosw`, per word | 4 | 3 | 3 |
+| `rep movsw`, per word | 6 | 5 | 4 |
+
+**Out of spec:** `add` [si],reg takes fewer clocks than on the chip when the cache has the data. Nine
+of SPK286's unit tests look for the write in the clock in which the instruction ends, or for the
+signal that is gone; they run with `SAME_CLOCK_WRITES` at 0. Six of them were also run with the step
+on, waiting for the write to end, and passed.
+
+## 17. Shorter checks for a write: `write-checks.patch`
+
+**TIMING.** In main.
+
+For the FPGA tools: with step 16 one of the two builds had only 0.18 ns to spare, all of it in the
+checks in front of the end of a write. Those checks are now made for every segment and
+every stack offset at the same time, and only the choice comes late. What is never a posted write no
+longer waits for them. If the short check cannot tell, the write ends a clock later, as in step 1: so do the
+parameters that a call gate copies to an inner stack. The full checks still decide whether
+anything is written, and the faults are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 18. Address chosen early: `address-select.patch`
+
+In main. The clocks and the results do not change.
+
+For the FPGA tools: after step 17 the longest path was the address of a memory access on its way to
+the cache. Which segment and offset it uses waited until it was known that the
+micro-operation can go on. Now the micro-operation alone chooses them: if it cannot go on there is no access,
+and the address is not used.
+
+**Out of spec:** nothing beyond what is common to every step.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
