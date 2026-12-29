@@ -656,7 +656,7 @@ the CPU reads.
 
 ## 31. Far pointers, segment loads and pushes from memory: `far-pointers.patch`
 
-**TIMING.** In the branch `far-pointers`.
+**TIMING.** In the branch `far-pointers`. On the board `les` takes 3 clocks less (MBENCH).
 
 `les` and `lds` put the offset away and fetched it back; it now waits in the second temporary. The step that went on to
 the second word is part of the first read (also in `bound` and in far calls and jumps through memory). `push` of a word
@@ -682,10 +682,14 @@ segment, in real and in protected mode, also with an interrupt always due.
 | This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass | pass | pass | pass | pass | pass |
 | Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - | - | - | yes | - | yes |
 | Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | with 28 | with 28 | yes, one error corrected | no | no | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare | yes | not built yet |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes | yes | not yet |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass | pass | not yet |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare | yes | yes, 0.4 ns to spare |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes | yes | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass | pass | pass |
 | Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet | not yet | not yet |
+
+Open: the two clock dividers in `rtl/board/tang_top.sv` (CPU and SDRAM clock) must leave reset on the same edge of the fast
+clock. One register releases both, but Gowin's timing analysis does not cover the way to their RESETN pins, so nothing proves it.
+No fault has been seen.
 
 *Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). No step was the
 cause: the game writes 1 to the BIOS's byte 0040:0040, which counts down to the stop of the floppy motor, and waits until it changes
