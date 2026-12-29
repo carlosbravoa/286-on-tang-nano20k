@@ -10,7 +10,8 @@
 // A 16-bit read is done as two byte reads, low address first.
 // A write is worked out when it comes, a clock for each byte, and waits for the SDRAM in a buffer;
 // the CPU goes on meanwhile. The next write or read goes after the one that waits. A write of a low
-// byte alone stays a few clocks for the high one (REP STOSB): then both go to the SDRAM at once.
+// byte alone stays a few clocks for the high one (REP STOSB): then both go to the SDRAM at once. Not
+// if the access before it was a read: a program that reads and writes in turn sends no pairs.
 `timescale 1ns/1ps
 module ega_planes (
     input  logic        clk,
@@ -51,6 +52,7 @@ module ega_planes (
     wire         wr_hi  = whi_q || !be[0];
     wire         wq_put = req && we && !ack && !wq_q;
     logic [2:0]  half_q;                // clocks that a low byte still waits for its high byte
+    logic        rd_last_q;             // the last access was a read
     logic        seen_q, same_q;        // the request was there a clock ago; it is to the address that waits
     wire         wq_join = seen_q && req && !ack && we && half_q != 3'd0 && be == 2'b10 && same_q;
 
@@ -109,7 +111,7 @@ module ega_planes (
         end
         if (wq_put) begin
             if (!wr_hi && be[1]) whi_q <= 1'b1;          // then the high byte
-            else begin whi_q <= 1'b0; ack <= 1'b1; wq_q <= 1'b1; half_q <= be == 2'b01 ? 3'd6 : 3'd0; end
+            else begin whi_q <= 1'b0; ack <= 1'b1; wq_q <= 1'b1; half_q <= be == 2'b01 && !rd_last_q ? 3'd6 : 3'd0; rd_last_q <= 1'b0; end
         end
         seen_q <= req && !ack && wq_q;
         same_q <= addr[15:1] == wq_at_q;
@@ -126,7 +128,7 @@ module ega_planes (
             latch_q <= px_rdata;
             if (hi_q) rdata[15:8] <= rd_byte; else rdata[7:0] <= rd_byte;
             if (!hi_q && be[1]) hi_q <= 1'b1;            // then the high byte
-            else begin ack <= 1'b1; busy_q <= 1'b0; end
+            else begin ack <= 1'b1; busy_q <= 1'b0; rd_last_q <= 1'b1; end
         end
         if (wr && sel_seq) begin
             if (!a0) seq_idx_q <= io_wdata[2:0];
@@ -149,7 +151,7 @@ module ega_planes (
             endcase
         end
         if (reset) begin
-            half_q <= '0; seen_q <= 1'b0; wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
+            half_q <= '0; rd_last_q <= 1'b0; seen_q <= 1'b0; wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
             chain4 <= 1'b1; mask_q <= 4'hF; sr_q <= '0; esr_q <= '0; cc_q <= '0; cdc_q <= 4'hF;
             func_q <= '0; rmap_q <= '0; wmode_q <= '0; rmode_q <= 1'b0; bit_q <= 8'hFF;
         end
