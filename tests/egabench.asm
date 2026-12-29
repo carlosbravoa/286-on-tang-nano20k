@@ -1,6 +1,7 @@
 ; A boot sector that draws in a 16-colour mode (0Dh), then says DONE on the debug port; the
 ; simulator's cycle count at DONE is the result. PART: 0 nothing, 1 fills with words, 2 vertical lines,
-; each point with its bit mask, 3 copies of the screen through the latches, 4 sprites, plane by plane.
+; each point with its bit mask, 3 copies of the screen through the latches, 4 sprites, plane by plane,
+; 5 masked bytes in order (read, write), 6 reads bytes in order, 7 words.
         cpu 286
         org 0x7C3E
 %ifndef PART
@@ -76,6 +77,30 @@ frame:
         jnz .spr
         mov ax, 0x0F02
         out dx, ax
+%elif PART == 5
+        mov dx, 0x3CE
+        mov ax, 0x5508
+        out dx, ax
+        xor di, di
+        mov cx, 8000
+.m:     mov ah, [es:di]
+        stosb
+        loop .m
+        mov ax, 0xFF08
+        out dx, ax
+%elif PART >= 6
+        push ds
+        push es
+        pop ds
+        xor si, si
+%if PART == 6
+        mov cx, 8000
+        rep lodsb
+%else
+        mov cx, 4000
+        rep lodsw
+%endif
+        pop ds
 %endif
         dec bp
         jnz frame

@@ -18,7 +18,7 @@ int main(int c,char**v){ unsigned long r=88172645463325252UL^(atol(v[1])*7919); 
  for(long t=0;t<N;t++){ d->clk=0; d->eval();
   // SDRAM
   d->sd_complete=0; if(d->sd_req){ if(++lat>=LAT+(int)(sdone?0:0)){ d->sd_complete=1; unsigned a=d->sd_addr&0x7FFFFC;
-     if(d->sd_write){ } else if(d->sd_burst){ a&=0x7FFFF0; for(int i=0;i<4;i++) d->sd_brdata[i]=*(unsigned*)&sd[a+4*i]; } else d->sd_rdata=*(unsigned*)&sd[a]; } } else lat=0;
+     if(d->sd_write){ } else if(d->sd_burst){ a&=0x7FFFF0; for(int i=0;i<4;i++) d->sd_brdata[i]=*(unsigned*)&sd[a+4*i]; } else d->sd_brdata[0]=*(unsigned*)&sd[a]; } } else lat=0;
   // CPU
   d->mem_we=nwe; d->mem_addr=sa; d->mem_be=nbe; d->mem_wdata=nwd;
   if(!dq&&(R()&63)==0){ dq=true; d->dm_we=(R()&3)==0; d->dm_addr=((R()&3)<<15)|(R()%600); d->dm_wdata=R(); }
@@ -26,6 +26,7 @@ int main(int c,char**v){ unsigned long r=88172645463325252UL^(atol(v[1])*7919); 
   if(!pq&&(R()&127)==0){ pq=true; d->px_we=R()&1; d->px_addr=R(); d->px_wdata=R(); d->px_wmask=255; }
   d->mem_req=cq; d->dm_req=dq; d->vf_req=vq; d->px_req=pq; d->eval();
   bool ca=cq&&d->mem_ack; if(ca){ stuck=0; if(d->mem_we){ wr++; if(d->mem_be&1) md[sa]=d->mem_wdata; if(d->mem_be&2) md[sa+1]=d->mem_wdata>>8; } else { rd++; unsigned x=md[sa]|md[sa+1]<<8; if(x!=d->mem_rdata&&bad++<5) printf("BAD cpu read %06x got %04x want %04x t %ld\n",sa,d->mem_rdata,x,t); } } else if(cq&&++stuck>5000){ puts("STUCK cpu"); return 1; }
+  bool pa=pq&&d->px_ack;                             // the planes take their answer in this clock
   bool sc=d->sd_complete&&d->sd_req; if(sc&&d->sd_write){ swr++; for(int i=0;i<8;i++) if(d->sd_wmask>>i&1) sd[(d->sd_addr&0x7FFFF8)+i]=d->sd_wdata>>(8*i); }
   // what the CPU does in the next clock; most of the time the bridge is told its address now
   if(ca){ cq=false; idle=seq?R()%4:R()%8; if(R()&1) idle=0; }
@@ -34,5 +35,5 @@ int main(int c,char**v){ unsigned long r=88172645463325252UL^(atol(v[1])*7919); 
   d->mem_next_ok=!cq||(R()&7); d->mem_next=(cq&&d->mem_next_ok?sa:R())>>1; d->eval();
   d->clk=1; d->eval();
   if(dq){ if(d->dm_ack){ dstuck=0; if(d->dm_we){ dw++; md[d->dm_addr]=d->dm_wdata; } else { dr++; if(d->dm_rdata!=md[d->dm_addr]&&bad++<5) printf("BAD dma read %06x got %02x want %02x\n",(unsigned)d->dm_addr,d->dm_rdata,md[d->dm_addr]); } dq=false; } else if(++dstuck>2000){ puts("STUCK dma"); return 1; } }
-  if(vq&&d->vf_ack){ vr++; vq=false; } if(pq&&d->px_ack) pq=false; }
+  if(vq&&d->vf_ack){ vr++; vq=false; } if(pa) pq=false; }
  printf("seed %s lat %d: cpu reads %ld writes %ld (SDRAM writes %ld), dma %ld/%ld, video %ld, bad %ld\n",v[1],LAT,rd,wr,swr,dr,dw,vr,bad); return bad!=0; }

@@ -24,12 +24,11 @@ module pc286_system #(
     input  logic        mon_rx,         // serial: commands for the monitor (rtl/monitor.sv)
     output logic        halted,
     // SDRAM controller
-    output logic        sd_req, sd_read, sd_write, sd_burst,
+    output logic        sd_req, sd_read, sd_write, sd_burst, sd_long,
     output logic [22:0] sd_addr,
     output logic [63:0] sd_wdata,       // written to the 8 bytes at sd_addr[22:3]
     output logic [7:0]  sd_wmask,
-    input  logic [31:0] sd_rdata,
-    input  logic [127:0] sd_brdata,     // the four words of a burst read
+    input  logic [127:0] sd_brdata,     // the four words of a burst read (two if not sd_long)
     input  logic        sd_complete,
     output logic        sd_refresh
 );
@@ -45,14 +44,13 @@ module pc286_system #(
     logic [127:0] vf_rdata;
     logic [5:0]  cursor_start;
     logic [4:0]  cursor_end;
-    logic        vid_modex, vid_x480, vid_x1;
+    logic        vid_modex, vid_x480, vid_x1, vid_mode_wr;
     logic [7:0]  vid_mode, vid_color, vid_ctrl, dbg_char, vio_wdata, vio_rdata;
     logic [3:0]  vio_addr;
     logic        vio_wr, vio_rd;
-    logic        dm_req, dm_ack, attr_reset, px_req, px_we, px_ack;
+    logic        dm_req, dm_ack, attr_reset, px_req, px_we, px_two, px_ack;
     logic [15:0] px_addr;
-    logic [31:0] px_rdata;
-    logic [63:0] px_wdata;
+    logic [63:0] px_rdata, px_wdata;
     logic [7:0]  px_wmask;
     logic [22:0] dm_addr;
     logic [7:0]  dm_rdata;
@@ -69,7 +67,7 @@ module pc286_system #(
 
     video #(.FONT_HEX(FONT_HEX), .LINES(LINES)) video (.clk_pix, .cx, .cy, .rgb, .hsync, .vsync,
         .blank(vid_blank), .vretrace(vid_vsync), .clk, .reset(rst), .crtc_start, .crtc_lc, .crtc_off, .crtc_cursor,
-        .cursor_start, .cursor_end, .vid_mode, .vid_color, .vid_ctrl, .vid_modex, .vid_x480, .vid_x1, .attr_reset,
+        .cursor_start, .cursor_end, .vid_mode, .vid_mode_wr, .vid_color, .vid_ctrl, .vid_modex, .vid_x480, .vid_x1, .attr_reset,
         .vio_wr, .vio_rd, .vio_addr, .vio_wdata, .vio_rdata, .vf_req, .vf_addr, .vf_rdata, .vf_ack);
 
     sdram_bridge bridge (.reset(rst), .*);

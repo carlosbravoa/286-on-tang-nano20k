@@ -945,7 +945,7 @@ v_getmode:
         mov [bp+13], al
         jmp v_exit
 
-; the palette: AL = 10h set colour BX to DH,CH,CL; 12h set CX colours from BX with ES:DX;
+; the palette: AL = 3 blinking or bright backgrounds; AL = 10h set colour BX to DH,CH,CL; 12h set CX colours from BX with ES:DX;
 ; 15h and 17h read them back
 v_dac:  or al, al                   ; AL = 0: palette register BL = BH
         jnz .r2
@@ -979,7 +979,22 @@ v_dac:  or al, al                   ; AL = 0: palette register BL = BH
         mov al, 0x20
         out dx, al
         jmp v_exit
-.r7:    cmp al, 7                   ; AL = 7: read palette register BL into BH
+.r7:    cmp al, 3                   ; AL = 3: attribute bit 7 is BL = 0 a bright background, 1 blinking
+        jne .r7a
+        push ds
+        mov ax, 0x40
+        mov ds, ax
+        mov al, [BD_VMODEREG]
+        and al, 0xDF
+        test bl, 1
+        jz .r3
+        or al, 0x20
+.r3:    mov [BD_VMODEREG], al
+        pop ds
+        mov dx, 0x3D8
+        out dx, al
+        jmp v_exit
+.r7a:   cmp al, 7                   ; AL = 7: read palette register BL into BH
         jne .r10
         mov dx, 0x3DA
         in al, dx

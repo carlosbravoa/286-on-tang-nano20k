@@ -59,23 +59,23 @@ module sdram_bridge (
     input  logic [22:0] dm_addr,
     output logic [7:0]  dm_rdata,
     output logic        dm_ack,
-    // the EGA planes: a 32-bit word is read, 64 bits are written (px_addr = number of the 32-bit word in their 256 KB)
+    // the EGA planes: a 32-bit word is read, or two in order (px_two); 64 bits are written (px_addr = number of the 32-bit word in their 256 KB)
     input  logic        px_req,
-    input  logic        px_we,
+    input  logic        px_we, px_two,
     input  logic [15:0] px_addr,
     input  logic [63:0] px_wdata,
     input  logic [7:0]  px_wmask,
-    output logic [31:0] px_rdata,
+    output logic [63:0] px_rdata,
     output logic        px_ack,
     // SDRAM controller: req held until complete, then low for a cycle
     output logic        sd_req,
     output logic        sd_read, sd_write,
-    output logic        sd_burst,       // with sd_read: four words, in sd_brdata
+    output logic        sd_burst,       // with sd_read: four words, in sd_brdata,
+    output logic        sd_long,        // ... or two if not sd_long
     output logic [22:0] sd_addr,
     output logic [63:0] sd_wdata,       // written to the 8 bytes at sd_addr[22:3]
     output logic [7:0]  sd_wmask,
-    input  logic [31:0] sd_rdata,
-    input  logic [127:0] sd_brdata,
+    input  logic [127:0] sd_brdata,     // what was read, the first word lowest
     input  logic        sd_complete,
     output logic        sd_refresh
 );
@@ -86,7 +86,12 @@ module sdram_bridge (
     logic [10:0] clr_q;
     logic [8:0]  ref_q;
     assign sd_refresh = ref_q[8];
-    assign sd_burst   = sd_read && !owner_dma_q && !owner_px_q;
+    logic        px_two_q;
+    assign sd_long    = !owner_px_q;
+    // the planes take their answer in the clock in which it comes
+    assign px_ack     = st_q == BUSY && sd_complete && owner_px_q;
+    assign px_rdata   = sd_brdata[63:0];
+    assign sd_burst   = sd_read && !owner_dma_q && (!owner_px_q || px_two_q);
 
     logic [23:1] at_q;                  // while lk_q: mem_addr, from a register
     wire above   = at_q[23];                          // nothing above 8 MB
@@ -108,7 +113,7 @@ module sdram_bridge (
     logic        ah_keep_q;             // the line that was read ahead has come (it can be the one that the CPU waits for)
     wire vid_go = free && vf_req && !vf_ack;
     wire dma_go = free && !vid_go && dm_req && !dm_ack && !wb_q;
-    wire px_go  = free && !vid_go && !dma_go && px_req && !px_ack;
+    wire px_go  = free && !vid_go && !dma_go && px_req;
     wire can_go = free && !vid_go && !dma_go && !px_go;
     wire rd_go  = take && !mem_we && !hit && can_go && !wb_q && !ah_keep_q;   // read the line from the SDRAM
     // Reading ahead. The line comes while the CPU goes on: it is kept in the clock after it has come
@@ -149,7 +154,7 @@ module sdram_bridge (
 `endif
 
     always_ff @(posedge clk) begin
-        vf_ack <= 1'b0; dm_ack <= 1'b0; px_ack <= 1'b0;
+        vf_ack <= 1'b0; dm_ack <= 1'b0;
         ref_q <= ref_q + 9'd1;
         // the cache is looked up in the clock before; not if a line was written in that clock
         lk_q <= mem_next_ok && !fill && !clear && !forget;
@@ -181,6 +186,7 @@ module sdram_bridge (
                 end else if (px_go) begin               // the planes are the top 256 KB of the SDRAM
                     owner_video_q <= 1'b0; owner_dma_q <= 1'b0; owner_px_q <= 1'b1;
                     sd_addr <= {5'h1F, px_addr, 2'b00}; sd_read <= !px_we; sd_write <= px_we;
+                    px_two_q <= px_two;
                     sd_wdata <= px_wdata; sd_wmask <= px_wmask;
                     sd_req <= 1'b1; st_q <= BUSY;
                 end else if (rd_go || wb_go) begin
@@ -199,8 +205,7 @@ module sdram_bridge (
             BUSY: if (sd_complete) begin
                 sd_req <= 1'b0; st_q <= DONE;
                 if (owner_video_q) begin vf_rdata <= sd_brdata; vf_ack <= 1'b1; end
-                if (owner_px_q) begin px_rdata <= sd_rdata; px_ack <= 1'b1; end
-                if (owner_dma_q) begin dm_rdata <= sd_rdata[dm_addr[1:0]*8 +: 8]; dm_ack <= 1'b1; end
+                if (owner_dma_q) begin dm_rdata <= sd_brdata[dm_addr[1:0]*8 +: 8]; dm_ack <= 1'b1; end
             end                                          // a CPU read: the line is now kept, see 'fill'
             CLEAR: begin                                 // after reset: nothing is kept
                 clr_q <= clr_q + 11'd1;
@@ -219,7 +224,7 @@ module sdram_bridge (
             wb_q <= 1'b0; wb_mask_q <= 8'b0;
             st_q <= CLEAR; clr_q <= '0; lk_q <= 1'b0; upd_q <= 1'b0;
             owner_ah_q <= 1'b0; ah_keep_q <= 1'b0; ah_drop_q <= 1'b0; ah_want_q <= 1'b0; seq_ok_q <= 1'b0;
-            sd_req <= 1'b0; sd_read <= 1'b0; sd_write <= 1'b0; owner_dma_q <= 1'b0; dm_ack <= 1'b0; owner_px_q <= 1'b0; px_ack <= 1'b0;
+            sd_req <= 1'b0; sd_read <= 1'b0; sd_write <= 1'b0; owner_dma_q <= 1'b0; dm_ack <= 1'b0; owner_px_q <= 1'b0;
             vf_ack <= 1'b0;
         end
     end

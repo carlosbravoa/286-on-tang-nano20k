@@ -52,10 +52,9 @@ module tang_top (
     wire [23:0] rgb;
     wire        hsync, vsync, speaker, halted, opl_sample;
     wire signed [15:0] opl_snd;
-    wire        sd_req, sd_read, sd_write, sd_burst, sd_complete, sd_refresh;
+    wire        sd_req, sd_read, sd_write, sd_burst, sd_long, sd_complete, sd_refresh;
     wire [255:0] sd_burst_rdata;
     wire [22:0] sd_addr;
-    wire [31:0] sd_rdata;
     wire [63:0] sd_wdata;
     wire [7:0]  sd_wmask;
     wire        sd_cs_n;
@@ -65,14 +64,14 @@ module tang_top (
         .clk(clk), .reset(reset), .clk_pix(clk_pix), .cx(cx), .cy(cy), .rgb(rgb), .hsync(hsync), .vsync(vsync),
         .speaker(speaker), .opl_snd(opl_snd), .opl_sample(opl_sample), .kbd_rx(kbd_rx), .sd_sck(sd_clk), .sd_mosi(sd_mosi), .sd_cs_n(sd_cs_n), .sd_miso(sd_miso),
         .dbg_tx(bl616_uart_tx), .mon_rx(bl616_uart_rx), .halted(halted),
-        .sd_req(sd_req), .sd_read(sd_read), .sd_write(sd_write), .sd_burst(sd_burst), .sd_addr(sd_addr), .sd_wdata(sd_wdata),
+        .sd_req(sd_req), .sd_read(sd_read), .sd_write(sd_write), .sd_burst(sd_burst), .sd_long(sd_long), .sd_addr(sd_addr), .sd_wdata(sd_wdata),
         .sd_brdata(sd_burst_rdata[127:0]),
-        .sd_wmask(sd_wmask), .sd_rdata(sd_rdata), .sd_complete(sd_complete), .sd_refresh(sd_refresh));
+        .sd_wmask(sd_wmask), .sd_complete(sd_complete), .sd_refresh(sd_refresh));
 
     gw2ar_sdram #(.FREQ(50_625_000)) sdram (
         .clk(clk), .clk_mem(clk_mem), .reset_n(hw_reset_n),
         .req(sd_req), .req_complete(sd_complete), .read_en(sd_read), .write_en(sd_write),
-        .burst(sd_burst), .burst_long(1'b1), .addr({2'b00, sd_addr}), .rdata(sd_rdata), .burst_rdata(sd_burst_rdata),
+        .burst(sd_burst), .burst_long(sd_long), .addr({2'b00, sd_addr}), .rdata(), .burst_rdata(sd_burst_rdata),
         .wdata(sd_wdata), .wmask(sd_wmask), .refresh(sd_refresh),
         .O_sdram_clk(O_sdram_clk), .O_sdram_cke(O_sdram_cke), .O_sdram_cs_n(O_sdram_cs_n),
         .O_sdram_ras_n(O_sdram_ras_n), .O_sdram_cas_n(O_sdram_cas_n), .O_sdram_wen_n(O_sdram_wen_n),

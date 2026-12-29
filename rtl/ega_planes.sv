@@ -7,7 +7,8 @@
 //   3CEh/3CFh  graphics controller: 0 set/reset, 1 enable set/reset, 2 colour compare,
 //              3 function (bits 4-3; rotate is not there), 4 plane that is read, 5 mode
 //              (bits 1-0 write mode, bit 3 read mode), 7 colour don't care, 8 bit mask
-// A 16-bit read is done as two byte reads, low address first.
+// A read of a word, and a read of a byte that goes on where the one before ended, fetches two
+// addresses at once; the second one is kept, until it is written, and answers the next read.
 // A write is worked out when it comes, a clock for each byte, and waits for the SDRAM in a buffer;
 // the CPU goes on meanwhile. The next write or read goes after the one that waits. A write of a low
 // byte alone stays a few clocks for the high one (REP STOSB): then both go to the SDRAM at once. Not
@@ -29,13 +30,14 @@ module ega_planes (
     input  logic [15:0] wdata,
     output logic [15:0] rdata,
     output logic        ack,
-    // SDRAM, through the bridge: reads one 32-bit word, writes the two of an even address
+    // SDRAM, through the bridge: reads one 32-bit word or two in order, writes the two of an even address
     output logic        px_req,
     output logic        px_we,
+    output logic        px_two,         // read two (the second is not right at the end of a row, xxFFh)
     output logic [15:0] px_addr,
     output logic [63:0] px_wdata,
     output logic [7:0]  px_wmask,
-    input  logic [31:0] px_rdata,
+    input  logic [63:0] px_rdata,
     input  logic        px_ack
 );
     logic [2:0] seq_idx_q;
@@ -45,6 +47,17 @@ module ega_planes (
     logic [7:0] bit_q;
     logic [31:0] latch_q;
     logic       hi_q, busy_q;           // the high byte; a read is under way
+    // the address after the one that was read
+    logic [31:0] keep_q;
+    logic [15:0] kat_q;                 // which one it is
+    logic        kv_q;                  // it is here
+    logic        two_q;                 // the read under way is of two
+    logic        run_q;                 // the last read went on where the one before ended
+    logic        kstep_q;               // the high byte of a word comes from it, now
+    logic        ask_q, kseq_q;         // a byte read was there a clock ago; it is of kat_q
+    wire         rd_new = req && !we && !ack && !busy_q && !kstep_q;
+    wire         rd_hit = rd_new && ask_q && kv_q && kseq_q;
+    wire         rd_go  = rd_new && !wq_q && (&be || !kv_q || (ask_q && !kseq_q));   // (kept: first see if it is that one)
     // the write that waits
     logic [15:1] wq_at_q;
     logic        wq_q;                  // there is one
@@ -91,14 +104,16 @@ module ega_planes (
     end
     assign px_req   = (wq_q && half_q == 3'd0) || busy_q;
     assign px_we    = wq_q;
+    assign px_two   = &be || run_q;
     assign px_addr  = {wq_q ? wq_at_q : addr[15:1], hi_q};
 
     // ── what a read gives: one plane, or where the colour is the one looked for ──
     logic [7:0] same, rd_byte;
+    wire  [31:0] rd_word = kstep_q || rd_hit ? keep_q : px_rdata[31:0];
     always_comb begin
         same = 8'hFF;
-        for (int p = 0; p < 4; p++) if (cdc_q[p]) same &= ~(px_rdata[p*8 +: 8] ^ {8{cc_q[p]}});
-        rd_byte = rmode_q ? same : px_rdata[rmap_q*8 +: 8];
+        for (int p = 0; p < 4; p++) if (cdc_q[p]) same &= ~(rd_word[p*8 +: 8] ^ {8{cc_q[p]}});
+        rd_byte = rmode_q ? same : rd_word[rmap_q*8 +: 8];
     end
 
     always_ff @(posedge clk) begin
@@ -121,15 +136,27 @@ module ega_planes (
         end
         if (!req) whi_q <= 1'b0;                         // (the CPU was reset in the middle of a write)
         if (px_ack) wq_q <= 1'b0;
-        if (req && !we && !ack && !busy_q && !wq_q) begin   // a read: the low byte, if it is asked for
-            busy_q <= 1'b1; hi_q <= !be[0];
+        ask_q  <= rd_new && !(&be);
+        kseq_q <= {addr[15:1], !be[0]} == kat_q;
+        // (the row is not compared: at worst the kept one is read again)
+        if (wq_q && wq_at_q[7:1] == kat_q[7:1] && (kat_q[0] ? |px_wmask[7:4] : |px_wmask[3:0])) kv_q <= 1'b0;
+        if (rd_go) begin                                 // the low byte, if it is asked for
+            busy_q <= 1'b1; hi_q <= !be[0]; two_q <= px_two;
+        end
+        if ((busy_q && px_ack) || kstep_q || rd_hit) begin
+            latch_q <= rd_word;
+            if (kstep_q || !be[0]) rdata[15:8] <= rd_byte; else rdata[7:0] <= rd_byte;
+            kstep_q <= &be && !kstep_q;                  // then the high byte
+            if (!(&be) || kstep_q) begin ack <= 1'b1; rd_last_q <= 1'b1; end
+            busy_q <= 1'b0;
         end
         if (busy_q && px_ack) begin
-            latch_q <= px_rdata;
-            if (hi_q) rdata[15:8] <= rd_byte; else rdata[7:0] <= rd_byte;
-            if (!hi_q && be[1]) hi_q <= 1'b1;            // then the high byte
-            else begin ack <= 1'b1; busy_q <= 1'b0; rd_last_q <= 1'b1; end
+            keep_q <= px_rdata[63:32];
+            kv_q   <= two_q && px_addr[7:0] != 8'hFF && req;   // (no req: the CPU was reset, addr is another)
+            run_q  <= !(&be) && kseq_q;
         end
+        if (rd_hit) begin run_q <= 1'b1; kv_q <= 1'b0; end
+        if ((busy_q && px_ack) || rd_hit) kat_q <= {addr[15:8], {addr[7:1], !be[0]} + 8'd1};
         if (wr && sel_seq) begin
             if (!a0) seq_idx_q <= io_wdata[2:0];
             else if (seq_idx_q == 3'd2) mask_q <= io_wdata[3:0];
@@ -151,7 +178,7 @@ module ega_planes (
             endcase
         end
         if (reset) begin
-            half_q <= '0; rd_last_q <= 1'b0; seen_q <= 1'b0; wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
+            kv_q <= 1'b0; run_q <= 1'b0; kstep_q <= 1'b0; ask_q <= 1'b0; half_q <= '0; rd_last_q <= 1'b0; seen_q <= 1'b0; wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
             chain4 <= 1'b1; mask_q <= 4'hF; sr_q <= '0; esr_q <= '0; cc_q <= '0; cdc_q <= 4'hF;
             func_q <= '0; rmap_q <= '0; wmode_q <= '0; rmode_q <= 1'b0; bit_q <= 8'hFF;
         end
