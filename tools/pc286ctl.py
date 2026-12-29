@@ -9,7 +9,7 @@
   screen [FIRST [LAST]]  print the text screen (or only those rows, counted from 0)
   wait TEXT [SECONDS [FIRST [LAST]]]   wait until TEXT is on the text screen (default 30 s),
                          or in those rows of it
-  shot FILE.ppm          picture of a graphics screen (mode 13h or the 16-colour modes), in the
+  shot FILE.ppm          picture of a graphics screen (mode 13h, VESA 101h or the 16-colour modes), in the
                          BIOS' colours and from the start of video memory; .png with Pillow
   mouse DX DY [BUTTONS]  move the mouse right and down; buttons 1 left, 2 right
   click [BUTTONS]        press and let go
@@ -155,7 +155,7 @@ class Link:
             d = self.read(at, w * h)
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import mkvgapal                                  # the colours the BIOS sets; a program's own are not known
-            pal = [tuple(v * 255 // 63 for v in c) for c in mkvgapal.pal]
+            pal = [tuple(v << 2 | v >> 4 for v in c) for c in mkvgapal.pal]   # as rtl/video.sv does
             px = [pal[b] for b in d]
         elif mode in (0x0D, 0x0E, 0x10, 0x12):
             w, h = {0x0D: (320, 200), 0x0E: (640, 200), 0x10: (640, 350), 0x12: (640, 480)}[mode]
