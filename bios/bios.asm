@@ -25,6 +25,7 @@ BD_KFLAGS2      equ 0x18            ; 0 LCtrl 1 LAlt 4 Scroll held 5 Num held 6 
 BD_KHEAD        equ 0x1A
 BD_KTAIL        equ 0x1C
 BD_KBUF         equ 0x1E
+BD_MOTOR        equ 0x40            ; ticks until the floppy motor stops: only counted
 BD_FDSTATUS     equ 0x41
 BD_VMODE        equ 0x49
 BD_VCOLS        equ 0x4A
@@ -774,7 +775,8 @@ int08:  push ax
         mov word [BD_TICKS+2], 0
         mov byte [BD_MIDNIGHT], 1
         call clock_nextday
-.n:     int 0x1C
+.n:     dec byte [BD_MOTOR]         ; as on an AT, also from 0: programs wait for it to change
+        int 0x1C
         mov al, 0x20
         out 0x20, al
         pop ds
