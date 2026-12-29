@@ -7,7 +7,7 @@ video; in opcodes, memory and the 3D test the overclocked one is still ahead.
 "Before" is the CPU as it is in SPK286 (`PLAINCPU=1`); "now" is with posted writes
 (`rtl/cpu_fast`): a memory write no longer holds the CPU.
 
-"Steps 1 to 10" is main as it is built today, with the steps so far of
+"Steps 1 to 16" has the speed of main as it is built today (steps 17 and 18 change no clocks), with the steps of
 [optimizations.md](optimizations.md); "steps 1 to 6" is it before the faster reads. Their clocks per instruction are in that file. The other
 tables here still show only "before" and "now".
 
@@ -32,14 +32,14 @@ are from the database in its repository. Times are in µs: less is better.
 | **This machine, steps 1 to 6** | **55** | **360** | **170** | **180** | **111** | **148** |
 | Overclocked 286, 27.2 MHz | 64 | 226 | 115 | 148 | 184 | 96 |
 | **This machine, steps 1 to 10** | **80** | **238** | **129** | **140** | **86** | **115** |
-| **This machine, branch `fast-reads` (steps 1 to 16)** | **89** | **227** | **119** | **134** | **72** | **108** |
+| **This machine, steps 1 to 16** | **89** | **227** | **119** | **134** | **72** | **108** |
 
 ## Clocks per instruction
 
 From `tests/mbench.asm`, one run each: 100 copies in a row, 200 times, code and data in the cache. The
 Intel column was written from memory: check it against the 80286 manual before relying on it.
 
-| Instruction | Before | Posted writes | Steps 1 to 16 (branch) | Intel 80286 |
+| Instruction | Before | Posted writes | Steps 1 to 16 | Intel 80286 |
 |---|---|---|---|---|
 | `nop` | 7 | 7 | 4 | 3 |
 | `mov`, `add` reg,reg | 4 | 4 | 2 | 2 |

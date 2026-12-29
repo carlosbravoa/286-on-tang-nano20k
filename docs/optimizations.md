@@ -38,14 +38,14 @@ a reset.
 | 8. Merged micro-operations | main | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
 | 9. Rare checks in two clocks | main | TIMING | 80, with step 10 | no |
 | 10. Overlapped start | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
-| 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
-| 12. Two instruction bytes at once | branch `fast-reads` | TIMING | 89, with step 16 | no |
-| 13. Fetched words straight to the decoder | branch `fast-reads` | TIMING | 89, with step 16 | no |
-| 14. Conditional jumps not taken | branch `fast-reads` | TIMING, **OUT OF SPEC** | 89, with step 16 | 2 clocks, 3 on the chip |
-| 15. Two more rare checks | branch `fast-reads` | TIMING | 89, with step 16 | no |
-| 16. Writes in one clock | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
-| 17. Shorter checks for a write | branch `fast-reads` | TIMING | same clocks | no |
-| 18. Address chosen early | branch `fast-reads` | none: same clocks | same clocks | no |
+| 11. Stack address without its checks | main | TIMING | same clocks | no |
+| 12. Two instruction bytes at once | main | TIMING | 89, with step 16 | no |
+| 13. Fetched words straight to the decoder | main | TIMING | 89, with step 16 | no |
+| 14. Conditional jumps not taken | main | TIMING, **OUT OF SPEC** | 89, with step 16 | 2 clocks, 3 on the chip |
+| 15. Two more rare checks | main | TIMING | 89, with step 16 | no |
+| 16. Writes in one clock | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
+| 17. Shorter checks for a write | main | TIMING | same clocks | no |
+| 18. Address chosen early | main | none: same clocks | same clocks | no |
 | 19. End of a string instruction | branch `fast-reads` | TIMING | not measured yet | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
@@ -315,7 +315,7 @@ project's tests.
 
 ## 11. Stack address without its checks: `stack-select.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 For the FPGA tools only; no clock changes. The address of a stack access was chosen after two checks
 that hold the access back (a real mode `push` that would wrap at offset FFFF, and the frame of an
@@ -326,7 +326,7 @@ waits for them. The checks and the faults are the same.
 
 ## 12. Two instruction bytes at once: `byte-pairs.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 Both bytes of a 16-bit constant or displacement are taken from the instruction queue in one clock,
 if both are there: one clock less for each. `add` reg,imm16 takes 4 clocks (3 on the chip).
@@ -337,7 +337,7 @@ between the two bytes, or count bytes or clocks one by one; they run with `BYTE_
 
 ## 13. Fetched words straight to the decoder: `direct-fetch.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 A word fetched from memory waited a clock in a register before it went to the instruction queue.
 Now it goes there in the clock of its bus cycle, and if the queue is empty, as after a jump, the
@@ -349,7 +349,7 @@ the clock that is gone; it runs with `DIRECT_FETCH` at 0.
 
 ## 14. Conditional jumps not taken: `jump-not-taken.patch`
 
-**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+**TIMING, OUT OF SPEC.** In main.
 
 The overlapped start (step 10) also after a conditional jump or a `loop` that is not taken: it has
 nothing left to do in its last clock. 2 clocks instead of 3.
@@ -358,7 +358,7 @@ nothing left to do in its last clock. 2 clocks instead of 3.
 
 ## 15. Two more rare checks: `rare-checks-2.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 For the FPGA tools, like step 9. The check of the stack frame of a return to an outer privilege level
 (`iret`, `retf`) comes from a register, a clock later: one clock more for those returns. Whether a
@@ -370,7 +370,7 @@ for the stack's own faults. The checks and the faults are the same.
 
 ## 16. Writes in one clock: `same-clock-writes.patch`
 
-**TIMING, AS THE CHIP, OUT OF SPEC.** Branch `fast-reads`.
+**TIMING, AS THE CHIP, OUT OF SPEC.** In main.
 
 With posted writes (step 1) an instruction went on a clock after the bus unit had taken its write. Now
 it goes on in that same clock. The limit and access checks are still made before the write is
@@ -390,7 +390,7 @@ on, waiting for the write to end, and passed.
 
 ## 17. Shorter checks for a write: `write-checks.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 For the FPGA tools: with step 16 one of the two builds had only 0.18 ns to spare, all of it in the
 checks in front of the end of a write. Those checks are now made for every segment and
@@ -403,7 +403,7 @@ anything is written, and the faults are the same.
 
 ## 18. Address chosen early: `address-select.patch`
 
-Branch `fast-reads`. The clocks and the results do not change.
+In main. The clocks and the results do not change.
 
 For the FPGA tools: after step 17 the longest path was the address of a memory access on its way to
 the cache. Which segment and offset it uses waited until it was known that the
