@@ -687,8 +687,10 @@ segment, in real and in protected mode, also with an interrupt always due.
 | `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass | pass | not yet |
 | Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet | not yet | not yet |
 
-Open: *Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). It had
-not been tried on an earlier version, so it is not known if a step is the cause, or the card's DOS configuration.
+*Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). No step was the
+cause: the game writes 1 to the BIOS's byte 0040:0040, which counts down to the stop of the floppy motor, and waits until it changes
+(https://forums.civfanatics.com/threads/civ-1-dos-freezes-after-intro.625227/), and this project's BIOS did not count it. Now INT 08h
+does, on every tick and also from 0, as on an AT (`tests/motortest.asm`). The game itself has not been tried again yet.
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
