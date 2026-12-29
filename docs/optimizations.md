@@ -598,6 +598,10 @@ one address, and the controller writes both words in one opened row: 6 clocks. C
 | `rep lodsw` | 6.25 | 5.00 | 5.00 |
 | `rep stosw` | 2.74 | 2.74 | 2.63 |
 
+On the board (MBENCH, step 27 -> 28): `rep stosb` to mode 13h 27 % faster, `rep movsw` to it 9 %, copies in RAM 6 %.
+`rep stosb` to the 16-colour planes became 19 % slower (8.6 -> 10.2 clocks per byte): the buffer of the planes holds one
+word, so each second byte waits for the byte before it. A file of 1 MB copied three times on the card compared equal.
+
 To hold the write back until its 8 bytes are full was tried: `rep stosw` 2.15, but `rep movsw` 5.65. Not kept.
 
 The controller was tested against a model of the SDRAM chip that checks its rules (200,000 random accesses, 0 wrong,
@@ -623,10 +627,10 @@ waits for them. In the simulator an alarm compares each register write with the 
 | This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass | pass | pass | pass |
 | Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - | - | - | yes |
 | Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | with 28 | with 28 | yes, one error corrected | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | not built yet | not built yet |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | not yet | not yet |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | not yet | not yet | not yet | not yet |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet |
 
 Open: *Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). It had
 not been tried on an earlier version, so it is not known if a step is the cause, or the card's DOS configuration.
