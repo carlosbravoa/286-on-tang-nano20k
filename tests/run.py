@@ -46,6 +46,7 @@ for m, (c, l) in EGA.items():
 TESTS['egasplit'] = ('egatest', ['-DMODE=0x12', '-DCOLS=80', '-DLINES=480', '-DSPLIT=300'], 'simsys', ['--cycles', '28000000'], None)
 TESTS['svga'] = ('svgatest', [], 'simsys', ['--cycles', '48000000'], None)
 TESTS['svgabusy'] = ('svgatest', ['-DBUSY'], 'simsys', ['--waits', '3', '--cycles', '52000000'], None)
+TESTS['svgacard'] = ('svgacard', [], 'simsys', ['--cycles', '72000000'], None)
 TESTS['svgastart'] = ('svgatest', ['-DSTART=20'], 'simsys', ['--cycles', '48000000'], None)
 TESTS['egastart'] = ('egatest', ['-DMODE=0x10', '-DCOLS=80', '-DLINES=350', '-DSTART=803'], 'simsys', ['--cycles', '28000000'], None)
 TESTS['egawide'] = ('egatest', ['-DMODE=0x0D', '-DCOLS=40', '-DLINES=200', '-DWIDE=21'], 'simsys', ['--cycles', '28000000'], None)

@@ -82,7 +82,7 @@ The planes take the top 256 KB of the SDRAM, and the VESA mode 64 KB more (6.7 M
 
 SVGA: VESA mode 101h, 640x480 in 256 colours (INT 10h, AH = 4Fh, version 1.2). One window of 64 KB at A0000h, banks 0-4,
 with the function to change them that VESA programs call directly. The picture can start at any of the first 32 lines.
-The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`tests/svgatest.asm`).
+The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`tests/svgatest.asm`; `tests/svgacard.asm` is a test card to look at).
 
 ## SD card
 
