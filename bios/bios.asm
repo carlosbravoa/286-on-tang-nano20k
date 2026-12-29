@@ -48,6 +48,8 @@ BD_VROWS        equ 0x84
 BD_VCHARH       equ 0x85
 BD_KFLAGS3      equ 0x96            ; 0 E1 seen 1 E0 seen 2 RCtrl 3 RAlt 4 101-key keyboard
 
+MEM_KB          equ 1024 + 6912     ; all the memory, as the count at power on shows it
+
 ; our own data, in the EBDA
 struc DRV
     .present    resb 1
@@ -241,11 +243,25 @@ post:   cli
         mov ax, 0x0003
         int 0x10
         sti
+        mov si, msg_logo            ; "286" in blocks, the name beside it
+        mov bl, 0x0B
+        call puta
         mov si, msg_banner
+        mov bl, 0x0F
+        call puta
+        mov si, msg_logo3
+        mov bl, 0x0B
+        call puta
+        mov si, msg_banner2
         call puts
+        call frame
         call speed
+        call memcount
+        mov si, msg_devices
+        call puts
         call sd_init
         call drives_init
+        call bootwait
         int 0x19
 
 ; Say how fast the machine is: turns of a small loop (its code, a memory read, a memory
@@ -273,7 +289,12 @@ speed:  push ds
 .s:     shr dx, 1
         rcr ax, 1
         loop .s
-        xor cx, cx
+        call putdec
+        mov si, msg_crlf
+        jmp puts
+
+; AX in decimal, at the cursor
+putdec: xor cx, cx
         mov bx, 10
 .d:     xor dx, dx
         div bx
@@ -287,6 +308,343 @@ speed:  push ds
         mov bx, 7
         int 0x10
         loop .p
+        ret
+
+; Before the boot: the date and time in the last row of the frame, and three seconds in which
+; the screen can be read. A key ends the wait; T sets the clock first. A floppy image boots
+; at once.
+bootwait:
+        push ds
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        mov bp, dx                  ; the row of the clock
+        mov si, msg_clock
+        call puts
+        call putclock
+        jnc .known
+        mov si, msg_clock_no
+        call puts
+.known: mov si, msg_crlf            ; out of the frame
+        call puts
+        mov si, msg_crlf
+        call puts
+        mov ax, EBDA_SEG
+        mov ds, ax
+        cmp byte [E_FLOPPY+DRV.present], 0
+        jne .out
+        mov ax, 0x40
+        mov ds, ax
+        mov si, msg_bootin
+        call puts
+        mov cl, '3'
+.count: mov al, cl
+        call putch
+        mov al, ' '
+        call putch
+        mov ch, 18                  ; a second, in ticks; the count itself starts again at midnight
+        mov di, [BD_TICKS]
+.wait:  mov ah, 0x01
+        int 0x16
+        jnz .key
+        cmp di, [BD_TICKS]
+        je .wait
+        mov di, [BD_TICKS]
+        dec ch
+        jnz .wait
+        dec cl
+        cmp cl, '0'
+        jne .count
+        jmp .nl
+.key:   xor ah, ah
+        int 0x16
+        or al, 0x20
+        cmp al, 't'
+        jne .nl
+        call setclock
+        mov ah, 0x03                ; and the row in the frame says the new one
+        xor bh, bh
+        int 0x10
+        push dx
+        mov dx, bp
+        mov dl, 14
+        mov ah, 0x02
+        int 0x10
+        call putclock
+        pop dx
+        mov ah, 0x02
+        xor bh, bh
+        int 0x10
+.nl:    mov si, msg_crlf
+        call puts
+.out:   mov si, msg_crlf
+        call puts
+        pop ds
+        ret
+
+; The frame around what the machine has: BOX_ROWS empty rows between two lines, in cyan; then
+; the cursor goes back to the first of them. Each row's text starts with the frame's own bar.
+BOX_W           equ 72
+BOX_ROWS        equ 6
+frame:  mov bl, 0x03
+        mov ax, 0xBBC9
+        call .line
+        mov cx, BOX_ROWS
+.rows:  push cx
+        mov al, 0xBA
+        call putca
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        mov dl, BOX_W - 1
+        mov ah, 0x02
+        int 0x10
+        mov bl, 0x03
+        mov al, 0xBA
+        call putca
+        mov al, 13
+        call putch
+        mov al, 10
+        call putch
+        pop cx
+        loop .rows
+        mov ax, 0xBCC8
+        call .line
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        sub dh, BOX_ROWS + 1
+        xor dl, dl
+        mov ah, 0x02
+        int 0x10
+        ret
+.line:  push ax                     ; AL the left corner, AH the right one
+        call putca
+        mov cx, BOX_W - 2
+.h:     mov al, 0xCD
+        call putca
+        loop .h
+        pop ax
+        mov al, ah
+        call putca
+        mov al, 13
+        call putch
+        mov al, 10
+        jmp putch
+
+putca:  push bx                     ; AL at the cursor, in the colours of BL
+        push cx
+        xor bh, bh
+        mov cx, 1
+        mov ah, 0x09
+        int 0x10
+        mov ah, 0x0E
+        int 0x10
+        pop cx
+        pop bx
+        ret
+
+putch:  push bx                     ; AL at the cursor
+        mov ah, 0x0E
+        mov bx, 7
+        int 0x10
+        pop bx
+        ret
+putbcd: push ax                     ; AL, two digits
+        shr al, 4
+        add al, '0'
+        call putch
+        pop ax
+        and al, 0x0F
+        add al, '0'
+        jmp putch
+
+; the date and the time as the BIOS has them; carry if nobody has set them, or to before 2000
+putclock:
+        mov ah, 0x04
+        int 0x1A
+        jc .no
+        cmp ch, 0x20                ; 1980 is the date DOS makes up when it finds none
+        jb .no
+        mov al, ch
+        call putbcd
+        mov al, cl
+        call putbcd
+        mov al, '-'
+        call putch
+        mov al, dh
+        call putbcd
+        mov al, '-'
+        call putch
+        mov al, dl
+        call putbcd
+        mov al, ' '
+        call putch
+        mov ah, 0x02
+        int 0x1A
+        jc .no
+        mov al, ch
+        call putbcd
+        mov al, ':'
+        call putch
+        mov al, cl
+        call putbcd
+        clc
+        ret
+.no:    stc
+        ret
+
+; ask for the date and the time; Enter or Esc leaves one as it is
+setclock:
+        mov si, msg_crlf
+        call puts
+.date:  mov si, msg_date
+        mov bx, 0x0850              ; 8 digits, a dash after the 4th and the 6th
+        mov di, '-'
+        call getfield
+        jc .time
+        cmp ah, 0x01
+        jb .bad
+        cmp ah, 0x12
+        ja .bad
+        cmp al, 0x01
+        jb .bad
+        push ax                     ; no more days than the month has (29 in any February)
+        mov al, ah
+        call bcd2bin
+        mov bl, al
+        xor bh, bh
+        pop ax
+        cmp al, [cs:month_days+bx-1]
+        ja .bad
+        mov cx, dx
+        mov dx, ax
+        mov ah, 0x05
+        int 0x1A
+.time:  mov si, msg_crlf
+        call puts
+.hour:  mov si, msg_time
+        mov bx, 0x0404              ; 4 digits, a colon after the 2nd
+        mov di, ':'
+        call getfield
+        jc .done
+        cmp ah, 0x23
+        ja .bad2
+        cmp al, 0x59
+        ja .bad2
+        mov cx, ax
+        xor dx, dx
+        mov ah, 0x03
+        int 0x1A
+.done:  ret
+.bad:   mov si, msg_clear
+        call puts
+        jmp .date
+.bad2:  mov si, msg_clear
+        call puts
+        jmp .hour
+
+; Digits from the keyboard, in BCD in DX:AX. CS:SI what to ask, BH how many digits, BL bit n:
+; after n digits comes the character in DI. Backspace starts again; carry: Enter or Esc.
+getfield:
+.again: push si
+        push bx
+        call puts
+        pop bx
+        pop si
+        xor ax, ax
+        xor dx, dx
+        xor cl, cl
+.key:   push ax
+        xor ah, ah
+        int 0x16
+        mov ch, al
+        pop ax
+        cmp ch, 27
+        je .cancel
+        cmp ch, 13
+        je .cancel
+        cmp ch, 8
+        je .redo
+        cmp ch, '0'
+        jb .key
+        cmp ch, '9'
+        ja .key
+        push ax
+        mov al, ch
+        call putch
+        pop ax
+        push cx
+        mov cx, 4
+.sh:    shl ax, 1
+        rcl dx, 1
+        loop .sh
+        pop cx
+        and ch, 0x0F
+        or al, ch
+        inc cl
+        cmp cl, bh
+        je .ok
+        mov ch, 1
+        shl ch, cl
+        test ch, bl
+        jz .key
+        push ax
+        mov ax, di
+        call putch
+        pop ax
+        jmp .key
+.redo:  push si
+        push bx
+        mov si, msg_clear
+        call puts
+        pop bx
+        pop si
+        jmp .again
+.ok:    clc
+        ret
+.cancel:
+        stc
+        ret
+
+; The memory, counted up on the screen as a PC does: the 640 KB, then each 256 KB up to the
+; top, a megabyte for each tick of the timer (0.4 s in all). Nothing is tested, so no "OK".
+memcount:
+        push ds
+        mov ax, 0x40
+        mov ds, ax
+        mov si, msg_mem
+        call puts
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        mov di, dx                  ; where the number goes
+        mov ax, 640
+.step:  push ax
+        mov ah, 0x02
+        xor bh, bh
+        mov dx, di
+        int 0x10
+        pop ax
+        push ax
+        call putdec
+        mov ax, 0x0E00 + 'K'
+        mov bx, 7
+        int 0x10
+        pop ax
+        cmp ax, MEM_KB
+        jae .done
+        cmp ax, 640
+        jne .next
+        mov ax, 1024 - 256
+.next:  add ax, 256
+        test ax, 0x03FF
+        jnz .step
+        mov bx, [BD_TICKS]
+.wait:  cmp bx, [BD_TICKS]
+        je .wait
+        jmp .step
+.done:  pop ds
         mov si, msg_crlf
         jmp puts
 
@@ -325,6 +683,20 @@ int18:  mov si, msg_noboot
         int 0x19
 
 ; ───────────────────────────── small things ─────────────────────────────
+puta:   cs lodsb                    ; CS:SI, zero terminated, in the colours of BL
+        or al, al
+        jz .done
+        cmp al, 0x20
+        jb .tty
+        mov ah, 0x09
+        xor bh, bh
+        mov cx, 1
+        int 0x10
+.tty:   mov ah, 0x0E
+        int 0x10
+        jmp puta
+.done:  ret
+
 puts:   cs lodsb                    ; CS:SI, zero terminated
         or al, al
         jz .done
@@ -906,9 +1278,22 @@ vector_table:                       ; vector, handler
 video_parms:    times 16 db 0
 diskette_parms: db 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x6C, 0xF6, 0x0F, 0x08
 
-msg_banner:     db "286 on Tang Nano 20K - BIOS 0.1", 13, 10
-                db "640 KB base memory", 13, 10, 0
-msg_speed:      db "Speed ", 0
+msg_logo:       db " ", 0xDC, 0xDC, 0xDC, 0xDC, "  ", 0xDC, 0xDC, 0xDC, 0xDC, "  ", 0xDC, 0xDC, 0xDC, 0xDC, 13, 10
+                db " ", 0xDC, 0xDC, 0xDC, 0xDB, "  ", 0xDB, 0xDC, 0xDC, 0xDB, "  ", 0xDB, 0xDC, 0xDC, 0xDC, "   ", 0
+msg_banner:     db "286 on Tang Nano 20K BIOS v0.2", 13, 10, 0
+msg_logo3:      db " ", 0xDB, 0xDC, 0xDC, 0xDC, "  ", 0xDB, 0xDC, 0xDC, 0xDB, "  ", 0xDB, 0xDC, 0xDC, 0xDB, "   ", 0
+msg_banner2:    db "SPK286 processor core in a Gowin GW2AR-18", 13, 10, 13, 10, 0
+msg_speed:      db 0xBA, " Processor : 80286 at 25 MHz, speed ", 0
+msg_mem:        db 0xBA, " Memory    : ", 0
+msg_devices:    db 0xBA, " Devices   : VGA, PS/2 keyboard and mouse, Sound Blaster, AdLib", 13, 10, 0
+month_days:     db 0x31, 0x29, 0x31, 0x30, 0x31, 0x30, 0x31, 0x31, 0x30, 0x31, 0x30, 0x31
+msg_clock:      db 0xBA, " Clock     : ", 0
+msg_clock_no:   db "not set", 0
+msg_bootin:     db 13, 10, "Press T on the keyboard to set the time, or any other key to boot now.", 13, 10
+                db "Booting in ", 0
+msg_date:       db "Date (year month day): ", 0
+msg_time:       db "Time (hour minute)   : ", 0
+msg_clear:      db 13, "                                        ", 13, 0
 msg_crlf:       db 13, 10, 0
 msg_boot_a:     db "Booting from A:", 13, 10, 0
 msg_boot_c:     db "Booting from C:", 13, 10, 0
@@ -919,7 +1304,7 @@ msg_noboot:     db "No boot disk. Insert a card and press a key.", 13, 10, 0
         incbin "fonts/vga8x8.bin", 0, 1024      ; FFA6E: characters 0-127, 8x8, where programs look for them
         times 0xFFF0-0xC000-($-$$) db 0xFF
         jmp 0xF000:post             ; FFFF0: reset
-        db "11/23/26"               ; FFFF5: date
+        db "12/29/26"               ; FFFF5: date
         db 0xFF
         db 0xFC                     ; FFFFE: model (AT)
         db 0x00

@@ -145,10 +145,9 @@ sd_init:
         call sd_deselect
         pop ds
         ret
-.fail:  call sd_deselect
+.fail:  call sd_deselect            ; drives_init says so, in the row of drive C:
         pop ds
-        mov si, msg_nocard
-        jmp puts
+        ret
 
 ; DX:AX = sector -> CX:DX = the card's address of it. DS = EBDA.
 sd_addr:
@@ -307,22 +306,22 @@ drives_init:
         xor dx, dx
         mov di, 0x7C00
         call sd_read
-        jc .hd
+        jc .nofl
         cmp word [es:0x7DFE], 0xAA55
-        jne .hd
+        jne .nofl
         mov ax, [es:0x7C13]         ; sectors
         mov bl, [es:0x7C18]         ; per track
         mov bh, [es:0x7C1A]         ; heads
         or ax, ax
-        jz .hd
+        jz .nofl
         or bl, bl
-        jz .hd
+        jz .nofl
         cmp bl, 63
-        ja .hd
+        ja .nofl
         or bh, bh
-        jz .hd
+        jz .nofl
         cmp bh, 2
-        ja .hd
+        ja .nofl
         mov [E_FLOPPY+DRV.spt], bl
         mov [E_FLOPPY+DRV.heads], bh
         mov [E_FLOPPY+DRV.total], ax
@@ -354,14 +353,22 @@ drives_init:
         pop ds
         mov si, msg_floppy
         call puts
+        mov ax, [E_FLOPPY+DRV.total]
+        shr ax, 1
+        call putdec
+        mov si, msg_kb
+        call puts
+        jmp .hd
+.nofl:  mov si, msg_nofloppy
+        call puts
         ; hard disk: the card itself, if it has a partition table
 .hd:    xor ax, ax
         xor dx, dx
         mov di, 0x7C00
         call sd_read
-        jc .done
+        jc .nohd
         cmp word [es:0x7DFE], 0xAA55
-        jne .done
+        jne .nohd
         mov bl, 63                  ; geometry: as the first partition's end says, else 16 x 63
         mov bh, 16
         cmp byte [es:0x7DBE+4], 0
@@ -396,13 +403,44 @@ drives_init:
         pop ds
         mov si, msg_hd
         call puts
+        cmp byte [es:0x7DBE+4], 0   ; its size: where the first partition ends
+        je .nosize
+        mov ax, [es:0x7DBE+8]
+        mov dx, [es:0x7DBE+10]
+        add ax, [es:0x7DBE+12]
+        adc dx, [es:0x7DBE+14]
+        mov cx, 11                  ; sectors to MB
+.mb:    shr dx, 1
+        rcr ax, 1
+        loop .mb
+        push ax
+        mov si, msg_comma
+        call puts
+        pop ax
+        call putdec
+        mov si, msg_mb
+        call puts
+.nosize:
+        mov si, msg_crlf
+        call puts
+        jmp .done
+.nohd:  mov si, msg_nohd
+        cmp byte [E_SDOK], 0
+        jne .none
+        mov si, msg_nocard
+.none:  call puts
 .done:  pop es
         pop ds
         ret
 
-msg_nocard:     db "SD card: not found", 13, 10, 0
-msg_floppy:     db "Drive A: floppy image on the card", 13, 10, 0
-msg_hd:         db "Drive C: the card", 13, 10, 0
+msg_nocard:     db 0xBA, " Drive C   : no SD card found", 13, 10, 0
+msg_nohd:       db 0xBA, " Drive C   : none (the card has no partition table)", 13, 10, 0
+msg_nofloppy:   db 0xBA, " Drive A   : none", 13, 10, 0
+msg_floppy:     db 0xBA, " Drive A   : floppy image on the card, ", 0
+msg_kb:         db " KB", 13, 10, 0
+msg_hd:         db 0xBA, " Drive C   : SD card", 0
+msg_comma:      db ", ", 0
+msg_mb:         db " MB", 0
 
 ; ───────────────────────────── INT 13h: disks ─────────────────────────────
 ; Frame from BP: +0 ES +2 DS +4 DI +6 SI +8 BP +10 SP +12 BX +14 DX +16 CX +18 AX +20 IP +22 CS +24 flags
