@@ -150,8 +150,9 @@ class Link:
 
     def shot(self, name):
         mode = self.read(0x449, 1)[0]
-        if mode == 0x13:
-            w, h = 320, 200; d = self.read(0xA0000, 64000)
+        if mode in (0x13, 0x5F):                             # 5Fh: VESA mode 101h
+            w, h, at = (320, 200, 0xA0000) if mode == 0x13 else (640, 480, 0x7B0000)
+            d = self.read(at, w * h)
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import mkvgapal                                  # the colours the BIOS sets; a program's own are not known
             pal = [tuple(v * 255 // 63 for v in c) for c in mkvgapal.pal]

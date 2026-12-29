@@ -5,6 +5,8 @@
 ;   +0 ES  +2 DS  +4 DI  +6 SI  +8 BP  +10 SP  +12 BX  +14 DX  +16 CX  +18 AX
 ; Locals below BP: -1 lines  -2 rows  -3 columns  -4 attribute  -6 row  -7 step  -8 use attribute  -9 attribute
 ;   graphics scroll: -11 fill byte  -14 height  -16 distance  -18 width  -20 left  -22 signed distance
+SVGA_MODE       equ 0x5F            ; what 0040:0049 says in mode 101h
+%define F_DI [bp+4]
 %define F_ES [bp+0]
 %define F_BP [bp+8]
 %define F_BX [bp+12]
@@ -23,8 +25,19 @@ int10:  sti
         mov ds, si
         mov si, 0xB800
         mov es, si
+        cmp ah, 0x4F
+        je vesa
         cmp ah, 0x1A
         ja v_exit
+        cmp byte [BD_VMODE], SVGA_MODE
+        jne .known
+        cmp ah, 6                   ; no text in the VESA mode: 6-0Ah and 0Ch-0Eh do nothing
+        jb .known
+        cmp ah, 0x0E
+        ja .known
+        cmp ah, 0x0B
+        jne v_exit
+.known:
         mov si, ax
         shr si, 8
         shl si, 1
@@ -1226,3 +1239,185 @@ tty_char:
 vga_palette:
 %include "bios/vgapal.inc"
 font8x8: incbin "fonts/vga8x8.bin"
+
+; ───────────────────────────── VESA (INT 10h, AH = 4Fh) ─────────────────────────────
+; One mode of its own: 101h, 640x480 in 256 colours, through a window of 64 KB at A0000h. The picture
+; is at 7B0000h; port EFh chooses what the window shows, counted from 780000h, so bank 0 is 3 there.
+VBANK           equ 0xEF
+vesa:   cmp al, 8
+        ja .bad
+        mov si, ax
+        and si, 0xFF
+        shl si, 1
+        jmp [cs:si+.tab]
+.tab:   dw .info, .mode, .set, .get, .bad, .bank, .len, .start, .dac
+.ok:    mov word F_AX, 0x004F
+        jmp v_exit
+.bad:   mov word F_AX, 0x014F
+        jmp v_exit
+
+.info:  mov es, F_ES
+        mov bx, di
+        call .clear
+        mov di, bx
+        mov si, vesa_info
+        mov cx, vesa_info.end - vesa_info
+        cs rep movsb
+        jmp .ok
+.clear: xor ax, ax                  ; 256 bytes at ES:DI
+        mov cx, 128
+        rep stosw
+        ret
+
+.mode:  and ch, 0x3F
+        cmp cx, 0x101
+        jne .bad
+        mov es, F_ES
+        mov bx, di
+        call .clear
+        mov di, bx
+        mov si, vesa_mode
+        mov cx, vesa_mode.end - vesa_mode
+        cs rep movsb
+        jmp .ok
+
+.set:   mov ax, bx
+        and ah, 0x3F
+        or ah, ah
+        jz .old
+        cmp ax, 0x101
+        jne .bad
+        mov ax, 0x0013              ; the palette, the registers and the data area as in mode 13h
+        int 0x10
+        mov byte [BD_VMODE], SVGA_MODE
+        mov word [BD_VCOLS], 80
+        mov byte [BD_VROWS], 29
+        mov word [BD_VCHARH], 16
+        mov al, 0x20
+        out 0xEA, al
+        mov dx, 7                   ; the picture is cleared always, from its last 64 KB to the first
+        mov ax, 0xA000
+        mov es, ax
+        xor ax, ax
+.cl:    xchg ax, dx
+        out VBANK, al
+        xchg ax, dx
+        xor di, di
+        mov cx, 0x8000
+        rep stosw
+        dec dx
+        cmp dl, 3
+        jae .cl
+        mov al, 3
+        out VBANK, al
+        jmp .ok
+.old:   test bh, 0x80               ; a mode of the VGA; bit 15: do not clear
+        jz .o
+        or al, 0x80
+.o:     int 0x10
+        jmp .ok
+
+.get:   xor ah, ah
+        mov al, [BD_VMODE]
+        cmp al, SVGA_MODE
+        jne .g
+        mov ax, 0x101
+.g:     mov F_BX, ax
+        jmp .ok
+
+.bank:  call vesa_bank
+        jc .bad
+        mov F_DX, dx
+        jmp .ok
+
+.len:   cmp bl, 1                   ; the line length is 640, nothing else
+        je .l
+        cmp cx, 640
+        jne .bad
+.l:     mov word F_BX, 640
+        mov word F_CX, 640
+        mov word F_DX, 512
+        jmp .ok
+
+.start: and bl, 0x7F
+        cmp bl, 1
+        ja .bad
+        jne .sset
+        mov word F_CX, 0
+        mov ax, [BD_VPAGESTART]
+        mov F_DX, ax
+        mov byte [bp+13], 0
+        jmp .ok
+.sset:  or cx, cx                   ; whole lines, up to the end of the memory
+        jnz .bad
+        cmp dx, 32
+        ja .bad
+        mov [BD_VPAGESTART], dx
+        mov al, 40                  ; the CRTC counts in 16 bytes here
+        mul dl
+        mov bx, ax
+        mov dx, 0x3D4
+        mov al, 0x0C
+        mov ah, bh
+        out dx, ax
+        mov al, 0x0D
+        mov ah, bl
+        out dx, ax
+        jmp .ok
+
+.dac:   mov byte [bp+13], 6          ; the palette has 6 bits, as a VGA's
+        jmp .ok
+
+; the window: BH = 0 set it to bank DX, 1 ask (DX); BL = 0. Carry: no. Programs call it directly too.
+vesa_bank:
+        or bl, bl
+        jnz .no
+        cmp bh, 1
+        ja .no
+        je .ask
+        cmp dx, 5
+        jae .no
+        push ax
+        mov al, dl
+        add al, 3
+        out VBANK, al
+        pop ax
+        clc
+        ret
+.ask:   push ax
+        in al, VBANK
+        and ax, 7
+        sub ax, 3
+        mov dx, ax
+        pop ax
+        clc
+        ret
+.no:    stc
+        ret
+vesa_far:
+        call vesa_bank
+        mov ax, 0x004F
+        jnc .e
+        mov ah, 1
+.e:     retf
+
+vesa_info:
+        db 'VESA'
+        dw 0x0102
+        dw .oem, 0xF000
+        dd 0
+        dw .modes, 0xF000
+        dw 5                        ; 64 KB each
+.end:
+.oem:   db '286 on Tang Nano 20K', 0
+.modes: dw 0x101, 0xFFFF
+vesa_mode:
+        dw 0x001B                   ; there; more below; colour; graphics; no text by the BIOS
+        db 7, 0                     ; window A: there, can be read and written; no window B
+        dw 64, 64                   ; steps and size, KB
+        dw 0xA000, 0
+        dw vesa_far, 0xF000
+        dw 640                      ; bytes in a line
+        dw 640, 480
+        db 8, 16, 1, 8, 1, 4, 0, 0, 1
+.end:

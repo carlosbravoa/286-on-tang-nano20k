@@ -78,7 +78,11 @@ both live through a reset, not through power off. The boot screen says whether t
 and T in its three seconds of countdown asks for them; the PC link sets them too. Not there yet:
 expanded memory. In the 16-colour modes: no data
 rotate; BIOS text there is 8x8 in the top 25 rows.
-The planes take the top 256 KB of the SDRAM (6.75 MB of extended memory are left).
+The planes take the top 256 KB of the SDRAM, and the VESA mode 64 KB more (6.7 MB of extended memory are left).
+
+SVGA: VESA mode 101h, 640x480 in 256 colours (INT 10h, AH = 4Fh, version 1.2). One window of 64 KB at A0000h, banks 0-4,
+with the function to change them that VESA programs call directly. The picture can start at any of the first 32 lines.
+The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`tests/svgatest.asm`).
 
 ## SD card
 

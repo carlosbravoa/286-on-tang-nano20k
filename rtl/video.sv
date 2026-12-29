@@ -7,6 +7,9 @@
 //   mode 13h  320x200 in 256 colours, one byte a pixel at A0000h             (vid_ctrl bit 0)
 //   mode X    256 colours, a pixel in each plane: mode 13h with chain 4 off. 320 wide; 200, 240,
 //             400 or 480 lines (vid_x480, vid_x1). Start, line length, split screen as the planes.
+//   SVGA      640x480 in 256 colours, a byte a pixel, the lines one after the other   (vid_ctrl bit 5)
+//             at 7B0000h, 320 KB of which the last 256 are the planes'. Only with LINES = 525.
+//             The start address counts in 16 bytes.
 //   planes    16 colours from four planes (EGA/VGA), see ega_planes.sv         (vid_ctrl bit 1)
 //             bit 2 = 640 wide (else 320); bits 4-3 = lines: 0 200, 1 350, 2 480 (480: only
 //             with LINES = 525). The picture starts at the CRTC start address. A pixel's
@@ -37,7 +40,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     input  logic [7:0]  vid_mode,       // 3D8h: 0 80 columns, 1 graphics, 2 mono palette, 3 on, 4 640 wide, 5 blink
     input  logic [7:0]  vid_color,      // 3D9h: 3-0 background/border, 4 bright, 5 palette
     input  logic        vid_modex, vid_x480, vid_x1,
-    input  logic [7:0]  vid_ctrl,       // bit 0: mode 13h; 1: planes, 2: 640 wide, 4-3: lines
+    input  logic [7:0]  vid_ctrl,       // bit 0: mode 13h; 1: planes, 2: 640 wide, 4-3: lines; 5: 640x480 in 256 colours
     input  logic        vid_mode_wr,    // 3D8h is written
     input  logic        attr_reset,     // 3DAh was read: 3C0h takes an index next
     input  logic        vio_wr, vio_rd, // ports 3C0h-3CFh
@@ -53,12 +56,13 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     localparam int VS  = LINES == 449 ? 412 : 490;              // vertical sync, two lines
     wire g13   = vid_ctrl[0];
     wire planar = vid_ctrl[1];
+    wire svga   = vid_ctrl[5];
     wire pwide  = vid_ctrl[2];
     wire p350   = planar && vid_ctrl[4:3] == 2'd1;
-    wire p480   = (planar && vid_ctrl[4:3] == 2'd2) || (vid_modex && vid_x480 && LINES != 449);   // all 480 raster lines
+    wire p480   = (planar && vid_ctrl[4:3] == 2'd2) || (vid_modex && vid_x480 && LINES != 449) || svga;   // all 480 raster lines
     wire fourp  = planar || vid_modex;                                    // it comes from the planes
-    wire single = p350 || (planar && p480) || (vid_modex && vid_x1);      // each line is shown once
-    wire gfx   = g13 || vid_mode[1] || planar;
+    wire single = p350 || (planar && p480) || (vid_modex && vid_x1) || svga;      // each line is shown once
+    wire gfx   = g13 || vid_mode[1] || planar || svga;
     // where the picture is: 400 lines, or 350, or all 480
     wire [9:0] top    = p480 ? 10'd0 : p350 ? 10'd65 : 10'(TOP);
     wire [9:0] height = p480 ? 10'd480 : p350 ? 10'd350 : 10'd400;
@@ -77,8 +81,9 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     wire [3:0]  scan = ty[3:0];
     wire [8:0]  gline = single ? ty[8:0] : {1'b0, ty[8:1]};   // graphics line
     // split screen: the first graphics line of the lower part (line compare counts raster lines)
-    wire [9:0]  split = single ? crtc_lc + 10'd1 : {1'b0, crtc_lc[9:1]} + 10'd1;
-    wire        below = fourp && {1'b0, gline} >= split;
+    // (11 bits: with the line compare at its end, 3FFh, there is no lower part)
+    wire [10:0] split = single ? {1'b0, crtc_lc} + 11'd1 : {2'b0, crtc_lc[9:1]} + 11'd1;
+    wire        below = fourp && {2'b0, gline} >= split;
     logic [2:0] pan_q;
     wire [3:0]  pan  = !fourp || below ? 4'd0 : pwide || vid_modex ? {1'b0, pan_q} : {pan_q, 1'b0};
     wire [9:0]  hxp  = hx + 10'(pan);                                  // the pixel shown at hx
@@ -106,15 +111,16 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
         end
     end
 
-    // ── line buffers: two rows of 80 cells; two lines of 80 words ──
+    // ── line buffers: two rows of 80 cells; two lines of up to 160 words ──
     logic [15:0] textbuf [0:255];
-    logic [31:0] gbuf [0:255];
+    logic [31:0] gbuf [0:511];
     logic        tb_we, gb_we;
-    logic [7:0]  tb_waddr, gb_waddr;
+    logic [7:0]  tb_waddr;
+    logic [8:0]  gb_waddr;
     logic [15:0] tb_wdata, cell_q;
     logic [31:0] gb_wdata, gword_q;
     wire  [6:0]  tcol = col80 ? hx[9:3] : {1'b0, hx[9:4]};
-    wire  [6:0]  gcol = fourp ? (pwide || vid_modex ? hxp[9:3] : {1'b0, hxp[9:4]}) : g13 ? hx[9:3] : {2'b0, hx[9:5]};
+    wire  [7:0]  gcol = svga ? hx[9:2] : {1'b0, fourp ? (pwide || vid_modex ? hxp[9:3] : {1'b0, hxp[9:4]}) : g13 ? hx[9:3] : {2'b0, hx[9:5]}};
     always_ff @(posedge clk) if (tb_we) textbuf[tb_waddr] <= tb_wdata;
     always_ff @(posedge clk) if (gb_we) gbuf[gb_waddr] <= gb_wdata;
     always_ff @(posedge clk_pix) cell_q  <= textbuf[{row[0], tcol}];
@@ -123,42 +129,45 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     // ── fetch (cpu clock) ──
     logic [2:0]  tgl_s;
     logic [1:0]  fst_q;                 // 0 idle, 1 read, 2 store (low half), 3 store high half
-    logic [6:0]  word_q, last_q;
+    logic [7:0]  word_q, last_q;
     logic [15:0] off_q;                 // byte offset of the unit in its segment
-    logic        seg_a_q, gfx_q, buf_q, pl_q;
+    logic        seg_a_q, gfx_q, buf_q, pl_q, sv_q;
     wire  [7:0]  u = fetch_unit[7:0];
-    wire         f_below   = {1'b0, fetch_unit} >= split;
+    wire         f_below   = {2'b0, fetch_unit} >= split;
     // planar: the lines are fetched in order, so the offset of a line is the one before plus the
     // line length (CRTC 13h; games with a picture wider than the screen set it)
     logic [15:0] lbase_q;
-    wire  [15:0] lbase     = fetch_unit == 9'd0 || {1'b0, fetch_unit} == split ? 16'd0 : lbase_q;
+    // SVGA: the same in units of 16 bytes, from 780000h; the picture begins 30000h bytes on
+    wire  [15:0] lbase     = fetch_unit == 9'd0 || {2'b0, fetch_unit} == split ? {2'b0, {2{svga}}, 12'b0} : lbase_q;
     wire  [15:0] pl_off    = (f_below ? 16'd0 : crtc_start) + lbase;
     wire  [15:0] text_cell = crtc_start + (col80 ? {3'b0, u, 6'b0} + {5'b0, u, 4'b0} : {4'b0, u, 5'b0} + {6'b0, u, 3'b0});
     wire  [15:0] cga_off   = {2'b0, u[0], 13'b0} + {3'b0, u[7:1], 6'b0} + {5'b0, u[7:1], 4'b0};
     wire  [15:0] g13_off   = {u, 8'b0} + {2'b0, u, 6'b0};
-    wire  [15:0] cur_word  = (pl_q ? off_q : {2'b0, off_q[15:2]}) + 16'(word_q);   // the word wanted now
+    wire  [16:0] cur_word  = (sv_q ? {off_q[14:0], 2'b0} : pl_q ? {1'b0, off_q} : {3'b0, off_q[15:2]}) + 17'(word_q);   // the word wanted now
     wire  [31:0] data      = vf_rdata[{cur_word[1:0], 5'b0} +: 32];   // stays until the next read
-    wire  [7:0]  idx_lo = {word_q, 1'b0} - {7'b0, off_q[1]};         // text: cell number of the low half
+    wire  [7:0]  idx_lo = {word_q[6:0], 1'b0} - {7'b0, off_q[1]};         // text: cell number of the low half
     wire  [7:0]  idx_hi = idx_lo + 8'd1;
     wire         last_word = word_q == last_q;
     wire  [1:0]  next = last_word ? 2'd0 : cur_word[1:0] == 2'd3 ? 2'd1 : 2'd2;   // after this word
     assign vf_req  = fst_q == 2'd1;
-    assign vf_addr = pl_q ? {5'h1F, cur_word[15:2], 4'b0}             // the planes, A0000h or B8000h
+    assign vf_addr = sv_q ? {4'hF, cur_word[16:2], 4'b0}
+                   : pl_q ? {5'h1F, cur_word[15:2], 4'b0}             // the planes, A0000h or B8000h
                    : seg_a_q ? {7'h0A, cur_word[13:2], 4'b0} : {8'h17, cur_word[12:2], 4'b0};
     always_ff @(posedge clk) begin
         tgl_s <= {tgl_s[1:0], fetch_tgl};
         tb_we <= 1'b0; gb_we <= 1'b0;
         case (fst_q)
             2'd0: if (tgl_s[2] != tgl_s[1]) begin
-                      lbase_q <= lbase + {7'b0, crtc_off, 1'b0};
+                      lbase_q <= lbase + (svga ? 16'd40 : {7'b0, crtc_off, 1'b0});
+                      sv_q <= svga;
                       gfx_q <= gfx; seg_a_q <= g13; pl_q <= fourp; buf_q <= u[0]; word_q <= '0; fst_q <= 2'd1;
-                      off_q  <= fourp ? pl_off : g13 ? g13_off : gfx ? cga_off : {text_cell[14:0], 1'b0};
-                      last_q <= fourp ? (pwide || vid_modex ? 7'd80 : 7'd40) : g13 ? 7'd79 : gfx ? 7'd19 : 7'd40;
+                      off_q  <= fourp || svga ? pl_off : g13 ? g13_off : gfx ? cga_off : {text_cell[14:0], 1'b0};
+                      last_q <= svga ? 8'd159 : fourp ? (pwide || vid_modex ? 8'd80 : 8'd40) : g13 ? 8'd79 : gfx ? 8'd19 : 8'd40;
                   end
             2'd1: if (vf_ack) fst_q <= 2'd2;
             2'd2: if (gfx_q) begin
                       gb_we <= 1'b1; gb_waddr <= {buf_q, word_q}; gb_wdata <= data;
-                      word_q <= word_q + 7'd1;
+                      word_q <= word_q + 8'd1;
                       fst_q <= next;
                   end else begin
                       tb_we <= !idx_lo[7] && idx_lo < 8'd80; tb_waddr <= {buf_q, idx_lo[6:0]}; tb_wdata <= data[15:0];
@@ -166,7 +175,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
                   end
             default: begin
                       tb_we <= idx_hi < 8'd80; tb_waddr <= {buf_q, idx_hi[6:0]}; tb_wdata <= data[31:16];
-                      word_q <= word_q + 7'd1;
+                      word_q <= word_q + 8'd1;
                       fst_q <= next;
                   end
         endcase
@@ -248,10 +257,10 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     wire  [2:0] pbit = ~(pwide ? hx1_q[2:0] : hx1_q[3:1]);     // planes: bit 7 is the left pixel
     logic [1:0] c2;
     always_comb begin
-        gbyte = g13 ? gword_q[{hx1_q[2:1], 3'b0} +: 8] : gword_q[{hx1_q[4:3], 3'b0} +: 8];
+        gbyte = svga ? gword_q[{hx1_q[1:0], 3'b0} +: 8] : g13 ? gword_q[{hx1_q[2:1], 3'b0} +: 8] : gword_q[{hx1_q[4:3], 3'b0} +: 8];
         c2    = gbyte[{~hx1_q[2:1], 1'b0} +: 2];
         if (planar) gidx = {2'b00, attr[{gword_q[5'd24 + pbit], gword_q[5'd16 + pbit], gword_q[5'd8 + pbit], gword_q[{2'b00, pbit}]}]};
-        else if (g13) gidx = gbyte;
+        else if (g13 || svga) gidx = gbyte;
         else if (cga2) gidx = gbyte[3'd7 - hx1_q[2:0]] ? {4'b0, vid_color[3:0]} : 8'h00;
         else if (c2 == 2'd0) gidx = {4'b0, vid_color[3:0]};
         else if (vid_mode[2]) gidx = {4'b0, vid_color[4], c2 == 2'd1 ? 3'd3 : c2 == 2'd2 ? 3'd4 : 3'd7};
