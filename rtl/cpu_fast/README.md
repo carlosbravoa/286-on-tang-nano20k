@@ -99,6 +99,11 @@ operand; nothing of the operation starts before.
   clock between. The instruction context, the operand decoder and the executor start again at
   that edge.
 
+## Stack address without its checks: `stack-select.patch`
+
+`stack_select` is `stack_request` without the two faults that hold it back. Only the address uses it;
+the request, the checks and the faults use `stack_request` as before.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

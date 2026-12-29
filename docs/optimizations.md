@@ -38,6 +38,7 @@ a reset.
 | 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
 | 9. Rare checks in two clocks | branch `fast-reads` | TIMING | not measured yet | no |
 | 10. Overlapped start | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | not measured yet | `push` + `pop` takes half the chip's clocks |
+| 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
@@ -303,18 +304,29 @@ retired; with this step it is already one byte ahead there, so they run with
 `OVERLAPPED_START` at 0. The step itself is checked by the comparison of bus cycles and by this
 project's tests.
 
+## 11. Stack address without its checks: `stack-select.patch`
+
+**TIMING.** Branch `fast-reads`.
+
+For the FPGA tools only; no clock changes. The address of a stack access was chosen after two checks
+that hold the access back (a real mode `push` that would wrap at offset FFFF, and the frame of an
+`iret` to another privilege level). Without an access the address is not used, so it no longer
+waits for them. The checks and the faults are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | no | no |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | no | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | no | no | no |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
