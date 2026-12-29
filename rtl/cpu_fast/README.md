@@ -104,6 +104,13 @@ operand; nothing of the operation starts before.
 `stack_select` is `stack_request` without the two faults that hold it back. Only the address uses it;
 the request, the checks and the faults use `stack_request` as before.
 
+## Two instruction bytes at once: `byte-pairs.patch`
+
+The prefetch queue also shows its second byte (`consume_second`) and can give two (`consume_two`).
+`spk286_operand_decode.sv` takes a 16-bit displacement so, `spk286_micro_executor.sv` a 16-bit
+constant; the instruction pointer and the instruction's byte count go up by two. The parameter
+`BYTE_PAIRS` turns it off.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

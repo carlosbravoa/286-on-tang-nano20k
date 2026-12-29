@@ -36,16 +36,17 @@ a reset.
 | 6. Shorter limit checks | branch `fast-timing` | none: same clocks | 55 | no |
 | 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | 76, with step 8 | no |
 | 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
-| 9. Rare checks in two clocks | branch `fast-reads` | TIMING | not measured yet | no |
-| 10. Overlapped start | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | not measured yet | `push` + `pop` takes half the chip's clocks |
+| 9. Rare checks in two clocks | branch `fast-reads` | TIMING | 80, with step 10 | no |
+| 10. Overlapped start | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
 | 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
+| 12. Two instruction bytes at once | branch `fast-reads` | TIMING | not measured yet | no |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
 - **The clocks are not Intel's.** Some instructions take Intel's number, most still take more, and
-  a few take fewer (steps 2 and 8). A program that measures time by counting instruction loops runs differently from any
+  a few take fewer (steps 2, 8 and 10). A program that measures time by counting instruction loops runs differently from any
   real 286. This was already so with SPK286 as it is in this machine.
 - **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
   `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
@@ -283,7 +284,8 @@ microcode ROM). When a trap or an interrupt could be due between the two instruc
 one starts as before, so events are taken at the same places. Prefixes, the instructions after
 `LOCK` or an `0F` opcode, and jumps are not overlapped.
 
-Clocks in the simulator, every access a hit in the cache:
+Clocks, the same on the board (`tests/mbench.asm`) and in the simulator, every access a hit in
+the cache:
 
 | | Step 8 | Step 10 | Intel 80286 |
 |---|---|---|---|
@@ -315,18 +317,29 @@ waits for them. The checks and the faults are the same.
 
 **Out of spec:** nothing beyond what is common to every step.
 
+## 12. Two instruction bytes at once: `byte-pairs.patch`
+
+**TIMING.** Branch `fast-reads`.
+
+Both bytes of a 16-bit constant or displacement are taken from the instruction queue in one clock,
+if both are there: one clock less for each. `add` reg,imm16 takes 4 clocks (3 on the chip).
+Not when the instruction would pass its limit of ten bytes, so that fault stays where it was.
+
+**Out of spec:** nothing beyond what is common to every step. Five of SPK286's unit tests stop
+between the two bytes, or count bytes or clocks one by one; they run with `BYTE_PAIRS` at 0.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | no | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | no | no | no |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no | yes | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

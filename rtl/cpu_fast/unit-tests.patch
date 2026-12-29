@@ -5,7 +5,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -16,7 +16,7 @@
      logic [11:0] saved_pc;
      logic [15:0] expected_flags, initial_ax, initial_flags, initial_sp;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition !== 1'b1) $fatal(1,"%s case=%0d IP=%h pc=%h AX=%h flags=%h SP=%h bus=%h/%h retired=%0d events=%0d",
@@ -61,7 +61,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -90,7 +90,7 @@
      integer stream_ip;
      integer immediate_cases=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks=checks+1;
          if (condition !== 1'b1) $fatal(1,"%s case=%0d IP=%h pc=%h flags=%h bus=%h/%h writes=%0d",message,cases,debug_ip,debug_micro_pc,debug_flags,bus_status,address,writes);
@@ -138,7 +138,7 @@
      logic [15:0] flags_before;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -209,7 +209,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -238,7 +238,7 @@
      integer target_descriptor, descriptor_writes, frame_writes;
      logic observe_call;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -249,7 +249,7 @@
      logic [7:0] first_fault_vector = 8'h00;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -260,7 +260,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -271,7 +271,7 @@
      logic [15:0] flags_before;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -282,7 +282,7 @@
      logic [7:0] memory [0:262143];
      integer cycles = 0, checks = 0, cases = 0, descriptor_writes = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -293,7 +293,7 @@
      integer checks = 0;
      logic max_policy;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          #5; clk = 1'b1; #5; clk = 1'b0; #1;
@@ -304,7 +304,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -342,7 +342,7 @@
      logic permit_data=0;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
@@ -380,7 +380,7 @@
      logic [7:0] memory [0:65535];
      integer cycles = 0, cases = 0, checks = 0, failures = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -391,7 +391,7 @@
      logic [127:0] original_gpr;
      logic [15:0] source_flags;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic ok,input string message);
          checks++;
          if(ok!==1'b1) $fatal(1,"DF_CPU %s case=%0d CS:IP=%h:%h SP=%h TR=%h vector=%d error=%b/%h shutdown=%b events=%0d faults=%0d pc=%h",
@@ -402,7 +402,7 @@
      logic [3:0] held_status;
      logic held_bhe, held_write;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -413,7 +413,7 @@
      logic held_bhe, held_write;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks=checks+1;
          if (condition !== 1'b1) $fatal(1,"%s case=%0d op=%h IP=%h CS=%h SP=%h flags=%h micro=%h event=%d/%d shutdown=%b transfer=%0d/%0d",
@@ -433,7 +433,7 @@
      string trace_path;
  `endif
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic ok,input string message);
          checks=checks+1;
          if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
@@ -471,7 +471,7 @@
      logic [7:0] memory [0:65535];
      integer cycles = 0, checks = 0, cases = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -482,7 +482,7 @@
      logic [3:0] held_status;
      string path;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition!==1'b1) $fatal(1,"%s case=%0d step=%0d cs:ip=%h:%h flags=%h SP=%h event=%0d/%0d transfer=%0d/%0d",
@@ -502,7 +502,7 @@
      logic [127:0] saved_ud_gpr;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic drive_bus_data;
          logic [23:0] aligned_address;
@@ -513,7 +513,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if (condition !== 1'b1)
@@ -524,7 +524,7 @@
      logic [15:0] initial_flags,saved_flags;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
@@ -553,7 +553,7 @@
      logic observe=0, delivery_only=0;
      integer stack_writes=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -564,7 +564,7 @@
      logic observe=0, delivery_only=0;
      integer stack_writes=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -586,7 +586,7 @@
      logic [7:0] first_vector;
      logic [15:0] first_error;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -597,7 +597,7 @@
      integer cycles = 0, checks = 0, cases = 0;
      logic observe_halt = 0, halt_seen = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          #1;
@@ -608,7 +608,7 @@
      logic [15:0] expected_ip;
      logic count_interval=0, slow_ready=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks=checks+1;
@@ -619,7 +619,7 @@
      integer fetches=0, reads=0, writes=0, queue_empty=0, length;
      logic measuring=0, slow_ready=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          #1; data_in=16'hF4F4;
@@ -638,7 +638,7 @@
      logic [15:0] observed_address[0:15], observed_data[0:15];
      logic observed_write[0:15], observed_bhe[0:15];
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      function automatic logic [7:0] port_byte(input logic [15:0] port_addr);
          port_byte=port_addr[7:0] ^ 8'hA5;
      endfunction
@@ -649,7 +649,7 @@
      integer forbidden_descriptor, forbidden_reads;
      logic observe_jump;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -660,7 +660,7 @@
      logic [3:0] held_status;
      logic held_bhe,held_write;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic okay,input string why);
          begin
              checks=checks+1;
@@ -671,7 +671,7 @@
      integer hold_transaction_snapshot = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic load_word(input logic [20:0] address_value, input logic [15:0] value);
          memory[address_value] = value[7:0];
@@ -682,7 +682,7 @@
      logic protected_load_seen = 1'b0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic load_word(input logic [15:0] address_value, input logic [15:0] value);
          memory[address_value] = value[7:0];
@@ -693,7 +693,7 @@
      logic [3:0] paused_count;
      logic [11:0] paused_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          if (condition !== 1'b1)
@@ -724,6 +724,17 @@
          for (integer i = spk286_microcode_pkg::MC_DEPTH; i < (1 << W); i = i + 1) begin
              address = W'(i); #1;
              if (valid || word !== spk286_microcode_pkg::MC_INVALID) $fatal(1, "unused ROM address is executable");
+--- a/sim/unit/spk286_microsequencer_tb.sv
++++ b/sim/unit/spk286_microsequencer_tb.sv
+@@ -10,7 +10,7 @@
+     logic branch_request=0, branch_target_valid=0;
+     logic [3:0] branch_target=0;
+     integer checks = 0;
+-    spk286_microsequencer #(.ADDRESS_WIDTH(4), .ROM_DEPTH(10)) dut (.*);
++    spk286_microsequencer #(.ADDRESS_WIDTH(4), .ROM_DEPTH(10)) dut (.completing(), .chain(1'b0), .*);
+ 
+     task automatic tick;
+         logic [3:0] expected_pc;
 --- a/sim/unit/spk286_mov_operands_tb.sv
 +++ b/sim/unit/spk286_mov_operands_tb.sv
 @@ -19,7 +19,7 @@
@@ -731,7 +742,7 @@
      logic [3:0] held_status;
      logic held_bhe, held_write;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -751,7 +762,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -762,7 +773,7 @@
          dut.micro_executor.muldiv_service.candidate_flags,dut.micro_executor.muldiv_service.flags_mask,
          dut.micro_executor.muldiv_service.result_write,dut.micro_executor.muldiv_service.arithmetic_fault};
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition !== 1'b1) $fatal(1,"%s case=%0d kind=%0d narrow=%0d IP=%h pc=%h AX=%h DX=%h flags=%h retired=%0d events=%0d",
@@ -802,7 +813,7 @@
  // Executable LOADALL/READY fixtures shared by NPX trap and ESC boundary banks.
      `include "spk286_signals.svh"
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      logic fixture_custom = 0, fixture_null = 0;
      logic [1:0] fixture_segment = 3;
      logic [15:0] fixture_limit = 16'hFFFF, fixture_offset = 0;
@@ -813,7 +824,7 @@
  module spk286_null_ldtr_tb;
      `include "spk286_signals.svh"
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      logic [7:0] rom [0:65535], memory [0:65535];
      integer cycles=0, checks=0, cases=0, scenario, entry_kind, selector;
      integer file_id, parsed, deadline, mode, gdt_zero_reads, ldt_zero_reads;
@@ -824,7 +835,7 @@
      logic observe = 0, fault_seen = 0;
      logic [7:0] first_fault_vector = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks+1;
          if (condition !== 1'b1)
@@ -841,6 +852,17 @@
      spk286_registers storage(
          .clk(clk),.reset(reset),.read_a_index(3'd0),.read_b_index(3'd0),
          .loadall_commit_en(1'b0),.loadall_gpr(128'd0),.loadall_ip(16'd0),.loadall_flags(16'd0),
+--- a/sim/unit/spk286_operand_decode_tb.sv
++++ b/sim/unit/spk286_operand_decode_tb.sv
+@@ -14,7 +14,7 @@
+     logic [15:0] expected_disp;
+     logic [7:0] encoded;
+     logic [15:0] held_ea;
+-    spk286_operand_decode dut (.*);
++    spk286_operand_decode dut (.chain(1'b0), .second_valid(1'b0), .second_data(8'h00), .byte_two(), .*);
+     task automatic check(input logic condition,input string message);
+         checks=checks+1;
+         if(condition !== 1'b1) $fatal(1,"%s encoding=%h disp=%h",message,encoded,displacement);
 --- a/sim/unit/spk286_operand_lifecycle_tb.sv
 +++ b/sim/unit/spk286_operand_lifecycle_tb.sv
 @@ -7,7 +7,7 @@
@@ -848,7 +870,7 @@
      logic permit_data=0;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
@@ -890,7 +912,7 @@
      integer cycles = 0, cases = 0, checks = 0, failures = 0;
      integer outer_writes = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -901,7 +923,7 @@
      logic halted_seen = 1'b0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      function automatic integer next_model_pointer(input integer pointer);
          next_model_pointer = (pointer == 31) ? 0 : pointer + 1;
@@ -923,6 +945,17 @@
                      model_head = next_model_pointer(model_head);
                      model_count = model_count - 1;
                      consumes = consumes + 1;
+--- a/sim/unit/spk286_prefetch_queue_tb.sv
++++ b/sim/unit/spk286_prefetch_queue_tb.sv
+@@ -12,7 +12,7 @@
+     wire [3:0] count;
+     integer checks = 0;
+ 
+-    spk286_prefetch_queue dut (.*);
++    spk286_prefetch_queue dut (.consume_two(1'b0), .consume_second(), .*);
+ 
+     task automatic tick;
+         #5; clk = 1'b1; #5; clk = 1'b0; #1;
 --- a/sim/unit/spk286_prefix_tb.sv
 +++ b/sim/unit/spk286_prefix_tb.sv
 @@ -10,7 +10,7 @@
@@ -930,7 +963,7 @@
      logic [3:0] held_status;
      logic held_bhe,held_write;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic okay,input string why);
          checks++;
          if(okay!==1'b1)$fatal(1,"%s case=%0d ip=%h first=%h opcode=%h bytes=%d event=%d reads/writes=%0d/%0d",why,cases,debug_ip,debug_instruction_ip,debug_opcode,dut.instruction_bytes,debug_event_vector,reads,writes);
@@ -941,7 +974,7 @@
      logic [7:0] memory [0:2097151];
      integer cycles = 0, checks = 0, cases = 0, failures = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -952,7 +985,7 @@
      integer failures = 0;
      integer checks = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -963,7 +996,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -974,7 +1007,7 @@
      logic terminal_reached = 1'b0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      // A legal JMP $ terminates fixtures at every CPL. HLT is reserved for
      // the dedicated privilege bank and must not hide a protection failure.
@@ -985,7 +1018,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -996,7 +1029,7 @@
      logic [7:0] memory [0:65535];
      integer cycles = 0, cases = 0, checks = 0, failures = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -1007,7 +1040,7 @@
      integer boundary_stack_writes = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -1018,7 +1051,7 @@
      logic [7:0] memory [0:65535];
      integer cycles = 0, cases = 0, checks = 0, failures = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -1029,7 +1062,7 @@
      logic [15:0] first_fault_error = 0;
      localparam integer STACK_BASE = 'hD000;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
@@ -1040,7 +1073,7 @@
      logic [15:0] ring1_fault_sp;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -1051,7 +1084,7 @@
      logic [7:0] first_fault_vector = 8'h00;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1062,7 +1095,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1073,7 +1106,7 @@
      logic target_reserved_case = 1'b0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1084,7 +1117,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1095,7 +1128,7 @@
      logic stall_ready = 1'b0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1106,7 +1139,7 @@
      logic [7:0] first_fault_vector = 8'h00;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1117,7 +1150,7 @@
      logic [7:0] first_fault_vector = 8'h00;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1128,7 +1161,7 @@
      integer tss_trace_count = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1139,7 +1172,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1150,7 +1183,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1161,7 +1194,7 @@
      logic [7:0] first_fault_vector = 8'h00;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1172,7 +1205,7 @@
      logic [7:0] first_fault_vector = 8'h00;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1183,7 +1216,7 @@
      logic [15:0] case_aux_reserved_word = 16'h0000;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1194,7 +1227,7 @@
      integer protected_fetch_trace_count = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1205,7 +1238,7 @@
      integer acks;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1216,7 +1249,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1227,7 +1260,7 @@
      integer checks = 0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          begin
@@ -1238,7 +1271,7 @@
      integer active_cycles=0, byte_stalls=0;
      logic count_interval=0, slow_ready=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks=checks+1;
@@ -1260,7 +1293,7 @@
      integer measured_fetches=0, queue_empty=0;
      logic measuring=0, slow_ready=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          #1; data_in=16'hF4F4;
@@ -1271,7 +1304,7 @@
      integer cycles = 0, checks = 0, cases = 0;
      logic observe = 0, fault_seen = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks++;
          if (condition !== 1'b1)
@@ -1282,7 +1315,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -1293,7 +1326,7 @@
      logic [3:0] held_status;
      logic held_bhe,held_write;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic okay,input string why);
          checks++;
          if(okay!==1'b1)$fatal(1,"%s case=%0d ip=%h first=%h opcode=%h bytes=%d event=%d reads/writes=%0d/%0d",why,cases,debug_ip,debug_instruction_ip,debug_opcode,dut.instruction_bytes,debug_event_vector,reads,writes);
@@ -1304,7 +1337,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -1324,7 +1357,7 @@
      string trace_path;
  `endif
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic ok,input string message);
          checks=checks+1;
          if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
@@ -1335,7 +1368,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -1364,7 +1397,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -1393,7 +1426,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if (condition !== 1'b1)
@@ -1413,7 +1446,7 @@
      integer instruction_length, current_form, operand_reads;
      logic [15:0] expected_enter_sp;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic ok,input string message);
          checks=checks+1;
          if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
@@ -1433,7 +1466,7 @@
      integer stale_redirects=0,full_redirects=0,accepted_stack_writes=0;
      logic reset_aborted=0;
 -    spk286 dut(.*);
-+    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic ok,input string message);
          checks=checks+1;
          if(ok!==1'b1) $fatal(1,"%s case=%0d kind=%0d IP=%h pc=%h bus=%h/%h retires=%0d SP=%h",message,cases,kind_q,debug_ip,debug_micro_pc,bus_status,address,retires,debug_gpr[79:64]);
@@ -1482,7 +1515,7 @@
      integer iteration_boundaries=0;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
@@ -1508,7 +1541,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if (condition !== 1'b1)
@@ -1528,7 +1561,7 @@
          input_sample=16'h5AA5 ^ (16'h172D * 16'(element+1));
      endfunction
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
@@ -1539,7 +1572,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if (condition !== 1'b1)
@@ -1550,7 +1583,7 @@
          input_sample=16'h5AA5 ^ (16'h172D * 16'(element+1));
      endfunction
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
@@ -1561,7 +1594,7 @@
      integer iteration_boundaries=0;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
@@ -1598,10 +1631,20 @@
      integer iteration_boundaries=0;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
+--- a/sim/unit/spk286_sync_microcode_tb.sv
++++ b/sim/unit/spk286_sync_microcode_tb.sv
+@@ -31,6 +31,7 @@
+         .retired(old_retired), .fault(old_fault)
+     );
+     spk286_microsequencer #(.ADDRESS_WIDTH(AW), .ROM_DEPTH(spk286_microcode_pkg::MC_DEPTH)) new_sequencer (
++        .completing(), .chain(1'b0),
+         .clk(clk), .reset(reset), .cancel(cancel), .enable(enable), .start(start), .start_entry(start_entry),
+         .start_ready(new_ready), .rom_valid(new_valid), .rom_end(new_word == spk286_microcode_pkg::MC_END),
+         .operation_done(operation_done), .operation_retire(operation_retire),
 --- a/sim/unit/spk286_system_access_tb.sv
 +++ b/sim/unit/spk286_system_access_tb.sv
 @@ -8,7 +8,7 @@
@@ -1609,7 +1652,7 @@
      integer cycles=0, checks=0, cases=0, operand_reads=0, operand_writes=0, descriptor_reads=0, descriptor_writes=0;
      logic observe=0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks=checks+1;
          if (condition !== 1'b1)
@@ -1620,7 +1663,7 @@
      integer cycles = 0, cases = 0, checks = 0, failures = 0;
      integer data_writes = 0;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic tick;
          begin
@@ -1639,7 +1682,7 @@
  module spk286_task_late_publication_tb;
      `include "spk286_signals.svh"
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      logic [7:0] rom [0:65535], memory [0:65535];
      integer cycles=0, checks=0, cases=0, stage, entry_kind, absent, task_handler;
      integer file_id, parsed, deadline, observation_only=0;
@@ -1650,7 +1693,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -1661,7 +1704,7 @@
      string current_case;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      function automatic logic [15:0] expected_start_ip(input integer which, input integer index);
          case (which)
@@ -1672,7 +1715,7 @@
      endfunction
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic observe;
          begin
@@ -1683,7 +1726,7 @@
      logic [15:0] previous_data = 16'h0;
  
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      // Independent operand-wait model.  It classifies only an effective
      // memory service that is blocked before BIU admission or while awaiting a
@@ -1694,7 +1737,7 @@
      logic held_write, held_bhe;
      string path;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition, input string message);
          checks = checks + 1;
          if (condition !== 1'b1)
@@ -1723,7 +1766,7 @@
      logic permit_data=0;
      logic [11:0] saved_pc;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0), .BYTE_PAIRS(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
@@ -1760,7 +1803,7 @@
      logic locked_collision_seen = 1'b0;
      logic [15:0] xchg_ax = 16'h0000;
 -    spk286 dut (.*);
-+    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
++    spk286 #(.OVERLAPPED_START(1'b0)) dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
  
      task automatic check(input logic condition, input string message);
          checks = checks + 1;

@@ -1,0 +1,275 @@
+--- a/rtl/spk286_encoding_preview.sv
++++ b/rtl/spk286_encoding_preview.sv
+@@ -39,6 +39,7 @@
+     logic [3:0] opcode_tail, modrm_tail;
+ 
+     spk286_instruction_context instruction_context (
++        .chain(1'b0), .consume_two(1'b0),
+         .clk(clk), .reset(reset), .cancel(cancel || start), .complete(1'b0),
+         .consume(accept_byte), .prefix_accept(state_q == OPCODE && is_prefix),
+         .byte_data(byte_data), .is_prefix(is_prefix), .active(context_active),
+--- a/rtl/spk286_instruction_context.sv
++++ b/rtl/spk286_instruction_context.sv
+@@ -6,6 +6,7 @@
+ module spk286_instruction_context (
+     input logic clk, reset, cancel, complete,
+     input logic consume, prefix_accept,
++    input logic consume_two,  // with consume, and only if byte_count <= 8
+     input logic chain,  // the byte is the opcode after an instruction that still completes
+     input logic [7:0] byte_data,
+     output logic is_prefix, active, segment_override, lock_prefix,
+@@ -30,7 +31,7 @@
+         if (!reset && !cancel && consume) begin
+             active_q <= 1;
+             if (chain) count_q <= 4'd1;
+-            else if (byte_count < 10) count_q <= byte_count + 4'd1;
++            else if (byte_count < 10) count_q <= byte_count + (consume_two ? 4'd2 : 4'd1);
+             if (prefix_accept) begin
+                 case (byte_data)
+                     8'h26, 8'h2E, 8'h36, 8'h3E: begin
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -14,6 +14,10 @@
+     input  logic byte_valid,
+     input  logic [7:0] byte_data,
+     output logic byte_ready,
++    input  logic second_valid,        // the byte after byte_data can be taken with it
++    input  logic [7:0] second_data,
++    input  logic decode_byte_two,
++    output logic byte_two,            // with byte_ready: both are taken
+     input  logic [2:0] destination, source_index,
+     input  logic segment_pop_opcode,
+     input  logic lock_prefix,
+@@ -1583,9 +1587,17 @@
+     assign immediate_register = !immediate_rm || (decode_modrm_valid && operand_register_direct);
+     assign immediate_fetch = allowed && immediate_operation && !register_pending_q &&
+                              (!immediate_rm || decode_modrm_valid);
+-    assign immediate_last = immediate_fetch && byte_valid && (!immediate_word || high_byte_q);
++    // The high byte of a 16-bit value: alone, or together with the low one.
++    logic word_last;
++    logic [15:0] word_value;
++    assign word_last = high_byte_q || second_valid;
++    assign word_value = high_byte_q ?
++        {byte_data, (immediate_operation ? immediate_register || immediate_alu : fetch_tmp1) ? tmp1_q[7:0] : tmp0_q[7:0]} :
++        {second_valid ? second_data : 8'h00, byte_data};
++    assign byte_two = decode_byte_two || (((immediate_fetch && immediate_word) || fetch_word) && !high_byte_q && second_valid);
++    assign immediate_last = immediate_fetch && byte_valid && (!immediate_word || word_last);
+     assign immediate_capture = immediate_last && immediate_register;
+-    assign immediate_value = immediate_word ? {byte_data, (immediate_register || immediate_alu) ? tmp1_q[7:0] : tmp0_q[7:0]} :
++    assign immediate_value = immediate_word ? word_value :
+                              {{8{immediate_signed && byte_data[7]}}, byte_data};
+     always_comb begin
+         register_decode = 1'b1;
+@@ -1722,7 +1734,7 @@
+                             clear_event_flags || (push_event_error && (!event_error_valid || push_event_error_transfer && operand_done)) || (ack_operation && (!event_needs_ack || ack_done)) || ((fetch_byte || fetch_byte_tmp1) && byte_valid) ||
+                             read_ip || target_relative || target_absolute || adjust_stack || count_operation ||
+                             (push_operation && !push_enabled) || (redirect_operation && (!branch_taken || redirect_ready)) || move_word || read_destination || compute_alu || commit_flags || discard_result || result_to_dst ||
+-                            (fetch_word && byte_valid && high_byte_q) || (fetch_signed_byte && byte_valid) ||
++                            (fetch_word && byte_valid && word_last) || (fetch_signed_byte && byte_valid) ||
+                             (decode_operand && decode_done) || system_done || descriptor_operation_done || event_gate_operation_done ||
+                              ((task_switch_operation && !task_descriptor_candidate_valid_q) ||
+                              // Task completion belongs to TASK_SWITCH. Keeping
+@@ -2183,21 +2195,19 @@
+             if (sign_fill_word) tmp0_q <= {16{tmp0_q[15]}};
+             if (constant_one || constant_zero || constant_ones) begin tmp1_q <= constant_zero ? 16'd0 : constant_ones ? 16'hFFFF : 16'd1; temporary_valid_q[1] <= 1'b1; end
+             if (count_low) begin tmp1_q <= {8'd0, count_value[7:0]}; temporary_valid_q[1] <= 1'b1; end
+-            if (fetch_word && fetch_address && byte_valid && high_byte_q) begin
+-                address_override <= 1'b1; address_offset <= {byte_data, tmp1_q[7:0]};
++            if (fetch_word && fetch_address && byte_valid && word_last) begin
++                address_override <= 1'b1; address_offset <= word_value;
+                 tmp0_q <= destination_read_data; temporary_valid_q[0] <= 1'b1;
+             end
+             if (fetch_word && byte_valid) begin
+                 if (fetch_tmp1) begin
+-                    if (high_byte_q) tmp1_q[15:8] <= byte_data;
+-                    else tmp1_q[7:0] <= byte_data;
+-                    temporary_valid_q[1] <= high_byte_q;
++                    tmp1_q <= word_value;
++                    temporary_valid_q[1] <= word_last;
+                 end else begin
+-                    if (high_byte_q) tmp0_q[15:8] <= byte_data;
+-                    else tmp0_q[7:0] <= byte_data;
+-                    temporary_valid_q[0] <= high_byte_q;
++                    tmp0_q <= word_value;
++                    temporary_valid_q[0] <= word_last;
+                 end
+-                high_byte_q <= !high_byte_q;
++                high_byte_q <= !word_last;
+             end
+             if (fetch_signed_byte && byte_valid) begin
+                 if (operation == spk286_microcode_pkg::MC_FETCH_IMM8S_TMP0) begin
+@@ -2264,12 +2274,12 @@
+                 auxiliary_valid_q <= 1'b0; result_high_pending_q <= 1'b0; result_disposed_q <= 1'b1;
+             end
+             if (immediate_fetch && byte_valid) begin
+-                if (immediate_word) high_byte_q <= !high_byte_q;
++                if (immediate_word) high_byte_q <= !word_last;
+                 if (immediate_register || immediate_alu) begin
+-                    tmp1_q <= (immediate_word && !high_byte_q) ? {8'd0, byte_data} : immediate_value;
++                    tmp1_q <= immediate_value;
+                     temporary_valid_q[1] <= immediate_last;
+                 end else begin
+-                    tmp0_q <= (immediate_word && !high_byte_q) ? {8'd0, byte_data} : immediate_value;
++                    tmp0_q <= immediate_value;
+                     temporary_valid_q[0] <= immediate_last;
+                 end
+             end
+--- a/rtl/spk286_operand_decode.sv
++++ b/rtl/spk286_operand_decode.sv
+@@ -7,6 +7,9 @@
+     input  logic enable, rearm,
+     input  logic byte_valid,
+     input  logic [7:0] byte_data,
++    input  logic second_valid,          // the byte after it can be taken too
++    input  logic [7:0] second_data,
++    output logic byte_two,              // with byte_ready: both are
+     output logic byte_ready,
+     output logic done,
+     output logic modrm_valid,
+@@ -38,6 +41,7 @@
+     );
+     assign allowed = enable && !reset && !cancel && !start;
+     assign byte_ready = allowed && (state_q == MODRM || state_q == DISP_LOW || state_q == DISP_HIGH);
++    assign byte_two = allowed && state_q == DISP_LOW && size_q == 2'd2 && second_valid;
+     // RESOLVE captures the computed offset on the same edge that advances the
+     // microsequencer. All instruction bytes are already stable at this boundary.
+     assign done = allowed && (state_q == RESOLVE || (state_q == COMPLETE && reuse_q));
+@@ -62,8 +66,8 @@
+                         state_q <= decoded_size == 0 ? RESOLVE : DISP_LOW;
+                     end
+                     DISP_LOW: begin
+-                        displacement <= size_q == 1 ? {{8{byte_data[7]}}, byte_data} : {8'h00, byte_data};
+-                        state_q <= size_q == 1 ? RESOLVE : DISP_HIGH;
++                        displacement <= size_q == 1 ? {{8{byte_data[7]}}, byte_data} : {second_valid ? second_data : 8'h00, byte_data};
++                        state_q <= size_q == 1 || second_valid ? RESOLVE : DISP_HIGH;
+                     end
+                     DISP_HIGH: begin
+                         displacement[15:8] <= byte_data;
+--- a/rtl/spk286_prefetch_queue.sv
++++ b/rtl/spk286_prefetch_queue.sv
+@@ -14,6 +14,8 @@
+     output logic       consume_valid,
+     output logic [7:0] consume_data,
+     input  logic       consume_ready,
++    output logic [7:0] consume_second,  // the byte after consume_data, if count >= 2
++    input  logic       consume_two,     // with consume_ready: both go
+     output logic [3:0] count
+ );
+     localparam logic [4:0] CAPACITY = 5'd6;
+@@ -47,6 +49,12 @@
+                           ({8{consume_head_select[3]}} & storage_q[3]) |
+                           ({8{consume_head_select[4]}} & storage_q[4]) |
+                           ({8{consume_head_select[5]}} & storage_q[5]);
++    assign consume_second = ({8{consume_head_select[5]}} & storage_q[0]) |
++                            ({8{consume_head_select[0]}} & storage_q[1]) |
++                            ({8{consume_head_select[1]}} & storage_q[2]) |
++                            ({8{consume_head_select[2]}} & storage_q[3]) |
++                            ({8{consume_head_select[3]}} & storage_q[4]) |
++                            ({8{consume_head_select[4]}} & storage_q[5]);
+     assign fill_ready = (fill_count != 2'd0) &&
+                         ({1'b0, count_q} + {2'b00, fill_count} <= CAPACITY);
+     assign do_consume = consume_valid && consume_ready;
+@@ -67,12 +75,12 @@
+                 tail_q <= (fill_count == 2'd2) ? tail_after_second : tail_after_first;
+             end
+             if (do_consume)
+-                head_q <= increment_pointer(head_q);
++                head_q <= consume_two ? increment_pointer(increment_pointer(head_q)) : increment_pointer(head_q);
+ 
+             case ({do_fill, do_consume})
+                 2'b10: count_q <= count_q + {2'b00, fill_count};
+-                2'b01: count_q <= count_q - 4'd1;
+-                2'b11: count_q <= count_q + {2'b00, fill_count} - 4'd1;
++                2'b01: count_q <= count_q - (consume_two ? 4'd2 : 4'd1);
++                2'b11: count_q <= count_q + {2'b00, fill_count} - (consume_two ? 4'd2 : 4'd1);
+                 default: count_q <= count_q;
+             endcase
+         end
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -10,7 +10,9 @@
+     parameter bit FAST_READS = 1'b1,
+     // 1: the next opcode is taken in the clock in which an instruction completes.
+     // The instruction pointer is then one byte ahead when it is reported retired.
+-    parameter bit OVERLAPPED_START = 1'b1
++    parameter bit OVERLAPPED_START = 1'b1,
++    // 1: both bytes of a 16-bit immediate or displacement are taken in one clock.
++    parameter bit BYTE_PAIRS = 1'b1
+ ) (
+     input  logic         clk,
+     input  logic         reset,
+@@ -167,7 +169,8 @@
+     logic queue_flush, queue_fill_ready;
+     logic operand_memory_posted;
+     logic queue_consume_valid, queue_consume_ready;
+-    logic [7:0] queue_consume_data;
++    logic [7:0] queue_consume_data, queue_second_data;
++    logic queue_consume_two, consumer_second_valid, operand_byte_two;
+     logic [3:0] queue_count;
+ 
+     logic [2:0] destination_q, source_index_q;
+@@ -799,7 +802,8 @@
+         .fill_valid(fetch_response_valid && execute_enable), .fill_data(fetch_response_data),
+         .fill_count(fetch_response_count), .fill_ready(queue_fill_ready),
+         .consume_valid(queue_consume_valid), .consume_data(queue_consume_data),
+-        .consume_ready(queue_consume_ready), .count(queue_count)
++        .consume_ready(queue_consume_ready), .count(queue_count),
++        .consume_second(queue_second_data), .consume_two(queue_consume_two)
+     );
+ 
+     assign fetch_request_ready = fetch_request_ready_internal;
+@@ -933,6 +937,9 @@
+     logic consumer_byte_valid;
+     assign consumer_byte_valid = queue_consume_valid &&
+                                  !(!event_active && !raw_retired && !event_completed && instruction_bytes == 10);
++    // Two at once only within the ten bytes, so that the length fault stays
++    // where it is.
++    assign consumer_second_valid = BYTE_PAIRS && queue_count >= 4'd2 && instruction_bytes <= 4'd8;
+     // The LOCK prefix is IOPL-sensitive on the 80286: "#GP(0) if the current
+     // privilege level is bigger (less privileged) than the I/O privilege
+     // level" (Intel 210498, LOCK). It faults when the opcode arrives, before
+@@ -946,7 +953,7 @@
+     assign prefix_fault = length_fault || lock_privilege_fault;
+     spk286_instruction_context instruction_context (
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .complete((raw_retired && !chained_q) || event_completed), .chain(chain_start),
+-        .consume(queue_consume_valid && queue_consume_ready && !event_active), .prefix_accept(prefix_accept),
++        .consume(queue_consume_valid && queue_consume_ready && !event_active), .consume_two(queue_consume_two), .prefix_accept(prefix_accept),
+         .byte_data(queue_consume_data), .is_prefix(is_prefix), .extended_opcode(extended_opcode_active), .active(context_active),
+         .segment_override(segment_override), .segment_index(override_segment),
+         .lock_prefix(lock_prefix), .repeat_kind(repeat_kind), .byte_count(instruction_bytes)
+@@ -999,6 +1006,7 @@
+         .operation_valid(operation_valid), .operation(micro_word), .operation_done(executor_done), .operation_retire(operation_retire), .dispatch_request(dispatch_request),
+         .segment_pop_opcode(opcode_q == 8'h07 || opcode_q == 8'h17 || opcode_q == 8'h1F),
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data), .byte_ready(executor_byte_ready),
++        .second_valid(consumer_second_valid), .second_data(queue_second_data), .decode_byte_two(operand_byte_two), .byte_two(queue_consume_two),
+         .decode_operand(operand_decode_enable), .decode_done(operand_decode_done), .decode_modrm_valid(operand_context_valid),
+         .decode_byte_ready(operand_byte_ready), .operand_request(operand_request),
+         .operand_write(operand_write), .operand_byte(operand_byte), .operand_select_rm(operand_select_rm), .operand_check(operand_check),
+@@ -1135,6 +1143,7 @@
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .start(service_start), .enable(operand_decode_enable && !invalid_form),
+         .rearm(dispatch_request && dispatch_valid && execution_allowed),
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data),
++        .second_valid(consumer_second_valid), .second_data(queue_second_data), .byte_two(operand_byte_two),
+         .byte_ready(operand_byte_ready), .done(operand_decode_done), .modrm_valid(operand_context_valid),
+         .bx(register_state[48 +: 16]), .bp(register_state[80 +: 16]),
+         .si(register_state[96 +: 16]), .di(register_state[112 +: 16]),
+@@ -1186,7 +1195,7 @@
+     assign queue_consume_ready = !prefix_fault && (prefix_accept || idle_start || chain_start || executor_byte_ready);
+ 
+     assign internal_ip_write_en = internal_redirect || (queue_consume_valid && queue_consume_ready);
+-    assign internal_ip_write_data = internal_redirect ? internal_target : debug_ip + 16'h0001;
++    assign internal_ip_write_data = internal_redirect ? internal_target : debug_ip + (queue_consume_two ? 16'h0002 : 16'h0001);
+ 
+     always_ff @(posedge clk) begin
+         if (reset || semantic_cancel) begin
+@@ -1209,6 +1218,10 @@
+     // No operation that lets the next opcode in takes a byte itself.
+     always_ff @(posedge clk)
+         if (!reset && chain_start && (executor_byte_ready || internal_redirect)) $fatal(1, "chained start: two consumers");
++    // Two bytes go only to a consumer that asked, and only if both are there.
++    always_ff @(posedge clk)
++        if (!reset && queue_consume_valid && queue_consume_ready && queue_consume_two &&
++            (!executor_byte_ready || queue_count < 4'd2 || prefix_accept || opcode_start)) $fatal(1, "byte pair: wrong consumer");
+ `endif
+     assign debug_cs = debug_segment_selectors[16 +: 16];
+     assign debug_gpr = register_state;

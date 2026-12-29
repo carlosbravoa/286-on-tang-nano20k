@@ -9,7 +9,9 @@ between those of real 286 machines at 16 and at 20 MHz, with faster video than a
 ## TOPBENCH, against real machines
 
 [TOPBENCH](https://github.com/MobyGamer/TOPBENCH) 0.40c (it calls itself 0.40b), `topbench /i`.
-Before: three runs gave the same score, and times within 1 µs. Now: one run. The other machines
+Before: three runs gave the same score, and times within 1 µs. Now: one run. The last row is
+the CPU with steps 1 to 10 of [optimizations.md](optimizations.md), one run; its clocks per instruction
+are there too. The other machines
 are from the database in its repository. Times are in µs: less is better.
 
 | Machine | Score | Memory | Opcodes | Addressing | Video | 3D games |
@@ -23,6 +25,7 @@ are from the database in its repository. Times are in µs: less is better.
 | **This machine, now** | **46** | **396** | **196** | **207** | **138** | **186** |
 | M216, 20 MHz | 50 | 316 | 165 | 204 | 171 | 134 |
 | Overclocked 286, 27.2 MHz | 64 | 226 | 115 | 148 | 184 | 96 |
+| **This machine, branch `fast-reads`** | **80** | **238** | **129** | **140** | **86** | **115** |
 
 ## Clocks per instruction
 
