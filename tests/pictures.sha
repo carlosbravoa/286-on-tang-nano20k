@@ -6,6 +6,7 @@ ega0E 03cc6a7015aa258f
 ega10 415074408208197c
 ega12 e04573d8fbedabb0
 egasplit ed04c751a315b901
+egastart 423dfe595969ab2d
 egawide 7719c6daaa902d94
 gfx01 54150a5b2f61adab
 gfx04 d86913466cbfdc98
@@ -16,3 +17,6 @@ modex240 f941800c778ef2fc
 modex400 b3697f5c5f04bf14
 modex480 5fee498717090966
 modexsplit 7f1e9bcff461e4bb
+svga c994c97f9803a532
+svgabusy c994c97f9803a532
+svgastart 892bbc2594d4fcc2

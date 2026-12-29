@@ -140,7 +140,8 @@ DOS' own `DATE` and `TIME` commands set the BIOS' clock too. Needs the bitstream
     tools/pc286ctl.py load 80000 code.bin         # a file to memory
     tools/pc286ctl.py reset                       # the reset button; memory is kept
 
-Addresses are 23 bits: 000000-0FFFFF the first megabyte, 100000-7BFFFF extended memory,
+Addresses are 23 bits: 000000-0FFFFF the first megabyte, 100000-7AFFFF extended memory,
+7B0000-7FAFFF the picture of VESA mode 101h (640 bytes a line),
 7C0000-7FFFFF the four planes of the 16-colour modes (the four bytes of one place side by
 side). Only RAM is seen: not the ROM, not I/O ports, not the CPU's registers. The CPU keeps
 running while you look.

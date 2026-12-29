@@ -49,7 +49,7 @@ BD_VROWS        equ 0x84
 BD_VCHARH       equ 0x85
 BD_KFLAGS3      equ 0x96            ; 0 E1 seen 1 E0 seen 2 RCtrl 3 RAlt 4 101-key keyboard
 
-MEM_KB          equ 1024 + 6912     ; all the memory, as the count at power on shows it
+MEM_KB          equ 1024 + 6848     ; all the memory, as the count at power on shows it
 
 ; our own data, in the EBDA
 struc DRV
@@ -86,7 +86,7 @@ cmos_table:                         ; register, value; ends with FFh
         db 0x10, 0x44               ; drives A: and B: 1.44 MB
         db 0x12, 0xF0, 0x14, 0x21, 0x19, 0x2F
         db 0x15, 0x80, 0x16, 0x02   ; 640 KB
-        db 0x17, 0x00, 0x18, 0x1B   ; 6912 KB above 1 MB
+        db 0x17, 0xC0, 0x18, 0x1A   ; 6848 KB above 1 MB
         db 0x30, 0x00, 0x31, 0x1B
         db 0x32, 0x19               ; century
         db 0xFF
@@ -1070,7 +1070,7 @@ int15:  sti
         mov ah, 0x86                ; not supported
 .cy:    stc
         retf 2
-.ext:   mov ax, 6912                ; extended memory: 8 MB less the first, less the EGA planes (top 256 KB)
+.ext:   mov ax, 6848                ; extended memory: 8 MB less the first, less the card's (top 320 KB)
 .okax:  clc
         retf 2
 .ok:    xor ah, ah

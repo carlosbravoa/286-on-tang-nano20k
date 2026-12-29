@@ -8,6 +8,7 @@
 //   0A0-0A1 slave PIC       0E0-0E1 SD card SPI    0E9     debug character (simulation)
 //   0E4-0E6 mouse (buttons, x, y)                  0EA     video control (bit 0: mode 13h)
 //   0EC-0EE memory window at D0000 (quarter, page low, page high and on)
+//   0EF     SVGA mode: which 64 KB, counted from 780000h, A0000-AFFFF shows (0-7; the picture begins at 3)
 //   388-389 AdLib (OPL2)                            3C6-3C9 VGA palette
 //   3D4-3D5 CRTC            3D8 mode  3D9 colour   3DA     video status
 `timescale 1ns/1ps
@@ -54,7 +55,7 @@ module pc286_core #(
     output logic [7:0]  vid_color,      // port 3D9h
     output logic        vid_modex,      // mode 13h without chain 4: 256 colours from the planes;
     output logic        vid_x480, vid_x1,   // ... of 480 raster lines, not 400; each line once, not twice
-    output logic [7:0]  vid_ctrl,       // port 0EAh: bit 0 = mode 13h, bit 1 = 16-colour planes (see video.sv)
+    output logic [7:0]  vid_ctrl,       // port 0EAh: bit 0 = mode 13h, bit 1 = 16-colour planes, bit 5 = 640x480x256 (see video.sv)
     output logic        attr_reset,     // 3DAh was read
     output logic        px_req, px_we, px_two,  // the EGA planes, to the bridge
     output logic [15:0] px_addr,
@@ -123,7 +124,11 @@ module pc286_core #(
     logic [1:0] map_sel_q;
     logic [9:0] map_q [4];
     wire  [9:0] map_e = map_q[lin[15:14]];
-    wire [23:0] phys = lin[23:16] == 8'h0D && map_e[9] ? {1'b0, map_e[8:0], lin[13:0]} : lin;
+    // In the SVGA mode A0000-AFFFF is one of the 64 KB from 780000h on (port EFh; the picture begins with the third).
+    logic [2:0] bank_q;
+    wire        svga = vid_ctrl[5];
+    wire [23:0] phys = lin[23:16] == 8'h0D && map_e[9] ? {1'b0, map_e[8:0], lin[13:0]}
+                     : svga && lin[23:16] == 8'h0A ? {5'b01111, bank_q, lin[15:0]} : lin;
     wire is_rom /*verilator public_flat_rd*/ = is_mem && phys[23:20] == 4'h0 && &phys[19:ROM_AW+1];   // top of the first megabyte
 
     logic [15:0] rom [0:(1<<ROM_AW)-1];
@@ -134,7 +139,8 @@ module pc286_core #(
     wire [9:0] map_n = map_q[next_address[15:14]];
     wire [23:0] lin_n = next_address[23:16] == 8'hFF ? {8'h0F, next_address[15:0]}
                                  : {next_address[23:21], next_address[20] & a20_q, next_address[19:0]};
-    wire [23:0] phys_n = lin_n[23:16] == 8'h0D && map_n[9] ? {1'b0, map_n[8:0], lin_n[13:0]} : lin_n;
+    wire [23:0] phys_n = lin_n[23:16] == 8'h0D && map_n[9] ? {1'b0, map_n[8:0], lin_n[13:0]}
+                       : svga && lin_n[23:16] == 8'h0A ? {5'b01111, bank_q, lin_n[15:0]} : lin_n;
     assign mem_next    = phys_n[23:1];
     assign mem_next_ok = next_known && !is_io && !a20_set;
 
@@ -317,7 +323,7 @@ module pc286_core #(
         if (sel_cmos && io_addr[0]) io_rdata = cmos_idx_q == 6'h0F ? shut_q : nvram[cmos_idx_q];
         if (sel_crtc) io_rdata = io_addr[0] ? crtc_r : {3'b0, crtc_idx_q};
         if (sel_mouse) io_rdata = io_addr[1] ? m_dy_lat : io_addr[0] ? m_dx_lat : {m_new_q, 4'b0, m_btn_q};
-        if (sel_map)  io_rdata = io_addr[1] ? {map_q[map_sel_q][9], 6'b0, map_q[map_sel_q][8]}
+        if (sel_map)  io_rdata = &io_addr[1:0] ? {5'b0, bank_q} : io_addr[1] ? {map_q[map_sel_q][9], 6'b0, map_q[map_sel_q][8]}
                                : io_addr[0] ? map_q[map_sel_q][7:0] : {6'b0, map_sel_q};
         if (sel_sb || sel_dma || sel_dpg) io_rdata = sb_r;
         if (sel_opl)  io_rdata = opl_status;
@@ -389,7 +395,7 @@ module pc286_core #(
                 2'd0: map_sel_q <= io_wdata[1:0];
                 2'd1: map_q[map_sel_q][7:0] <= io_wdata;
                 2'd2: map_q[map_sel_q][9:8] <= {io_wdata[7], io_wdata[0]};
-                default: ;
+                default: bank_q <= io_wdata[2:0];
             endcase
             if (sel_crtc && !io_addr[0]) crtc_idx_q <= io_wdata[4:0];
             if (sel_crtc && io_addr[0]) case (crtc_idx_q)
@@ -412,7 +418,7 @@ module pc286_core #(
         end
         if (reset) begin
             for (int i = 0; i < 4; i++) map_q[i][9] <= 1'b0;
-            a20_q <= 1'b0; p61_q <= 2'b00; rst_cnt_q <= '0; crtc_idx_q <= '0;
+            bank_q <= 3'd3; a20_q <= 1'b0; p61_q <= 2'b00; rst_cnt_q <= '0; crtc_idx_q <= '0;
             vid_x1 <= 1'b0; vid_x480 <= 1'b0; crtc_lc <= '1; crtc_off <= 8'd40; crtc_start <= '0; crtc_cursor <= '0; cursor_start <= 6'd13; cursor_end <= 5'd14;
             vid_mode <= 8'h29; vid_color <= 8'h00; vid_ctrl <= 8'h00;
         end
