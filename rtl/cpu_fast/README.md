@@ -128,6 +128,11 @@ it off.
 `rare-checks.patch`. In `spk286.sv` the access checks use `address_segment` and `stack_select`; only the
 choice of the fault vector still uses `service_segment`.
 
+## Writes in one clock: `same-clock-writes.patch`
+
+`spk286_operand.sv`: `done` also in the clock in which the BIU takes a posted write, instead of a clock later
+through `checked_q`. The parameter `SAME_CLOCK_WRITES` turns it off.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

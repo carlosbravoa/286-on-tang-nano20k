@@ -1,0 +1,44 @@
+--- a/rtl/spk286_operand.sv
++++ b/rtl/spk286_operand.sv
+@@ -11,7 +11,9 @@
+ // This keeps the segment, limit and access-rights logic off the completion
+ // path into the microsequencer.
+ `timescale 1ns/1ps
+-module spk286_operand #(parameter bit USE_PARALLEL_RANGE = 1'b0) (
++module spk286_operand #(parameter bit USE_PARALLEL_RANGE = 1'b0,
++    // A posted write completes in the clock in which the BIU takes it.
++    parameter bit SAME_CLOCK_POST = 1'b0) (
+     input  logic clk, reset, cancel,
+     input  logic post_ok,
+     output logic memory_posted,
+@@ -67,7 +69,8 @@
+                          ((!pending_q && !checked_q && !request_check && within_limit && !memory_request_ready) ||
+                           (pending_q && !memory_response_valid));
+     // A register check completes like any register access.
+-    assign done = present && ((!is_memory && !pending_q) || (pending_q && memory_response_valid) || checked_q);
++    assign done = present && ((!is_memory && !pending_q) || (pending_q && memory_response_valid) || checked_q ||
++                              (SAME_CLOCK_POST && memory_posted && memory_request && memory_request_ready));
+     // Completion predicate for a valid memory request with unlimited range.
+     // The caller must establish request_valid, is_memory and within_limit.
+     // Retain cancellation, blocking and the existing pending/response handshake.
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -14,7 +14,9 @@
+     // 1: both bytes of a 16-bit immediate or displacement are taken in one clock.
+     parameter bit BYTE_PAIRS = 1'b1,
+     // 1: a fetched word reaches the queue, and the decoder, in the clock of its bus cycle.
+-    parameter bit DIRECT_FETCH = 1'b1
++    parameter bit DIRECT_FETCH = 1'b1,
++    // 1: a posted write completes in the clock in which the BIU takes it, not one later.
++    parameter bit SAME_CLOCK_WRITES = 1'b1
+ ) (
+     input  logic         clk,
+     input  logic         reset,
+@@ -1176,6 +1178,7 @@
+     assign task_memory_done = task_memory_request && memory_response_valid;
+ 
+     spk286_operand #(
++        .SAME_CLOCK_POST(POSTED_WRITES && SAME_CLOCK_WRITES),
+         .USE_PARALLEL_RANGE(1'b1)
+     ) operand (
+         .parallel_within_limit(parallel_operand_within_limit),
