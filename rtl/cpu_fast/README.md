@@ -121,6 +121,13 @@ it off.
 
 `spk286.sv`: `chain_start` is also allowed as `REDIRECT_REL` completes with `branch_taken` at 0.
 
+## Two more rare checks: `rare-checks-2.patch`
+
+`iret_outer_checked_q`: the outer frame's range is taken from a register and nothing is read before.
+`descriptor_checked_null_q` and `descriptor_checked_ti_q` go with the registers of
+`rare-checks.patch`. In `spk286.sv` the access checks use `address_segment` and `stack_select`; only the
+choice of the fault vector still uses `service_segment`.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
