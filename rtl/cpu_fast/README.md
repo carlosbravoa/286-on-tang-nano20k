@@ -141,6 +141,12 @@ through `checked_q`. The parameter `SAME_CLOCK_WRITES` turns it off.
 - `waited_done`: `done` without that term, for reads, descriptors, gates and other accesses that are never posted.
 - The stack range is compared for each possible offset before the choice between them.
 
+## Address chosen early: `address-select.patch`
+
+`stack_select`, `string_select` and `stack_push` come from `operation` alone, without `allowed` or the
+valid bits. They count only together with `operand_request`, which has all of those. `segmented_offset`, for
+`segment_address`, leaves out ports and vectors: `operand_physical_address` gives them their own.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
