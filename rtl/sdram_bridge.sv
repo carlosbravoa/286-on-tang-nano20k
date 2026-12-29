@@ -75,8 +75,7 @@ module sdram_bridge (
     output logic [22:0] sd_addr,
     output logic [63:0] sd_wdata,       // written to the 8 bytes at sd_addr[22:3]
     output logic [7:0]  sd_wmask,
-    input  logic [31:0] sd_rdata,
-    input  logic [127:0] sd_brdata,
+    input  logic [127:0] sd_brdata,     // what was read, the first word lowest
     input  logic        sd_complete,
     output logic        sd_refresh
 );
@@ -91,7 +90,7 @@ module sdram_bridge (
     assign sd_long    = !owner_px_q;
     // the planes take their answer in the clock in which it comes
     assign px_ack     = st_q == BUSY && sd_complete && owner_px_q;
-    assign px_rdata   = {sd_brdata[63:32], px_two_q ? sd_brdata[31:0] : sd_rdata};
+    assign px_rdata   = sd_brdata[63:0];
     assign sd_burst   = sd_read && !owner_dma_q && (!owner_px_q || px_two_q);
 
     logic [23:1] at_q;                  // while lk_q: mem_addr, from a register
@@ -206,7 +205,7 @@ module sdram_bridge (
             BUSY: if (sd_complete) begin
                 sd_req <= 1'b0; st_q <= DONE;
                 if (owner_video_q) begin vf_rdata <= sd_brdata; vf_ack <= 1'b1; end
-                if (owner_dma_q) begin dm_rdata <= sd_rdata[dm_addr[1:0]*8 +: 8]; dm_ack <= 1'b1; end
+                if (owner_dma_q) begin dm_rdata <= sd_brdata[dm_addr[1:0]*8 +: 8]; dm_ack <= 1'b1; end
             end                                          // a CPU read: the line is now kept, see 'fill'
             CLEAR: begin                                 // after reset: nothing is kept
                 clr_q <= clr_q + 11'd1;

@@ -57,7 +57,7 @@ module sdram_nestang
     input      [63:0] din,          // write data for the 8 bytes at addr[22:3]; HELD until busy falls
     input      [7:0]  wmask,        // active-high byte write mask; HELD until busy falls
     output [DATA_WIDTH-1:0] dout32, // 32-bit read data (valid at data_ready)
-    output reg [255:0] burst_dout,  // 8-word burst read data (valid at busy fall)
+    output reg [255:0] burst_dout,  // 8-word burst read data (valid at busy fall); a single read is in the first word
     output reg        data_ready,   // pulses when read data is valid
     output reg        busy          // 1: controller busy / not ready for next command
 );
@@ -167,6 +167,7 @@ always @(posedge clk) begin
         end
         {READ, T_RCD+CAS}:      data_ready <= 1'b1;
         {READ, T_RCD+CAS+4'd1}: begin
+            burst_dout[31:0] <= dq_in;
             data_ready <= 1'b0;
             busy <= 0;
             state <= IDLE;

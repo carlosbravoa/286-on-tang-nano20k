@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
                 top->sd_brdata[w] = ram[b] | (ram[b + 1] << 8) | (ram[b + 2] << 16) | ((uint32_t)ram[b + 3] << 24);
             }
             if (top->sd_write) { for (int i = 0; i < 8; i++) if (top->sd_wmask & (1 << i)) ram[(a & ~7u) + i] = top->sd_wdata >> (8 * i); }
-            top->sd_rdata = ram[a] | (ram[a + 1] << 8) | (ram[a + 2] << 16) | ((uint32_t)ram[a + 3] << 24);
+            if (top->sd_read && !top->sd_burst) top->sd_brdata[0] = ram[a] | (ram[a + 1] << 8) | (ram[a + 2] << 16) | ((uint32_t)ram[a + 3] << 24);
         }
         top->sd_complete = complete;
         top->cx = cx; top->cy = cy;

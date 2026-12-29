@@ -18,7 +18,7 @@ int main(int c,char**v){ unsigned long r=88172645463325252UL^(atol(v[1])*7919); 
  for(long t=0;t<N;t++){ d->clk=0; d->eval();
   // SDRAM
   d->sd_complete=0; if(d->sd_req){ if(++lat>=LAT+(int)(sdone?0:0)){ d->sd_complete=1; unsigned a=d->sd_addr&0x7FFFFC;
-     if(d->sd_write){ } else if(d->sd_burst){ a&=0x7FFFF0; for(int i=0;i<4;i++) d->sd_brdata[i]=*(unsigned*)&sd[a+4*i]; } else d->sd_rdata=*(unsigned*)&sd[a]; } } else lat=0;
+     if(d->sd_write){ } else if(d->sd_burst){ a&=0x7FFFF0; for(int i=0;i<4;i++) d->sd_brdata[i]=*(unsigned*)&sd[a+4*i]; } else d->sd_brdata[0]=*(unsigned*)&sd[a]; } } else lat=0;
   // CPU
   d->mem_we=nwe; d->mem_addr=sa; d->mem_be=nbe; d->mem_wdata=nwd;
   if(!dq&&(R()&63)==0){ dq=true; d->dm_we=(R()&3)==0; d->dm_addr=((R()&3)<<15)|(R()%600); d->dm_wdata=R(); }

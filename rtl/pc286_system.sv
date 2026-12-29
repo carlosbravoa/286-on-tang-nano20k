@@ -28,7 +28,6 @@ module pc286_system #(
     output logic [22:0] sd_addr,
     output logic [63:0] sd_wdata,       // written to the 8 bytes at sd_addr[22:3]
     output logic [7:0]  sd_wmask,
-    input  logic [31:0] sd_rdata,
     input  logic [127:0] sd_brdata,     // the four words of a burst read (two if not sd_long)
     input  logic        sd_complete,
     output logic        sd_refresh

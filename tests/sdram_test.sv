@@ -33,7 +33,7 @@ module tb;
   lg=0; acc(1,1); t0=t; for(n=0;n<100;n=n+1) acc(1,1); $display("burst of 2 %0d clocks in 100", t-t0); lg=1;
   for(n=0;n<200000;n=n+1) begin ad={$random}; ad[1:0]=0; if($random&1) ad=ad&23'h600FFC; x={$random}%4; wa=ad[22:2];
    if(x<2) begin wd={$random,$random}; wm=$random; if({$random}%3==0) wm=8'hff; acc(0,0); for(k=0;k<8;k=k+1) if(wm[k]) g[{wa[20:1],k[2]}][(k%4)*8+:8]=wd[k*8+:8]; end
-   else if(x==2) begin acc(1,0); if(q!==g[wa]) begin bad=bad+1; if(bad<5) $display("BAD read %h got %h want %h",ad,q,g[wa]); end end
+   else if(x==2) begin acc(1,0); if(q!==g[wa] || br[31:0]!==g[wa]) begin bad=bad+1; if(bad<5) $display("BAD read %h got %h want %h",ad,q,g[wa]); end end
    else if($random&1) begin lg=0; acc(1,1); lg=1; for(k=0;k<2;k=k+1) if(br[k*32+:32]!==g[{wa[20:8],wa[7:0]+k[7:0]}]) bad=bad+1; end   // two, from any word
    else begin ad[3:2]=0; wa=ad[22:2]; acc(1,1); for(k=0;k<4;k=k+1) if(br[k*32+:32]!==g[wa+k]) bad=bad+1; end end
   $display("200000 random accesses: bad %0d, chip rules broken %0d", bad, errs); $finish; end
