@@ -782,7 +782,7 @@
              default: $fatal(1,"unknown independent arithmetic vector");
          endcase
 -        steps=kind>=2?32:narrow?8:16;
-+        steps=kind<2?2:narrow?9:17;
++        steps=kind<2?2:narrow?5:9;
          execute_enable=0;reset=1;ready=0;intr=0;nmi=0;hold_request=0;
          gpr_write_en=0;segment_load_en=0;flags_write_en=0;redirect=0;ip_write_en=0;waits=0;
          tick();reset=0;

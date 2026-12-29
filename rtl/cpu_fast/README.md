@@ -158,6 +158,11 @@ allows the overlapped start, as `jump_not_taken` does. Off with `OVERLAPPED_STAR
 EARLY, and to `jump_not_taken` and `string_once`. Every term is in `operation_done` too, so one that is missing can only
 make the next instruction start a clock later. An operation added to `EARLY_OPERATIONS` needs its term here.
 
+## Two quotient bits per clock: `fast-divide.patch`
+
+`spk286_muldiv.sv`: the compare-and-subtract step twice in a row, for the ordinary divider and for the byte form with its
+captured overflow behaviour. 5 clocks for a byte division and 9 for a word one, with the one for signs.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

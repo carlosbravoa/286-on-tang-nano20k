@@ -48,13 +48,14 @@ a reset.
 | 18. Address chosen early | main | none: same clocks | same clocks | no |
 | 19. End of a string instruction | branch `fast-reads` | TIMING | not measured yet | no |
 | 20. Shorter test for the overlapped start | branch `fast-reads` | none: same clocks | same clocks | no |
+| 21. Two quotient bits per clock | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | `div` reg16 takes 21 clocks, 22 on the chip |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
 - **The clocks are not Intel's.** Some instructions take Intel's number, most still take more, and
-  a few take fewer (steps 2, 8, 10, 14 and 16). A program that measures time by counting instruction loops runs differently from any
+  a few take fewer (steps 2, 8, 10, 14, 16 and 21). A program that measures time by counting instruction loops runs differently from any
   real 286. This was already so with SPK286 as it is in this machine.
 - **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
   `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
@@ -442,18 +443,28 @@ it looks only at those.
 
 **Out of spec:** nothing beyond what is common to every step.
 
+## 21. Two quotient bits per clock: `fast-divide.patch`
+
+**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+
+The divider (step 2) finds two bits of the quotient in each clock instead of one. `div` reg16 takes 21 clocks
+instead of 29 in the simulator, 8-bit divisions 4 clocks less. Quotients, remainders and faults are the same.
+
+**Out of spec:** a real 80286 takes 22 clocks for `div` reg16. One of SPK286's unit tests counts the
+steps of a division; its number is adapted.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no | no |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no | no | no |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
