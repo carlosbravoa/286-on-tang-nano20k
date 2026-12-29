@@ -55,8 +55,9 @@ module tang_top (
     wire        sd_req, sd_read, sd_write, sd_burst, sd_complete, sd_refresh;
     wire [255:0] sd_burst_rdata;
     wire [22:0] sd_addr;
-    wire [31:0] sd_wdata, sd_rdata;
-    wire [3:0]  sd_wmask;
+    wire [31:0] sd_rdata;
+    wire [63:0] sd_wdata;
+    wire [7:0]  sd_wmask;
     wire        sd_cs_n;
     assign sd_cs = sd_cs_n;
 

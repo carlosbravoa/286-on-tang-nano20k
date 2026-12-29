@@ -46,10 +46,17 @@ a reset.
 | 16. Writes in one clock | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
 | 17. Shorter checks for a write | main | TIMING | same clocks | no |
 | 18. Address chosen early | main | none: same clocks | same clocks | no |
-| 19. End of a string instruction | branch `fast-reads` | TIMING | 4 % fewer clocks in `tests/bench.asm` (simulator) | no |
-| 20. Shorter test for the overlapped start | branch `fast-reads` | none: same clocks | same clocks | no |
-| 21. Two quotient bits per clock | branch `fast-reads` | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
-| 22. Shorter test for events at a start | branch `fast-reads` | none: same clocks | same clocks | no |
+| 19. End of a string instruction | main | TIMING | 4 % fewer clocks in `tests/bench.asm` (simulator) | no |
+| 20. Shorter test for the overlapped start | main | none: same clocks | same clocks | no |
+| 21. Two quotient bits per clock | main | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
+| 22. Shorter test for events at a start | main | none: same clocks | same clocks | no |
+| 23. One-bit shifts and constants | `fast-reads` | TIMING, **OUT OF SPEC** | `shl r,1` 8 -> 2 clocks | `shl m,1` takes 5 clocks, 7 on the chip |
+| 24. Operands read during the decode | `fast-reads` | TIMING, **OUT OF SPEC** | `mov sreg,r` 6 -> 4 clocks, `mov m,imm` 4 -> 3 | `inc m` takes 6 clocks, 7 on the chip |
+| 25. Fewer steps in string instructions | `fast-reads` | TIMING, **OUT OF SPEC** | `rep movsw` 5 -> 4 clocks per word, `rep stosw` 3 -> 2 | `rep stosw` takes 2 clocks per word, 3 on the chip |
+| 26. Writes to the 16-colour planes do not wait | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | sprites in mode 0Dh 1.6 times as fast | a write waits in a buffer in front of the planes |
+| 27. Memory read in order is read ahead | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | reading more than the cache holds: 6.3 -> 5.0 clocks per word | an AT has no cache and reads nothing ahead |
+| 28. The SDRAM is written 64 bits at a time | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | large copies 6.0 -> 5.4 clocks per word, 16-colour fills 1.3 times as fast | up to four words wait in the write buffer |
+| 29. What a register write writes is chosen early | `fast-reads` | PATH | no clocks: a shorter path | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -417,7 +424,7 @@ and the address is not used.
 
 ## 19. End of a string instruction: `string-end.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 `lods`, `stos`, `movs`, `scas` and `cmps` without a repeat prefix ended with a test of the repeat that has nothing to
 do, and one more clock. Now they end with that test, and the next opcode is taken in the same clock (step 10).
@@ -436,7 +443,7 @@ Clocks in the simulator, with the data in the cache:
 
 ## 20. Shorter test for the overlapped start: `early-done.patch`
 
-Branch `fast-reads`. The clocks and the results do not change.
+In main. The clocks and the results do not change.
 
 For the FPGA tools: step 19 left one of the two builds with 0.9 ns to spare. The overlapped start (step 10) waited for
 the end of any micro-operation, although only a few can be followed by the next instruction in the same clock. Now
@@ -446,7 +453,7 @@ it looks only at those.
 
 ## 21. Two quotient bits per clock: `fast-divide.patch`
 
-**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+**TIMING, OUT OF SPEC.** In main.
 
 The divider (step 2) finds two bits of the quotient in each clock instead of one. `div` reg16 takes 21 clocks
 instead of 29 in the simulator, 8-bit divisions 4 clocks less. Quotients, remainders and faults are the same.
@@ -456,7 +463,7 @@ steps of a division; its number is adapted.
 
 ## 22. Shorter test for events at a start: `start-events.patch`
 
-Branch `fast-reads`. The clocks and the results do not change.
+In main. The clocks and the results do not change.
 
 For the FPGA tools: with step 21 both builds had only 0.5 and 0.7 ns to spare, on the same path. An instruction
 started only if none of the possible faults of the current micro-operation was there. Most of them cannot be there in a
@@ -466,18 +473,167 @@ now have 4.7 and 5.1 ns to spare.
 
 **Out of spec:** nothing beyond what is common to every step.
 
+## 23. One-bit shifts and constants: `one-bit-shifts.patch`
+
+**TIMING, OUT OF SPEC.** In the branch `fast-reads`.
+
+These instructions took more clocks than on a real 80286. Clocks in the simulator, every access a hit in the cache:
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| Shift or rotate a register by one | 8 | 2 | 2 |
+| Shift or rotate memory by one | 9 | 5 | 7 |
+| `neg`, `not` of a register | 6 | 2 | 2 |
+| ALU operation, register with a constant | 4 | 3 | 3 |
+| `shl` reg16 by 4 | 11 | 10 | 9 |
+
+A shift by one no longer goes to the shifter, which works a bit per clock: it is done next to the ALU, in the clock
+in which the operand is read. A register form has no address to work out, so its decode ends with its ModR/M byte.
+
+**Out of spec:** a real 80286 takes 7 clocks for a shift of memory by one, and a clock more than this core
+for `push` of a constant.
+
+## 24. Operands read during the decode: `early-operands.patch`
+
+**TIMING, OUT OF SPEC.** In the branch `fast-reads`.
+
+The decode of more instructions does part of what follows it: it reads both registers of an exchange, goes on to the
+instruction of a group, and leaves the address to be worked out while a constant is fetched. Clocks in the
+simulator, every access a hit in the cache:
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `mov` segment register, register (real mode) | 6 | 4 | 2 |
+| `mov` register, segment register | 4 | 2 | 2 |
+| `mov` memory, constant | 4 | 3 | 3 |
+| `xchg` register, register | 6 | 4 | 3 |
+| `xchg ax`, register; `nop` | 4 | 3 | 3 |
+| `xchg` register, memory | 9 | 8 | 5 |
+| `push` memory | 12 | 11 | 8 |
+| `inc`, `neg` memory | 7 | 6 | 7 |
+| `cmp` memory, constant | 6 | 5 | 6 |
+
+The second reviewer found an error in the first version of this step that no test had shown: a segment register loaded
+with a bad selector in protected mode could lose its exception if an interrupt was waiting. It is corrected, and
+`tests/cputrace/segments.py` was added for it: it found the error in 6 programs of 6.
+
+**Out of spec:** `inc`, `dec`, `neg` and `not` of memory, `cmp` of memory with a constant, `mul` reg8 and `push` of a segment
+register take a clock less than on a real 80286.
+
+## 25. Fewer steps in string instructions: `string-steps.patch`
+
+**TIMING, OUT OF SPEC.** In the branch `fast-reads`.
+
+The store of `movs`, `stos` and `ins` is also the test for the end of the repeat, and without a repeat prefix the test
+for CX = 0 at the beginning is left out. Clocks in the simulator, every access a hit in the cache:
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `rep movsw`, per word | 5 | 4 | 4 |
+| `rep stosw`, per word | 3 | 2 | 3 |
+| `movs` | 6 | 4 | 5 |
+| `stos` | 5 | 2 | 3 |
+| `lods` | 6 | 5 | 5 |
+| `scasb`, `cmpsb` | 8, 9 | 7, 8 | 7, 8 |
+
+On the board a long fill still takes the time that the SDRAM needs, 4 clocks per word (step 5).
+
+**Out of spec:** `rep stosw`, `movs` and `stos` take a clock less than on a real 80286.
+
+## 26. Writes to the 16-colour planes do not wait: in `rtl/ega_planes.sv`
+
+**NOT THE CPU, OUT OF SPEC.** In the branch `fast-reads`.
+
+In the EGA and VGA 16-colour modes the CPU waited for the SDRAM at every byte it wrote. Now a write is worked out as
+it comes, with the latches and the registers of that moment, and waits in a buffer while the CPU goes on. A read of
+the planes goes after the write that waits. The first version had a buffer of two bytes in distributed RAM; with step
+28 it is one word (two bytes of each plane) in registers, and goes to the SDRAM in one write. `tests/egabench.asm` in
+the simulator with `--waits 3`, the delay of the real controller, clocks without the boot:
+
+| 20 times | Before | Step 26 | With step 28 |
+|---|---|---|---|
+| Sprites, plane by plane | 2.22 M | 1.40 M | 1.17 M |
+| Fill of 4000 words | 1.32 M | 1.00 M | 0.75 M |
+| Copy of 8000 bytes through the latches | 2.96 M | 2.65 M | 2.64 M |
+| Vertical lines, a read and a write for each point | 2.34 M | 2.03 M | 2.03 M |
+
+Checked with the old and the new modules on the same random accesses (18 runs of 200,000, three SDRAM speeds): the
+same values read and the same planes at the end.
+
+**Out of spec:** the write reaches the planes some clocks after the CPU has done it, so the picture can show it one
+fetch late. No program can see it: a read waits for it.
+
+## 27. Memory read in order is read ahead: in `rtl/sdram_bridge.sv`
+
+**NOT THE CPU, OUT OF SPEC.** In the branch `fast-reads`.
+
+When two lines of the cache (16 bytes) after each other were not there, the next one is fetched as soon as the CPU
+begins with the one before it and nothing else wants the SDRAM. It helps copies of more than the 32 KB of the cache,
+like that of a picture made in RAM. `tests/copybench.asm` in the simulator, 64 KB, clocks per word
+(with the simulator's default SDRAM delay, one clock less than the real one; the table of step 28 has the real one):
+
+| | Before | After |
+|---|---|---|
+| `rep movsw`, RAM to RAM or to the screen of mode 13h | 6.1 | 5.4 |
+| `rep lodsw` | 6.3 | 5.3 |
+| `rep lodsw` backwards | 6.3 | 6.3 |
+
+A line that the CPU writes to while it is on its way is not kept. The first version fetched a line twice if the CPU
+already waited for it, and a write could then be lost from the cache: `tests/bridge_test.cpp` found it (6 runs of 48).
+Corrected, 168 runs of 2 million clocks at seven speeds of the SDRAM are right, and the simulator stops if a write
+comes in the clock in which a line is kept.
+
+**Out of spec:** more of the memory's time is used, and lines are read that no program asked for. No program can see it.
+
+## 28. The SDRAM is written 64 bits at a time: `rtl/sdram_bridge.sv`, `rtl/board/sdram_nestang.v`
+
+**NOT THE CPU, OUT OF SPEC.** In the branch `fast-reads`.
+
+The write buffer of step 5 held 32 bits, and each of its writes takes the SDRAM 5 clocks. Now it holds the 8 bytes of
+one address, and the controller writes both words in one opened row: 6 clocks. Clocks per word, 64 KB, `--waits 3`:
+
+| | Step 26 | Step 27 | Step 28 |
+|---|---|---|---|
+| `rep movsw` | 6.34 | 5.96 | 5.40 |
+| `rep lodsw` | 6.25 | 5.00 | 5.00 |
+| `rep stosw` | 2.74 | 2.74 | 2.63 |
+
+On the board (MBENCH, step 27 -> 28): `rep stosb` to mode 13h 27 % faster, `rep movsw` to it 9 %, copies in RAM 6 %.
+`rep stosb` to the 16-colour planes became 19 % slower (8.6 -> 10.2 clocks per byte): the buffer of the planes holds one
+word, so each second byte waits for the byte before it. A file of 1 MB copied three times on the card compared equal.
+
+To hold the write back until its 8 bytes are full was tried: `rep stosw` 2.15, but `rep movsw` 5.65. Not kept.
+
+The controller was tested against a model of the SDRAM chip that checks its rules (200,000 random accesses, 0 wrong,
+0 rules broken; `tests/sdram_test.sv`), the bridge with `tests/bridge_test.cpp` (228 runs, 0 wrong), and both with the
+planes in `tests/memory_test.cpp`. The reviewer who wrote that one found an error of step 26: a reset of the CPU alone,
+in the clock after the first of a word write to the planes, left the next write there with an old low byte. Corrected.
+
+**Out of spec:** as step 5: a write reaches the memory later, and no program can see it.
+
+## 29. What a register write writes is chosen early: `write-choice.patch`
+
+**PATH.** In the branch `fast-reads`. Nothing changes in clocks or results.
+
+The choice of the register and of its new value waited for the completion of the memory access (in the DI step of
+`movs`) and for the checks of a descriptor (`lar`, `lsl`, `pop` of a segment register). Now only the write enable
+waits for them. In the simulator an alarm compares each register write with the old choice.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass | with 25 | pass | - | - | - | pass |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - | - | - | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | with 28 | with 28 | yes, one error corrected | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet |
+
+Open: *Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). It had
+not been tried on an earlier version, so it is not known if a step is the cause, or the card's DOS configuration.
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

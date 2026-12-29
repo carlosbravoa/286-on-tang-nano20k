@@ -172,6 +172,39 @@ cannot end an instruction, or a memory access that is not done. Here a missing t
 clock: an operation added to `EARLY_OPERATIONS` must not be able to fault in the clock in which it is done. Under
 Verilator a start with `event_request` stops the simulation ("start over an event").
 
+## One-bit shifts and constants: `one-bit-shifts.patch`
+
+A shift by one becomes `DECODE_UNARY_RM`, `READ_RM`, `ALU_RM` in the microcode compiler, and the result and flags of
+the one-bit shift go in place of the ALU's (`shift_one` in `spk286_alu_decode.sv` gives the flags that change).
+`DECODE_GROUP3` does `not` and `neg` of a register in the decode. With `DECODE_MODRM_DIRECT` (`direct_ends` in
+`spk286_operand_decode.sv`) the decode of a register form is done with its ModR/M byte. It is only for sequences whose
+next operation changes nothing: an invalid ModR/M is seen a clock later.
+
+## Operands read during the decode: `early-operands.patch`
+
+`DECODE_DISPATCH` (it was `DECODE_GROUP3`) is the decode and the dispatch of a group. `DECODE_MODRM_EARLY` ends with
+the last byte of the ModR/M and its displacement (`bytes_end`); the address is worked out in the next clock
+(`resolving_q`), so the next operation must not use it. `DECODE_MODRM_SEG` and `DECODE_EXCHANGE8/16` end with the ModR/M
+byte of a register form, and an exchange reads REG there. `READ_EXCHANGE` reads both registers of opcodes 90h-97h,
+`STORE_SEG_RM16` stores a segment register without a temporary.
+`WRITE_SEG16_TMP0` can now be the last operation of an instruction. A load that fails its checks must therefore not
+report that it is done: the instruction would retire in the clock of its fault, and an interrupt that waits would
+take the place of the fault.
+
+## Fewer steps in string instructions: `string-steps.patch`
+
+`WRITE_STRING_REPEAT` is `WRITE_STRING_TMP0` and `BRANCH_REPEAT_CONTINUE`: the test is made in the clock in which the
+store is done. If the store counts CX in that same clock, the count is still to come (`count_spent`).
+`STEP_STRING_STORE` reads the accumulator and steps DI. Without a repeat prefix `start_entry` (`spk286.sv`) begins
+behind `BRANCH_REPEAT_EMPTY`; the compiler checks that it is the first operation.
+
+## What a register write writes is chosen early: `write-choice.patch`
+
+`string_index_select`, `descriptor_result_select` and `segment_pop_sp_select` choose the register and the value; the
+signals of the same names with `_write` or `_commit` have the completion in them and only enable the write. Between
+the two no other register write can be asked for: these operations have the memory to themselves. Under Verilator the
+old choice is worked out as well and `$fatal` stops the run if a write differs.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

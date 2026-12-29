@@ -1,14 +1,15 @@
 # How fast is it?
 
-Measured on the board on 2026-12-28, CPU clock 25.3125 MHz. In short: its TOPBENCH score is
-80, above every real 286 in the table: 50 at 20 MHz, 64 overclocked to 27.2 MHz. Much of that is the
-video; in opcodes, memory and the 3D test the overclocked one is still ahead.
+Measured on the board on 2026-12-28 and 29, CPU clock 25.3125 MHz. In short: its TOPBENCH score is
+95 with steps 1 to 29, above every real 286 in the table: 50 at 20 MHz, 64 overclocked to 27.2 MHz. It is
+ahead of that one in every part of the test, by 2 % in memory and by a quarter to a third in the other CPU parts.
 
 "Before" is the CPU as it is in SPK286 (`PLAINCPU=1`); "now" is with posted writes
 (`rtl/cpu_fast`): a memory write no longer holds the CPU.
 
-"Steps 1 to 16" has the speed of main as it is built today (steps 17 and 18 change no clocks), with the steps of
-[optimizations.md](optimizations.md); "steps 1 to 6" is it before the faster reads. Their clocks per instruction are in that file. The other
+"Steps 1 to 16" is it with those steps of [optimizations.md](optimizations.md) (17 and 18 change no clocks); main today has 22,
+and of the instructions below only `div` and `idiv` differ: 21 clocks with a 16-bit register.
+"Steps 1 to 6" is it before the faster reads. Their clocks per instruction are in that file. The other
 tables here still show only "before" and "now".
 
 ## TOPBENCH, against real machines
@@ -42,8 +43,13 @@ builds on the card as it is now:
 |---|---|---|---|---|---|---|
 | Steps 1 to 18 (`71adb56`), 2 runs | 87 | 231 | 120 | 133-135 | 76 | 107-108 |
 | Steps 1 to 22 (`990963b`), 4 runs | 88 | 231 | 118 | 134 | 76-77 | 105 |
+| Steps 1 to 25 (`9829578`), 2 runs | 94 | 227 | 108-109 | 133-135 | 67 | 94-95 |
+| Steps 1 to 27 (`2f30e93`), 2 runs | 95 | 222 | 86-87 | 92-94 | 67 | 72 |
+| Steps 1 to 29 (`28eddbf`), 2 runs | 95 | 222 | 87 | 91 | 65 | 71 |
 
-The figures in the table above are from before that change: compare new ones only with these two rows. Why another
+Step 27 reads memory ahead, and a program's code is read in order as well: that is why the opcode parts gain from it.
+
+The figures in the table above are from before that change: compare new ones only with these rows. Why another
 HIMEM.SYS costs two points was not looked into; it can move the address at which programs are loaded.
 
 ## Clocks per instruction

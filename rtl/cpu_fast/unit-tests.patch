@@ -142,6 +142,14 @@
  
      task automatic tick;
          begin
+@@ -147,6 +147,7 @@
+               "ARPL preserves destination and clears ZF when no adjustment is needed");
+         retire_one(); // MOV CX,3
+         retire_one(); // ARPL [0300],CX
++        execute_enable = 1'b0; while (dut.biu.data_active_q) tick(); execute_enable = 1'b1; // the posted write
+         check({memory[16'h0301], memory[16'h0300]} == 16'h0003 && debug_flags[6],
+               "ARPL adjusts a memory selector after READY stalls");
+         retire_one(); // MOV CX,1
 --- a/sim/unit/spk286_biu_hold_lock_tb.sv
 +++ b/sim/unit/spk286_biu_hold_lock_tb.sv
 @@ -11,7 +11,7 @@
@@ -625,6 +633,77 @@
  
      task automatic check(input logic condition, input string message);
          checks=checks+1;
+@@ -119,36 +119,36 @@
+             10: begin
+                 memory[256]=8'h83; memory[257]=8'hC0; memory[258]=8'hFF;
+                 expected_gpr[15:0]=16'h7FFE;
+-                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=3;
+             end
+             11: begin
+                 memory[256]=8'h83; memory[257]=8'hD3; memory[258]=8'hFF;
+                 expected_gpr[63:48]=16'h0001;
+-                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=3;
+             end
+             12: begin
+                 memory[256]=8'h83; memory[257]=8'hDB; memory[258]=8'h80;
+                 expected_gpr[63:48]=16'h0080;
+-                expected_flags=16'h0603; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0603; expected_ip=16'h0103; expected_useful=3;
+             end
+             13: begin
+                 memory[256]=8'h83; memory[257]=8'hFB; memory[258]=8'hFF;
+-                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=3;
+             end
+             14: begin
+                 memory[256]=8'h80; memory[257]=8'hF4; memory[258]=8'hFF;
+                 expected_gpr[15:0]=16'h80FF;
+-                expected_flags=16'h0682; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0682; expected_ip=16'h0103; expected_useful=3;
+             end
+             15: begin
+                 memory[256]=8'h80; memory[257]=8'hC4; memory[258]=8'h01;
+                 expected_gpr[15:0]=16'h80FF;
+-                expected_flags=16'h0E92; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0E92; expected_ip=16'h0103; expected_useful=3;
+             end
+             16: begin
+                 memory[256]=8'h81; memory[257]=8'hC0; memory[258]=8'h01; memory[259]=8'h00;
+                 expected_gpr[15:0]=16'h8000;
+-                expected_flags=16'h0E96; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0E96; expected_ip=16'h0104; expected_useful=4;
+             end
+             17: begin
+                 memory[256]=8'hB8; memory[257]=8'h34; memory[258]=8'h12;
+@@ -168,22 +168,22 @@
+             20: begin
+                 memory[256]=8'hC6; memory[257]=8'hC4; memory[258]=8'hFF;
+                 expected_gpr[15:0]=16'hFFFF;
+-                expected_flags=16'h0603; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0603; expected_ip=16'h0103; expected_useful=3;
+             end
+             21: begin
+                 memory[256]=8'hC7; memory[257]=8'hC3; memory[258]=8'h00; memory[259]=8'h80;
+                 expected_gpr[63:48]=16'h8000;
+-                expected_flags=16'h0603; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0603; expected_ip=16'h0104; expected_useful=4;
+             end
+             22: begin
+                 memory[256]=8'h81; memory[257]=8'hE9; memory[258]=8'h01; memory[259]=8'h80;
+                 expected_gpr[31:16]=16'hFFFF;
+-                expected_flags=16'h0697; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0697; expected_ip=16'h0104; expected_useful=4;
+             end
+             23: begin
+                 memory[256]=8'h81; memory[257]=8'hCE; memory[258]=8'h00; memory[259]=8'h00;
+                 expected_gpr[111:96]=16'h5555;
+-                expected_flags=16'h0606; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0606; expected_ip=16'h0104; expected_useful=4;
+             end
+             default: $fatal(1,"invalid immediate execution form");
+         endcase
 --- a/sim/unit/spk286_immediate_throughput_tb.sv
 +++ b/sim/unit/spk286_immediate_throughput_tb.sv
 @@ -11,7 +11,7 @@
@@ -655,6 +734,14 @@
      function automatic logic [7:0] port_byte(input logic [15:0] port_addr);
          port_byte=port_addr[7:0] ^ 8'hA5;
      endfunction
+@@ -132,6 +132,7 @@
+             end
+             check(instruction_retired && debug_ip==16'(p) && debug_timing_event_requests==0 && debug_gpr==expected_gpr && debug_flags==expected_flags,
+                   "admitted CPL<=IOPL and real-mode operations have exact architectural results");
++            execute_enable=0; while (dut.biu.data_active_q) tick(); // the last posted write
+             transfers_per_word=word_form && port_addr[0] ? 2 : 1;
+             check(io_cycles==(kind<2 || kind==14 ? 0 : iterations*transfers_per_word),"exact physical port transaction count");
+             for (integer iteration=0;iteration<(kind<2 || kind==14 ? 0 : iterations);iteration=iteration+1) begin
 --- a/sim/unit/spk286_jmp_call_gate_tb.sv
 +++ b/sim/unit/spk286_jmp_call_gate_tb.sv
 @@ -11,7 +11,7 @@
@@ -872,7 +959,7 @@
      logic [7:0] encoded;
      logic [15:0] held_ea;
 -    spk286_operand_decode dut (.*);
-+    spk286_operand_decode dut (.chain(1'b0), .second_valid(1'b0), .second_data(8'h00), .byte_two(), .*);
++    spk286_operand_decode dut (.chain(1'b0), .second_valid(1'b0), .second_data(8'h00), .byte_two(), .direct_ends(1'b0), .bytes_end(1'b0), .*);
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition !== 1'b1) $fatal(1,"%s encoding=%h disp=%h",message,encoded,displacement);
@@ -1374,6 +1461,31 @@
      task automatic check(input logic ok,input string message);
          checks=checks+1;
          if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
+@@ -144,7 +144,7 @@
+         timeout_count=0;
+         while(!(debug_micro_active && debug_micro_instruction==spk286_microcode_pkg::MC_WRITE_SEG16_TMP0) && timeout_count<250)begin service();timeout_count++;end
+         check(timeout_count<250 && retires==0,"segment cache write follows acquired source");
+-        if(stage!=0)begin service();check(debug_micro_instruction==spk286_microcode_pkg::MC_END && dut.events.ss_shadow,"successful SS commit arms shadow before END");end
++        if(stage!=0)begin service();check(!debug_micro_active && retires==1 && dut.events.ss_shadow,"successful SS commit retires and arms shadow"); /* stage 1: between the two instructions */end
+     endtask
+     initial begin
+         for(integer i=0;i<1114112;i++)memory[i]=8'h0F;
+@@ -169,13 +169,13 @@
+             if(action==0)begin
+                 execute_enable=0;nmi=1;
+                 repeat(6)begin service();check(debug_gpr==saved_gpr && debug_flags==saved_flags && debug_micro_pc==saved_pc &&
+-                    debug_segment_selectors[47:32]==(stage==0?16'h8000:16'h7000) && dut.events.ss_shadow==(stage!=0) && deliveries==0 && retires==0,"paused segment cache and shadow remain owned");end
++                    debug_segment_selectors[47:32]==(stage==0?16'h8000:16'h7000) && dut.events.ss_shadow==(stage!=0) && deliveries==0 && retires==stage,"paused segment cache and shadow remain owned");end
+                 execute_enable=1;until_event(1,2);check_new_frame(2,'h0301,'h0102+(pop!=0?2:5),2);
+             end else if(action==1)begin
+                 execute_enable=0;nmi=0;intr=0;redirect=1;ip_write_en=1;ip_write_data=16'h0200;tick();redirect=0;ip_write_en=0;
+                 check(!dut.events.ss_shadow && !dut.event_active && debug_gpr==saved_gpr &&
+                     debug_segment_selectors[47:32]==(stage==0?16'h8000:16'h7000),"cancel preserves committed segment/SP and clears inhibition");
+-                memory[66048]=8'hB8;putword(66049,'hBEEF);memory[66051]=8'h0F;execute_enable=1;until_retired(1);
++                memory[66048]=8'hB8;putword(66049,'hBEEF);memory[66051]=8'h0F;execute_enable=1;until_retired(1+stage);
+                 check(debug_ip==16'h0203 && debug_gpr[15:0]==16'hBEEF && deliveries==0,"canceled cache write cannot escape into new stream");
+             end else begin
+                 reset=1;ready=1;tick();check(debug_gpr==0 && debug_flags==2 && debug_cs_base==24'hFF0000 && debug_ip==16'hFFF0 &&
 --- a/sim/unit/spk286_shift_instructions_tb.sv
 +++ b/sim/unit/spk286_shift_instructions_tb.sv
 @@ -16,7 +16,7 @@
@@ -1547,6 +1659,14 @@
              4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=10;end
              default:$fatal(1,"unknown string variant");
          endcase
+@@ -93,6 +93,7 @@
+         check(timeout_count<1000 && retired_count==0 && deliveries==0,"reach string operation in initial or repeated iteration");ready=0;
+     endtask
+     task automatic verify_result(input integer variant);
++        execute_enable=0;while(dut.biu.data_active_q)service();execute_enable=1; // the last posted write
+         check(debug_ip==16'(next_ip) && debug_gpr==expected_gpr && debug_flags==expected_flags && debug_segment_selectors==expected_segments,"exact completed string state");
+         if(variant/2==0 || variant/2==2)begin
+             for(integer i=0;i<int'(expected_gpr[127:112])-1280;i++)check(memory[1280+i]==(variant%2==1 && i%2==1?(variant/2==0?8'h12:8'hA6):8'h34),"each completed element stored exactly once");
 --- a/sim/unit/spk286_string_instructions_tb.sv
 +++ b/sim/unit/spk286_string_instructions_tb.sv
 @@ -20,7 +20,7 @@
@@ -1578,6 +1698,52 @@
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
+@@ -102,7 +102,7 @@
+         memory[2048]=8'hF7;memory[2049]=8'hD0;memory[2050]=8'hF4;
+         for(integer v=0;v<14;v++)begin memory[v*4]=0;memory[v*4+1]=6;memory[v*4+2]=8'h40;memory[v*4+3]=0;end
+         memory[140]=0;memory[141]=6;memory[142]=8'h40;memory[143]=0;memory[2560]=8'hCF;memory[2561]=8'hF4;
+-        entry_length=9; // Port capture, privilege check, then the iteration loop.
++        entry_length=variant%4<2?8:9; // Port capture, privilege check, then the iteration loop.
+         case(variant%4)
+             0:entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_INPUT_BYTE);
+             1:entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_INPUT_WORD);
+@@ -128,7 +128,9 @@
+     task automatic finish_normal(input integer variant,input integer retire_target,input integer delivery_target);
+         timeout_count=0;
+         while(retired_count<retire_target && timeout_count<1000)begin service();timeout_count++;check(!unsupported_opcode && !operand_blocked,"normal string continues through real dependencies");end
+-        check(retired_count==retire_target && deliveries==delivery_target,"one retirement for whole REP instruction");verify_result(variant);
++        check(retired_count==retire_target && deliveries==delivery_target,"one retirement for whole REP instruction");
++        execute_enable=0;while(dut.biu.data_active_q)service();execute_enable=1; // the last posted write
++        verify_result(variant);
+     endtask
+     task automatic wait_event(input integer target,input integer vector_value,input integer retired_value,input logic [15:0] frame_ip,input logic [15:0] frame_flags,input logic [15:0] sp);
+         timeout_count=0;while(deliveries<target && timeout_count<1200)begin service();timeout_count++;end
+@@ -217,7 +219,7 @@
+             expected_progress(variant,0);expected_gpr[31:16]=0;execute_enable=1;finish_normal(variant,1,0);
+             check(reads==0 && writes==0 && port_cycles==0 && port_requests==0,"zero count has no memory or port access");cases++;
+         end
+-        check(cases==400,"complete string lifetime and event matrix, including the new privilege operation");
++        check(cases==376,"complete string lifetime and event matrix, including the new privilege operation");
+         // A constant port responder cannot detect reusing the first INS value
+         // while still issuing every IOR. Exercise data changes at one port.
+         changing_input=1;
+@@ -231,6 +233,7 @@
+                 while(retired_count==0 && timeout_count<1500)begin service();timeout_count++;end
+                 check(retired_count==1 && deliveries==0 && port_requests==3 && port_cycles==3*port_halves,"exact count of repeated input transactions");
+                 check(debug_gpr==expected_gpr && debug_flags==initial_flags && debug_segment_selectors==expected_segments && debug_ip==16'h0103,"changing input preserves exact completed architectural state");
++                execute_enable=0;while(dut.biu.data_active_q)service();execute_enable=1; // the last posted write
+                 for(integer element=0;element<3;element++)begin
+                     sample_word=input_sample(element);
+                     check(memory[1280+(backward!=0?-1:1)*element*(port_word?2:1)]==sample_word[7:0],"each repeated input commits its own accepted sample low byte");
+@@ -239,7 +242,7 @@
+                 cases++;
+             end
+         end
+-        check(cases==424,"complete lifetime and changing input matrix");
++        check(cases==400,"complete lifetime and changing input matrix");
+         $display("STRING_IO_LIFECYCLE PASS: %0d pause/cancel/reset/iteration/event/resumption cases; %0d checks",cases,checks);$finish;
+     end
+ endmodule
 --- a/sim/unit/spk286_string_io_tb.sv
 +++ b/sim/unit/spk286_string_io_tb.sv
 @@ -20,7 +20,7 @@
@@ -1589,6 +1755,15 @@
      task automatic check(input logic condition,input string message);
          checks++;
          if (condition !== 1'b1)
+@@ -123,7 +123,7 @@
+             end
+             observed_fault=dut.fault_request?int'(dut.fault_vector):0;
+             if (observed_fault!=0) service();
+-            execute_enable=0;
++            execute_enable=0; while(dut.biu.data_active_q) service(); // the last posted write
+             repeat (3) service();
+             check(observed_fault==fault && retires==(fault==0?1:0),"exact fault producer or single retirement");
+             if (fault==0) check(debug_ip==expected_ip,"exact pointer/return target address");
 --- a/sim/unit/spk286_string_io_zero_events_tb.sv
 +++ b/sim/unit/spk286_string_io_zero_events_tb.sv
 @@ -20,7 +20,7 @@
@@ -1620,20 +1795,40 @@
 -            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=7;end
 -            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=7;end
 -            4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=10;end
-+            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=6;end
++            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=5;end
 +            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=8;end
-+            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=6;end
++            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=4;end
 +            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=6;end
 +            4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=8;end
              default:$fatal(1,"unknown string variant");
          endcase
          expected_progress(variant,3);next_ip=32'h0103;
-@@ -163,7 +163,7 @@
+@@ -102,7 +102,9 @@
+     task automatic finish_normal(input integer variant,input integer retire_target,input integer delivery_target);
+         timeout_count=0;
+         while(retired_count<retire_target && timeout_count<1000)begin service();timeout_count++;check(!unsupported_opcode && !operand_blocked,"normal string continues through real dependencies");end
+-        check(retired_count==retire_target && deliveries==delivery_target,"one retirement for whole REP instruction");verify_result(variant);
++        check(retired_count==retire_target && deliveries==delivery_target,"one retirement for whole REP instruction");
++        execute_enable=0;while(dut.biu.data_active_q)service();execute_enable=1; // the last posted write
++        verify_result(variant);
+     endtask
+     task automatic wait_event(input integer target,input integer vector_value,input integer retired_value,input logic [15:0] frame_ip,input logic [15:0] frame_flags,input logic [15:0] sp);
+         timeout_count=0;while(deliveries<target && timeout_count<1200)begin service();timeout_count++;end
+@@ -116,7 +118,7 @@
+         for(integer variant=0;variant<10;variant++)begin
+             setup(variant,16'h08D7,16'h2000);
+             for(integer iteration=0;iteration<2;iteration++)for(integer step=0;step<entry_length;step++)begin
+-                if(iteration==0 || (step!=0 && step!=entry_length-1 && (variant/2!=2 || step!=1)))begin
++                if(iteration==0 || (step!=0 && step!=entry_length-1))begin
+                 delay_length=(step+variant)%3;reach(variant,step,iteration);
+                 saved_pc=debug_micro_pc;saved_gpr=debug_gpr;saved_segments=debug_segment_selectors;saved_flags=debug_flags;execute_enable=0;
+                 repeat(6)begin service();check(debug_micro_pc==saved_pc && debug_gpr==saved_gpr && debug_segment_selectors==saved_segments && debug_flags==saved_flags && retired_count==0 && deliveries==0,"pause at every string operation retains architecture");end
+@@ -163,7 +165,7 @@
              expected_progress(variant,0);expected_gpr[31:16]=0;execute_enable=1;finish_normal(variant,1,0);
              check(reads==0 && writes==0,"zero count has no data access");cases++;
          end
 -        check(cases==500,"complete string lifetime and event matrix");
-+        check(cases==392,"complete string lifetime and event matrix");
++        check(cases==362,"complete string lifetime and event matrix");
          $display("STRING_LIFECYCLE PASS: %0d pause/cancel/reset/iteration/event/resumption cases; %0d checks",cases,checks);$finish;
      end
  endmodule
@@ -1783,7 +1978,21 @@
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
-@@ -82,7 +82,7 @@
+@@ -70,8 +70,11 @@
+             while(debug_ip!=16'h0101+16'(stage) && timeout_count<200) begin service(); timeout_count++; end
+             check(timeout_count<200,"unary byte acquisition boundary"); ready=0;
+         end else begin
+-            wait_operation(spk286_microcode_pkg::MC_DISPATCH_DECODED);
+-            check(debug_ip==16'h0104 && debug_effective_offset==16'h1001,"dispatch follows complete ModRM/displacement acquisition");
++            // the decode dispatches as it ends; the address is there a clock later
++            timeout_count=0;
++            while(!(debug_micro_active && debug_micro_instruction==spk286_microcode_pkg::MC_DECODE_DISPATCH && dut.dispatch_request) && timeout_count<200) begin service(); #1; timeout_count++; end
++            ready=0;
++            check(timeout_count<200 && retired_count==0 && debug_ip==16'h0104,"dispatch follows complete ModRM/displacement acquisition");
+             if(stage>=4) begin
+                 tick(); check((debug_micro_instruction==spk286_microcode_pkg::MC_DECODE_MODRM ||
+                                debug_micro_instruction==spk286_microcode_pkg::MC_DECODE_UNARY_RM8 ||
+@@ -82,7 +85,7 @@
              if(stage>=5) wait_data(0);
              if(stage==6 || stage==7) begin ready=1; tick(); ready=0; check(address==24'h001002,"second odd unary read held"); end
              if(stage==7) begin ready=1; tick(); ready=0; check(dut.memory_response_valid,"unary read response held"); end
@@ -1792,7 +2001,7 @@
              if(stage>=9) wait_operation(spk286_microcode_pkg::MC_WRITE_RESULT_RM16);
              if(stage>=10) wait_data(1);
              if(stage>=11) begin ready=1; tick(); ready=0; check(address==24'h001002,"second odd unary write held"); end
-@@ -97,14 +97,14 @@
+@@ -97,14 +100,14 @@
              service(); timeout_count++;
              check(!unsupported_opcode && !operand_blocked,"unary stream remains executable");
          end

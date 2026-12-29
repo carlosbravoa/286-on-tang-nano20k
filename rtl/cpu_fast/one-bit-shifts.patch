@@ -1,0 +1,246 @@
+--- a/rtl/spk286_alu_decode.sv
++++ b/rtl/spk286_alu_decode.sv
+@@ -12,7 +12,8 @@
+     logic string_compare;
+     assign string_compare = opcode[7:1] == 7'b1010011 || opcode[7:1] == 7'b1010111;
+     logic [2:0] kind;
+-    logic adjust_instruction, test_instruction, inc_dec, unary_not, unary_neg;
++    logic adjust_instruction, test_instruction, inc_dec, unary_not, unary_neg, shift_one;
++    assign shift_one = opcode[7:1] == 7'b1101000;
+     assign adjust_instruction = opcode == 8'h27 || opcode == 8'h2F || opcode == 8'h37 || opcode == 8'h3F || opcode == 8'hD4 || opcode == 8'hD5;
+     assign inc_dec = opcode[7:4] == 4'h4 || opcode == 8'hFE || (opcode == 8'hFF && group_extension < 2);
+     assign unary_not = (opcode == 8'hF6 || opcode == 8'hF7) && group_extension == 2;
+@@ -26,5 +27,6 @@
+     // AND, OR, XOR and TEST write AF too, as 0. Intel leaves it undefined; the
+     // physical 80286 of the SingleStepTests corpus clears it in every capture.
+     // The ALU's candidate AF is 0 for them.
+-    assign flags_mask = unary_not ? 16'h0000 : inc_dec ? 16'h08D4 : 16'h08D5;
++    // A rotate writes CF and OF only.
++    assign flags_mask = shift_one ? (group_extension[2] ? 16'h08C5 : 16'h0801) : unary_not ? 16'h0000 : inc_dec ? 16'h08D4 : 16'h08D5;
+ endmodule
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -48,6 +48,9 @@
+     input  logic decode_done,
+     input  logic decode_modrm_valid,
+     input  logic decode_byte_ready,
++    input  logic shift_one,             // the instruction shifts by one
++    input  logic unary_group,           // it is of group 3 (F6, F7)
++    output logic direct_ends,           // the decode of a register form needs no more than its ModR/M
+     output logic operand_request, operand_write, operand_select_rm, operand_check, operand_byte,
+     output logic stack_request,
+     // The micro-operation is one that uses the stack, or a string element. Only
+@@ -1581,7 +1584,7 @@
+     // Capture both register operands before the execution stage. Memory forms
+     // still use the original operand service and explicit microcode fallback.
+     logic register_decode, register_alu, register_byte, register_destination_rm;
+-    logic unary_register, unary_direct;
++    logic unary_register, unary_direct, group_decode, capture_form;
+     logic memory_capture;
+     logic register_capture, direct_register_capture, register_pending_q, register_complete, register_write;
+     logic [2:0] register_destination_q, register_a_index, register_b_index;
+@@ -1639,6 +1642,7 @@
+         register_destination_rm = 1'b0;
+         unary_register = 1'b0;
+         unary_direct = 1'b0;
++        group_decode = 1'b0;
+         case (operation)
+             spk286_microcode_pkg::MC_DECODE_ALU_RM16_REG16: begin register_alu = 1'b1; register_destination_rm = 1'b1; end
+             spk286_microcode_pkg::MC_DECODE_ALU_REG16_RM16: register_alu = 1'b1;
+@@ -1655,6 +1659,10 @@
+                 register_alu = 1'b1; register_byte = 1'b1; unary_register = 1'b1;
+                 register_destination_rm = 1'b1;
+             end
++            spk286_microcode_pkg::MC_DECODE_GROUP3: begin
++                register_alu = 1'b1; register_byte = alu_byte; unary_register = 1'b1;
++                register_destination_rm = 1'b1; group_decode = 1'b1;
++            end
+             spk286_microcode_pkg::MC_EXEC_INC_DEC_DST16: begin
+                 register_alu = 1'b1; unary_register = 1'b1; unary_direct = 1'b1;
+             end
+@@ -1673,13 +1681,17 @@
+         {8'd0, register_state[register_a_index[1:0]*16 + (register_a_index[2] ? 8 : 0) +: 8]} :
+         register_state[register_a_index*16 +: 16];
+     assign register_b_value = unary_register ?
+-        (alu_operation == 3'd6 ? (register_byte ? 16'h00FF : 16'hFFFF) :
+-         reverse_operands ? 16'h0000 : 16'h0001) :
++        ((group_decode ? !byte_data[3] : alu_operation == 3'd6) ? (register_byte ? 16'h00FF : 16'hFFFF) :
++         group_decode || reverse_operands ? 16'h0000 : 16'h0001) :
+         register_byte ?
+         {8'd0, register_state[register_b_index[1:0]*16 + (register_b_index[2] ? 8 : 0) +: 8]} :
+         register_state[register_b_index*16 +: 16];
+     // Only the accepted ModR/M may capture operands, never displacement bytes.
+-    assign register_capture = allowed && register_decode && !decode_modrm_valid &&
++    // Of group 3 only NOT and NEG; of the shifts not the form that is not one.
++    assign capture_form = group_decode ? unary_group && byte_data[5:4] == 2'b01 :
++                          !(shift_one && byte_data[5:3] == 3'd6);
++    assign direct_ends = operation == spk286_microcode_pkg::MC_DECODE_MODRM_DIRECT;
++    assign register_capture = allowed && register_decode && capture_form && !decode_modrm_valid &&
+                               decode_byte_ready && byte_valid && byte_data[7:6] == 2'b11;
+     assign memory_capture = allowed && register_decode && !unary_register && !decode_modrm_valid &&
+                             decode_byte_ready && byte_valid && byte_data[7:6] != 2'b11;
+@@ -1698,8 +1710,35 @@
+     assign flags_write_mask = register_complete && register_alu ?
+                               decoded_flags_mask : sequential_flags_write_mask;
+ 
++    logic [15:0] sum_result, sum_flags, one_result, one_flags;
++    logic one_sign, one_in, one_carry;
+     spk286_alu alu (.operation(alu_operation), .operand_a(reverse_operands ? tmp1_q : tmp0_q), .operand_b(reverse_operands ? tmp0_q : tmp1_q),
+-                   .carry_in(carry_in), .operand_byte(alu_byte), .result(alu_result), .candidate_flags(alu_flags));
++                   .carry_in(carry_in), .operand_byte(alu_byte), .result(sum_result), .candidate_flags(sum_flags));
++    // A shift or rotate by one: what spk286_shift does in its one step.
++    assign one_sign = alu_byte ? tmp0_q[7] : tmp0_q[15];
++    always_comb begin
++        case (shift_kind)
++            3'd0: one_in = one_sign;
++            3'd1: one_in = tmp0_q[0];
++            3'd2, 3'd3: one_in = carry_in;
++            3'd7: one_in = one_sign;
++            default: one_in = 1'b0;
++        endcase
++        one_carry = shift_kind[0] ? tmp0_q[0] : one_sign;
++        if (!shift_kind[0]) one_result = {tmp0_q[14:0], one_in};
++        else if (alu_byte) one_result = {8'd0, one_in, tmp0_q[7:1]};
++        else one_result = {one_in, tmp0_q[15:1]};
++        if (alu_byte) one_result[15:8] = 8'd0;
++        one_flags = 16'd0;
++        one_flags[0] = one_carry;
++        one_flags[2] = ~^one_result[7:0];
++        one_flags[6] = one_result == 16'd0;
++        one_flags[7] = alu_byte ? one_result[7] : one_result[15];
++        // OF: the sign that comes, against the one that was.
++        one_flags[11] = one_sign ^ one_flags[7];
++    end
++    assign alu_result = shift_one ? one_result : sum_result;
++    assign alu_flags = shift_one ? one_flags : sum_flags;
+     // start is not repeated here: an instruction or event starts only while
+     // the microsequencer is idle (start_ready), and operation_valid holds
+     // only while it is active, so the two never coincide. Leaving start out
+@@ -1713,7 +1752,7 @@
+     assign fetch_signed_byte = allowed && (operation == spk286_microcode_pkg::MC_FETCH_IMM8S_TMP1 || operation == spk286_microcode_pkg::MC_FETCH_IMM8S_TMP0);
+     assign move_word = allowed && (operation == spk286_microcode_pkg::MC_MOVE || operation == spk286_microcode_pkg::MC_MOVE8) && temporary_valid_q[0];
+     assign read_destination = allowed && (operation == spk286_microcode_pkg::MC_READ_DST16 || operation == spk286_microcode_pkg::MC_READ_DST8);
+-    assign decode_operand = allowed && (operation == spk286_microcode_pkg::MC_DECODE_MODRM ||
++    assign decode_operand = allowed && (operation == spk286_microcode_pkg::MC_DECODE_MODRM || direct_ends ||
+                                         (register_decode && !unary_direct));
+     assign read_tmp1 = string_read1 || operation == spk286_microcode_pkg::MC_READ_REG16_TMP1 || operation == spk286_microcode_pkg::MC_READ_RM16_TMP1 || operation == spk286_microcode_pkg::MC_READ_REG8_TMP1 || operation == spk286_microcode_pkg::MC_READ_RM8_TMP1;
+     assign result_operation = operation == spk286_microcode_pkg::MC_WRITE_RESULT_REG8 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM8 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_REG16 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM16 ||
+@@ -2335,7 +2374,7 @@
+                 tmp1_q <= register_b_value; temporary_valid_q[1] <= 1'b1;
+             end
+             // The constant of a unary operation; its ModR/M can come from a dispatch.
+-            if (decode_operand && decode_done && unary_register) begin
++            if (decode_operand && decode_done && unary_register && !group_decode) begin
+                 tmp1_q <= register_b_value; temporary_valid_q[1] <= 1'b1;
+             end
+             if (register_complete) register_pending_q <= 1'b0;
+--- a/rtl/spk286_operand_decode.sv
++++ b/rtl/spk286_operand_decode.sv
+@@ -5,6 +5,7 @@
+ module spk286_operand_decode (
+     input  logic clk, reset, cancel, start, chain,  // chain: start, but this clock's done stands
+     input  logic enable, rearm,
++    input  logic direct_ends,           // a register form is done with its ModR/M
+     input  logic byte_valid,
+     input  logic [7:0] byte_data,
+     input  logic second_valid,          // the byte after it can be taken too
+@@ -29,7 +30,7 @@
+     logic decoded_direct, ea_memory;
+     logic [15:0] ea_offset;
+     logic [1:0] ea_segment;
+-    logic allowed, reuse_q;
++    logic allowed, reuse_q, direct_done;
+     spk286_modrm modrm (
+         .encoded(byte_data), .mode(decoded_mode), .reg_index(decoded_reg),
+         .rm_index(decoded_rm), .register_direct(decoded_direct), .displacement_bytes(decoded_size)
+@@ -44,7 +45,8 @@
+     assign byte_two = allowed && state_q == DISP_LOW && size_q == 2'd2 && second_valid;
+     // RESOLVE captures the computed offset on the same edge that advances the
+     // microsequencer. All instruction bytes are already stable at this boundary.
+-    assign done = allowed && (state_q == RESOLVE || (state_q == COMPLETE && reuse_q));
++    assign direct_done = direct_ends && state_q == MODRM && byte_valid && decoded_direct;
++    assign done = allowed && (direct_done || state_q == RESOLVE || (state_q == COMPLETE && reuse_q));
+     assign modrm_valid = state_q != MODRM;
+     always_ff @(posedge clk) begin
+         if (reset || cancel || start || chain) begin
+@@ -63,7 +65,7 @@
+                     MODRM: begin
+                         mode <= decoded_mode; reg_index <= decoded_reg; rm_index <= decoded_rm;
+                         register_direct <= decoded_direct; size_q <= decoded_size;
+-                        state_q <= decoded_size == 0 ? RESOLVE : DISP_LOW;
++                        state_q <= direct_done ? COMPLETE : decoded_size == 0 ? RESOLVE : DISP_LOW;
+                     end
+                     DISP_LOW: begin
+                         displacement <= size_q == 1 ? {{8{byte_data[7]}}, byte_data} : {second_valid ? second_data : 8'h00, byte_data};
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -200,7 +200,7 @@
+     assign counter_branch_target = spk286_microcode_pkg::micro_branch_target(micro_pc);
+     logic [spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] dispatch_entry;
+     logic micro_active, micro_valid, micro_end, operation_valid, operation_done, operation_retire;
+-    logic executor_done, executor_byte_ready;
++    logic executor_done, executor_byte_ready, operand_direct_ends;
+     logic internal_gpr_write_en, internal_gpr_write_byte, internal_ip_write_en;
+     logic [2:0] internal_gpr_write_index;
+     logic [15:0] internal_gpr_write_data, internal_ip_write_data;
+@@ -1053,7 +1053,8 @@
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data), .byte_ready(executor_byte_ready),
+         .second_valid(consumer_second_valid), .second_data(queue_second_data), .decode_byte_two(operand_byte_two), .byte_two(queue_consume_two),
+         .decode_operand(operand_decode_enable), .decode_done(operand_decode_done), .decode_modrm_valid(operand_context_valid),
+-        .decode_byte_ready(operand_byte_ready), .operand_request(operand_request),
++        .decode_byte_ready(operand_byte_ready), .shift_one(opcode_q[7:1] == 7'b1101000), .unary_group(opcode_q[7:1] == 7'b1111011), .direct_ends(operand_direct_ends),
++        .operand_request(operand_request),
+         .operand_write(operand_write), .operand_byte(operand_byte), .operand_select_rm(operand_select_rm), .operand_check(operand_check),
+         .stack_request(stack_request), .stack_select(stack_select), .string_select(string_select), .stack_offset(stack_offset),
+         .stack_push(stack_push), .stack_special(stack_special), .stack_pop_offset(stack_pop_offset),
+@@ -1188,7 +1189,7 @@
+     spk286_operand_decode operand_decode (
+         .chain(chain_start),
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .start(service_start), .enable(operand_decode_enable && !invalid_form),
+-        .rearm(dispatch_request && dispatch_valid && execution_allowed),
++        .rearm(dispatch_request && dispatch_valid && execution_allowed), .direct_ends(operand_direct_ends),
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data),
+         .second_valid(consumer_second_valid), .second_data(queue_second_data), .byte_two(operand_byte_two),
+         .byte_ready(operand_byte_ready), .done(operand_decode_done), .modrm_valid(operand_context_valid),
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -129,6 +129,11 @@
+     'LOAD_EA16': 203, 'ALU_REG16': 204, 'ALU_RM16': 205, 'ALU_REG8': 206,
+     'ALU_RM8': 207, 'ALU_DST': 208, 'PUSH_DST16': 209, 'POP_DST16': 210,
+     'REDIRECT_REL': 211, 'REDIRECT_ABS': 212, 'FETCH_ADDRESS': 213,
++    # The decode of group 3: a NOT or NEG of a register is done here, all the
++    # rest goes on to its dispatch.
++    'DECODE_GROUP3': 214,
++    # DECODE_MODRM that ends with the ModR/M byte of a register form.
++    'DECODE_MODRM_DIRECT': 215,
+ }
+ OPERATIONS.update(FUSED_OPERATIONS)
+ FUSIONS = [(left.split(), right.split()) for left, right in (
+@@ -141,6 +146,18 @@
+     ('DECODE_ALU_REG8_RM8 READ_REG8', 'DECODE_ALU_REG8_RM8'),
+     *((f'DECODE_UNARY_RM{w} READ_RM{w} {c}', f'DECODE_UNARY_RM{w} READ_RM{w}')
+       for w in (8, 16) for c in ('CONST_ONE_TMP1', 'CONST_ZERO_TMP1', 'CONST_ONES_TMP1')),
++    # A shift by one is an operation of the ALU, with one operand. One by more
++    # keeps its steps.
++    *((f'DECODE_MODRM CONST_ONE_TMP1 READ_RM{w} SHIFT WRITE_RESULT_RM{w} COMMIT_FLAGS',
++       f'DECODE_UNARY_RM{w} READ_RM{w} ALU_RM{w}') for w in (8, 16)),
++    ('DECODE_MODRM DISPATCH_DECODED', 'DECODE_GROUP3 DISPATCH_DECODED'),
++    # A register form has no address to work out. Not for an instruction that
++    # has a ModR/M which is not valid, other than with a first step that
++    # changes nothing.
++    *((f'DECODE_MODRM {n}', f'DECODE_MODRM_DIRECT {n}') for n in (
++        'FETCH_ALU_RM16_IMM16', 'FETCH_ALU_RM16_IMM8S', 'FETCH_ALU_RM8_IMM8',
++        'FETCH_IMM8_TMP1 READ_RM16 SHIFT', 'FETCH_IMM8_TMP1 READ_RM8 SHIFT',
++        'COUNT_LOW_TMP1 READ_RM16 SHIFT', 'COUNT_LOW_TMP1 READ_RM8 SHIFT')),
+     # The ALU's result goes to its place, and its flags to FLAGS, at once.
+     *((f'ALU WRITE_RESULT_{t} COMMIT_FLAGS', f'ALU_{t}') for t in ('REG16', 'RM16', 'REG8', 'RM8', 'DST')),
+     *((f'WRITE_RESULT_{t} COMMIT_FLAGS', f'WRITE_RESULT_{t}')
+@@ -1202,7 +1219,7 @@
+             kind = op.operation
+             # Register execution controls own the same ModR/M handshake as
+             # the sequential fallback, while INC/DEC register has none.
+-            if kind == 'DECODE_MODRM' or kind.startswith('DECODE_') and kind in REGISTER_DECODE_OPERATIONS:
++            if kind == 'DECODE_MODRM' or kind.startswith('DECODE_') and (kind in REGISTER_DECODE_OPERATIONS or kind in FUSED_OPERATIONS):
+                 modrm = True
+                 acquisition.append(op.address)
+             elif kind in IMMEDIATE_EXECUTION_OPERATIONS:

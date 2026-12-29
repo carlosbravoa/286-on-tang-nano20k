@@ -27,8 +27,8 @@ module gw2ar_sdram #(parameter FREQ = 50_625_000) (
     input  wire [24:0] addr,
     output reg  [31:0] rdata,
     output wire [255:0] burst_rdata,  // 8-word burst read result
-    input  wire [31:0] wdata,
-    input  wire [3:0]  wmask,
+    input  wire [63:0] wdata,        // written to the 8 bytes at addr[22:3]
+    input  wire [7:0]  wmask,
     input  wire        refresh,
 
     // GW2AR-18 embedded SDRAM pins
