@@ -1,14 +1,15 @@
 # How fast is it?
 
-Measured on the board on 2026-12-28, CPU clock 25.3125 MHz. In short: its TOPBENCH score is
-80, above every real 286 in the table: 50 at 20 MHz, 64 overclocked to 27.2 MHz. Much of that is the
+Measured on the board on 2026-12-28 and 29, CPU clock 25.3125 MHz. In short: its TOPBENCH score is
+88, above every real 286 in the table: 50 at 20 MHz, 64 overclocked to 27.2 MHz. Much of that is the
 video; in opcodes, memory and the 3D test the overclocked one is still ahead.
 
 "Before" is the CPU as it is in SPK286 (`PLAINCPU=1`); "now" is with posted writes
 (`rtl/cpu_fast`): a memory write no longer holds the CPU.
 
-"Steps 1 to 16" has the speed of main as it is built today (steps 17 and 18 change no clocks), with the steps of
-[optimizations.md](optimizations.md); "steps 1 to 6" is it before the faster reads. Their clocks per instruction are in that file. The other
+"Steps 1 to 16" is it with those steps of [optimizations.md](optimizations.md) (17 and 18 change no clocks); main today has 22,
+and of the instructions below only `div` and `idiv` differ: 21 clocks with a 16-bit register.
+"Steps 1 to 6" is it before the faster reads. Their clocks per instruction are in that file. The other
 tables here still show only "before" and "now".
 
 ## TOPBENCH, against real machines

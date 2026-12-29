@@ -46,10 +46,10 @@ a reset.
 | 16. Writes in one clock | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
 | 17. Shorter checks for a write | main | TIMING | same clocks | no |
 | 18. Address chosen early | main | none: same clocks | same clocks | no |
-| 19. End of a string instruction | branch `fast-reads` | TIMING | 4 % fewer clocks in `tests/bench.asm` (simulator) | no |
-| 20. Shorter test for the overlapped start | branch `fast-reads` | none: same clocks | same clocks | no |
-| 21. Two quotient bits per clock | branch `fast-reads` | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
-| 22. Shorter test for events at a start | branch `fast-reads` | none: same clocks | same clocks | no |
+| 19. End of a string instruction | main | TIMING | 4 % fewer clocks in `tests/bench.asm` (simulator) | no |
+| 20. Shorter test for the overlapped start | main | none: same clocks | same clocks | no |
+| 21. Two quotient bits per clock | main | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
+| 22. Shorter test for events at a start | main | none: same clocks | same clocks | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -417,7 +417,7 @@ and the address is not used.
 
 ## 19. End of a string instruction: `string-end.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 `lods`, `stos`, `movs`, `scas` and `cmps` without a repeat prefix ended with a test of the repeat that has nothing to
 do, and one more clock. Now they end with that test, and the next opcode is taken in the same clock (step 10).
@@ -436,7 +436,7 @@ Clocks in the simulator, with the data in the cache:
 
 ## 20. Shorter test for the overlapped start: `early-done.patch`
 
-Branch `fast-reads`. The clocks and the results do not change.
+In main. The clocks and the results do not change.
 
 For the FPGA tools: step 19 left one of the two builds with 0.9 ns to spare. The overlapped start (step 10) waited for
 the end of any micro-operation, although only a few can be followed by the next instruction in the same clock. Now
@@ -446,7 +446,7 @@ it looks only at those.
 
 ## 21. Two quotient bits per clock: `fast-divide.patch`
 
-**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+**TIMING, OUT OF SPEC.** In main.
 
 The divider (step 2) finds two bits of the quotient in each clock instead of one. `div` reg16 takes 21 clocks
 instead of 29 in the simulator, 8-bit divisions 4 clocks less. Quotients, remainders and faults are the same.
@@ -456,7 +456,7 @@ steps of a division; its number is adapted.
 
 ## 22. Shorter test for events at a start: `start-events.patch`
 
-Branch `fast-reads`. The clocks and the results do not change.
+In main. The clocks and the results do not change.
 
 For the FPGA tools: with step 21 both builds had only 0.5 and 0.7 ns to spare, on the same path. An instruction
 started only if none of the possible faults of the current micro-operation was there. Most of them cannot be there in a
