@@ -461,7 +461,8 @@ Branch `fast-reads`. The clocks and the results do not change.
 For the FPGA tools: with step 21 both builds had only 0.5 and 0.7 ns to spare, on the same path. An instruction
 started only if none of the possible faults of the current micro-operation was there. Most of them cannot be there in a
 clock in which an instruction starts, so the start now looks only at the few that can, and at interrupts and
-single step. The simulator stops if the full test would have refused a start that the short one allows.
+single step. The simulator stops if the full test would have refused a start that the short one allows. The two builds
+now have 4.7 and 5.1 ns to spare.
 
 **Out of spec:** nothing beyond what is common to every step.
 
@@ -473,7 +474,7 @@ single step. The simulator stops if the full test would have refused a start tha
 | This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 | Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | no | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes |
 | FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | no |
 | `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no | no | no | no |
 | Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no | no | no | no | no |
