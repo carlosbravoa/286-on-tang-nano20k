@@ -177,7 +177,26 @@ v_setmode:
         cmp byte [BD_VMODE], 4
         jb .h
         mov word [BD_VCHARH], 8
-.h:     push es
+.h:     mov ax, font8x8             ; INT 43h: the font of the graphics modes
+        mov bx, 0xF000
+        cmp byte [BD_VMODE], 0x10
+        jb .fv
+        cmp byte [BD_VMODE], 0x12
+        ja .fv
+        mov bx, FONT_SEG
+        mov ax, FONT14              ; 640x350: 25 rows of 14 lines
+        mov byte [BD_VCHARH], 14
+        jb .fv
+        xor ax, ax                  ; 640x480: 30 rows of 16
+        mov byte [BD_VCHARH], 16
+        mov byte [BD_VROWS], 29
+.fv:    push ds
+        push 0
+        pop ds
+        mov [4*0x43], ax
+        mov [4*0x43+2], bx
+        pop ds
+        push es
         push ds
         pop es
         mov di, BD_VCURSOR
@@ -325,9 +344,9 @@ v_page: cmp byte [BD_VMODE], 4
 v_up:   mov bl, 0
         jmp scroll
 v_down: mov bl, 1
-scroll: cmp dh, 24
+scroll: cmp dh, [BD_VROWS]
         jbe .r
-        mov dh, 24
+        mov dh, [BD_VROWS]
 .r:     mov ah, [BD_VCOLS]
         dec ah
         cmp dl, ah
@@ -669,12 +688,10 @@ gfx_scroll:
 .all:   mov al, ah
 .n:     push ax
         mov al, ah
-        xor ah, ah
-        shl ax, 3
+        mul byte [BD_VCHARH]
         mov [bp-14], ax
         pop ax
-        xor ah, ah
-        shl ax, 3
+        mul byte [BD_VCHARH]
         mov [bp-16], ax
         mov [bp-22], ax
         mov al, dl
@@ -690,8 +707,7 @@ gfx_scroll:
         mov [bp-20], ax
         mov ax, si
         mov al, ah
-        xor ah, ah
-        shl ax, 3
+        mul byte [BD_VCHARH]
         mov dx, ax                  ; DX = the line being written
         mov si, 1                   ; SI = +1 going down the window, -1 going up
         or bl, bl
@@ -840,32 +856,36 @@ pl_rpixel:
         mov F_AX, bl
         jmp v_exit
 
-; character AL in colour BL at row DH, column DL (8x8 cells)
+; character AL in colour BL at row DH, column DL, from the font of INT 43h
 pl_glyph:
         pusha
+        push ds
         push es
         push 0xA000
         pop es
-        xor ah, ah
+        mul byte [BD_VCHARH]
         mov si, ax
-        shl si, 3
-        add si, font8x8
         mov cl, dl
         xor ch, ch
         mov al, dh
-        xor ah, ah
-        shl ax, 3
+        mul byte [BD_VCHARH]
         mul word [BD_VCOLS]
         mov di, ax
         add di, cx
+        mov cx, [BD_VCHARH]
+        mov bp, [BD_VCOLS]
+        mov ax, si
+        push 0
+        pop ds
+        lds si, [4*0x43]
+        add si, ax
         mov ax, 0x0205
         call gc_out
         test bl, 0x80
-        jz .n
+        jz .row
         mov ax, 0x1803
         call gc_out
-.n:     mov cx, 8
-.row:   mov ah, [cs:si]
+.row:   mov ah, [si]
         inc si
         mov al, 8
         call gc_out                 ; the dots of the character: the colour
@@ -878,10 +898,11 @@ pl_glyph:
         call gc_out                 ; the others: black
         mov al, [es:di]
         mov byte [es:di], 0
-.x:     add di, [BD_VCOLS]
+.x:     add di, bp
         loop .row
         call pl_defaults
         pop es
+        pop ds
         popa
         ret
 
@@ -1083,20 +1104,66 @@ v_dac:  or al, al                   ; AL = 0: palette register BL = BH
         loop .r
         jmp v_exit
 
-; AL = 30h: where the fonts are. BH = 3 the 8x8 font, 4 its upper half
+; The 8x16 font is in the video hardware (port 3CBh). At power on it is copied to RAM at C000:0, where a card
+; has its own BIOS; the 8x14 font behind it is the same without the first and the last line.
+FONT_SEG        equ 0xC000
+FONT14          equ 0x1000
+fonts_init:
+        pusha
+        push ds
+        push es
+        mov ax, FONT_SEG
+        mov ds, ax
+        mov es, ax
+        mov dx, 0x3CB
+        out dx, al                  ; from the first byte
+        xor di, di
+        mov cx, FONT14
+.r:     in al, dx
+        stosb
+        loop .r
+        mov si, 1
+        mov dx, 256
+.c:     mov cx, 7
+        rep movsw
+        inc si
+        inc si
+        dec dx
+        jnz .c
+        pop es
+        pop ds
+        popa
+        ret
+
+; AL = 30h: where the fonts are. BH = 0, 1 what INT 1Fh, 43h say, 2 the 8x14 font, 3 the 8x8, 4 its upper half,
+; 5, 7 the characters that differ with 9 dots (none: the list ends at once), 6 the 8x16 font
 v_font: cmp al, 0x30
         jne v_exit
-        mov ax, font8x8
-        cmp bh, 4
-        jne .a
-        add ax, 1024
+        cmp bh, 7
+        ja v_exit
+        mov bl, bh
+        xor bh, bh
+        shl bx, 2
+        cmp bl, 8
+        jae .t
+        xor ax, ax
+        mov es, ax
+        mov si, 4*0x1F
+        or bl, bl
+        jz .v
+        mov si, 4*0x43
+.v:     les ax, [es:si]
+        jmp .a
+.t:     les ax, [cs:bx+.tab-8]
 .a:     mov F_BP, ax
-        mov word F_ES, 0xF000
+        mov F_ES, es
         mov ax, [BD_VCHARH]
         mov F_CX, ax
         mov al, [BD_VROWS]
         mov [bp+14], al
         jmp v_exit
+.tab:   dw FONT14, FONT_SEG, font8x8, 0xF000, font8x8+1024, 0xF000
+        dw 0, FONT_SEG, 0, FONT_SEG, 0, FONT_SEG
 
 ; BL = 10h: what the card is. Colour, 256 KB.
 v_alt:  cmp bl, 0x10
@@ -1196,9 +1263,9 @@ tty_char:
         jb .store
         mov dl, 0
         inc dh
-.chk:   cmp dh, 25
-        jb .store
-        mov dh, 24
+.chk:   cmp dh, [BD_VROWS]
+        jbe .store
+        mov dh, [BD_VROWS]
         cmp byte [BD_VMODE], 4
         jb .ts
         push dx

@@ -241,6 +241,7 @@ post:   cli
         mov word [BD_KBUFEND], BD_KBUF + 32
         mov byte [BD_KFLAGS3], 0x10
         call clock_init
+        call fonts_init
         mov ax, 0x0003
         int 0x10
         sti
