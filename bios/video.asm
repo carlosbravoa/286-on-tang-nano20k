@@ -191,12 +191,16 @@ v_setmode:
         out dx, ax
         mov ax, 0x1007
         out dx, ax
-        mov ax, 0x4009
+        mov ax, 0x4109              ; each line twice, 400 lines (counts in mode X)
         out dx, ax
-        mov ax, 0x1413              ; line length: 40 bytes, or 80
+        mov ax, 0x8F12
+        out dx, ax
+        mov ax, 0x2813              ; line length: 80 bytes, or 40
         cmp byte [BD_VCOLS], 80
-        jne .ll
-        mov ah, 0x28
+        je .ll
+        cmp byte [BD_VMODE], 0x13   ; (320 bytes, 80 in each plane)
+        je .ll
+        mov ah, 0x14
 .ll:    out dx, ax
         mov dx, 0x3DA
         in al, dx

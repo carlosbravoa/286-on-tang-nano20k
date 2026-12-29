@@ -5,6 +5,8 @@
 //   text      80x25 or 40x25 cells of 8x16 pixels, cells at B8000h           (3D8h bit 1 = 0)
 //   CGA       320x200 in 4 colours or 640x200 in 2, at B8000h / BA000h       (3D8h bit 1 = 1)
 //   mode 13h  320x200 in 256 colours, one byte a pixel at A0000h             (vid_ctrl bit 0)
+//   mode X    256 colours, a pixel in each plane: mode 13h with chain 4 off. 320 wide; 200, 240,
+//             400 or 480 lines (vid_x480, vid_x1). Start, line length, split screen as the planes.
 //   planes    16 colours from four planes (EGA/VGA), see ega_planes.sv         (vid_ctrl bit 1)
 //             bit 2 = 640 wide (else 320); bits 4-3 = lines: 0 200, 1 350, 2 480 (480: only
 //             with LINES = 525). The picture starts at the CRTC start address. A pixel's
@@ -34,6 +36,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     input  logic [4:0]  cursor_end,
     input  logic [7:0]  vid_mode,       // 3D8h: 0 80 columns, 1 graphics, 2 mono palette, 3 on, 4 640 wide, 5 blink
     input  logic [7:0]  vid_color,      // 3D9h: 3-0 background/border, 4 bright, 5 palette
+    input  logic        vid_modex, vid_x480, vid_x1,
     input  logic [7:0]  vid_ctrl,       // bit 0: mode 13h; 1: planes, 2: 640 wide, 4-3: lines
     input  logic        attr_reset,     // 3DAh was read: 3C0h takes an index next
     input  logic        vio_wr, vio_rd, // ports 3C0h-3CFh
@@ -51,7 +54,9 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     wire planar = vid_ctrl[1];
     wire pwide  = vid_ctrl[2];
     wire p350   = planar && vid_ctrl[4:3] == 2'd1;
-    wire p480   = planar && vid_ctrl[4:3] == 2'd2;
+    wire p480   = (planar && vid_ctrl[4:3] == 2'd2) || (vid_modex && vid_x480 && LINES != 449);   // all 480 raster lines
+    wire fourp  = planar || vid_modex;                                    // it comes from the planes
+    wire single = p350 || (planar && p480) || (vid_modex && vid_x1);      // each line is shown once
     wire gfx   = g13 || vid_mode[1] || planar;
     // where the picture is: 400 lines, or 350, or all 480
     wire [9:0] top    = p480 ? 10'd0 : p350 ? 10'd65 : 10'(TOP);
@@ -69,18 +74,18 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     wire        in_x = hx < 10'd640;
     wire [4:0]  row = ty[8:4];
     wire [3:0]  scan = ty[3:0];
-    wire [8:0]  gline = (p350 || p480) ? ty[8:0] : {1'b0, ty[8:1]};   // graphics line
+    wire [8:0]  gline = single ? ty[8:0] : {1'b0, ty[8:1]};   // graphics line
     // split screen: the first graphics line of the lower part (line compare counts raster lines)
-    wire [9:0]  split = (p350 || p480) ? crtc_lc + 10'd1 : {1'b0, crtc_lc[9:1]} + 10'd1;
-    wire        below = planar && {1'b0, gline} >= split;
+    wire [9:0]  split = single ? crtc_lc + 10'd1 : {1'b0, crtc_lc[9:1]} + 10'd1;
+    wire        below = fourp && {1'b0, gline} >= split;
     logic [2:0] pan_q;
-    wire [3:0]  pan  = !planar || below ? 4'd0 : pwide ? {1'b0, pan_q} : {pan_q, 1'b0};
+    wire [3:0]  pan  = !fourp || below ? 4'd0 : pwide || vid_modex ? {1'b0, pan_q} : {pan_q, 1'b0};
     wire [9:0]  hxp  = hx + 10'(pan);                                  // the pixel shown at hx
 
     always_ff @(posedge clk_pix) begin
         hsync    <= !(cx >= 10'd656 && cx < 10'd752);
         vsync    <= (cy >= 10'(VS) && cy < 10'(VS + 2)) == (LINES == 449);    // positive with 400 lines
-        blank    <= !(cx < 10'd640 && cy >= 10'(TOP) && cy < 10'(TOP + 400));
+        blank    <= !(cx < 10'd640 && cy >= top && cy < top + height);
         vretrace <= cy >= 10'(VS - 4) && cy < 10'(VS + 4);
     end
 
@@ -89,9 +94,9 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     logic       fetch_tgl;
     logic [8:0] fetch_unit;
     logic [5:0] frame_cnt;
-    wire        unit_start = (p350 || p480) ? 1'b1 : gfx ? !ty[0] : scan == 4'd0;
+    wire        unit_start = single ? 1'b1 : gfx ? !ty[0] : scan == 4'd0;
     wire [8:0]  unit = gfx ? gline : {4'b0, row};
-    wire [8:0]  unit_last = p480 ? 9'd479 : p350 ? 9'd349 : gfx ? 9'd199 : 9'd24;
+    wire [8:0]  unit_last = vid_modex ? (p480 ? (single ? 9'd479 : 9'd239) : single ? 9'd399 : 9'd199) : p480 ? 9'd479 : p350 ? 9'd349 : gfx ? 9'd199 : 9'd24;
     always_ff @(posedge clk_pix) begin
         if (hx == 10'd0) begin
             if (hy == pre) begin fetch_unit <= 9'd0; fetch_tgl <= ~fetch_tgl; end
@@ -108,7 +113,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     logic [15:0] tb_wdata, cell_q;
     logic [31:0] gb_wdata, gword_q;
     wire  [6:0]  tcol = col80 ? hx[9:3] : {1'b0, hx[9:4]};
-    wire  [6:0]  gcol = planar ? (pwide ? hxp[9:3] : {1'b0, hxp[9:4]}) : g13 ? hx[9:3] : {2'b0, hx[9:5]};
+    wire  [6:0]  gcol = fourp ? (pwide || vid_modex ? hxp[9:3] : {1'b0, hxp[9:4]}) : g13 ? hx[9:3] : {2'b0, hx[9:5]};
     always_ff @(posedge clk) if (tb_we) textbuf[tb_waddr] <= tb_wdata;
     always_ff @(posedge clk) if (gb_we) gbuf[gb_waddr] <= gb_wdata;
     always_ff @(posedge clk_pix) cell_q  <= textbuf[{row[0], tcol}];
@@ -145,9 +150,9 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
         case (fst_q)
             2'd0: if (tgl_s[2] != tgl_s[1]) begin
                       lbase_q <= lbase + {7'b0, crtc_off, 1'b0};
-                      gfx_q <= gfx; seg_a_q <= g13; pl_q <= planar; buf_q <= u[0]; word_q <= '0; fst_q <= 2'd1;
-                      off_q  <= planar ? pl_off : g13 ? g13_off : gfx ? cga_off : {text_cell[14:0], 1'b0};
-                      last_q <= planar ? (pwide ? 7'd80 : 7'd40) : g13 ? 7'd79 : gfx ? 7'd19 : 7'd40;
+                      gfx_q <= gfx; seg_a_q <= g13; pl_q <= fourp; buf_q <= u[0]; word_q <= '0; fst_q <= 2'd1;
+                      off_q  <= fourp ? pl_off : g13 ? g13_off : gfx ? cga_off : {text_cell[14:0], 1'b0};
+                      last_q <= fourp ? (pwide || vid_modex ? 7'd80 : 7'd40) : g13 ? 7'd79 : gfx ? 7'd19 : 7'd40;
                   end
             2'd1: if (vf_ack) fst_q <= 2'd2;
             2'd2: if (gfx_q) begin

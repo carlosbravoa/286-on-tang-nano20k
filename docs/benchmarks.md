@@ -46,6 +46,7 @@ builds on the card as it is now:
 | Steps 1 to 25 (`9829578`), 2 runs | 94 | 227 | 108-109 | 133-135 | 67 | 94-95 |
 | Steps 1 to 27 (`2f30e93`), 2 runs | 95 | 222 | 86-87 | 92-94 | 67 | 72 |
 | Steps 1 to 29 (`28eddbf`), 2 runs | 95 | 222 | 87 | 91 | 65 | 71 |
+| The same with mode X (`fbfe2d8`) | 96 | 222 | 86 | 91 | 65 | 71 |
 
 Step 27 reads memory ahead, and a program's code is read in order as well: that is why the opcode parts gain from it.
 
