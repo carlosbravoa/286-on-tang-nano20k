@@ -22,28 +22,28 @@ EGA = {'0D': (40, 200), '0E': (80, 200), '10': (80, 350), '12': (80, 480)}
 
 # name: (source, nasm options, simulator, its options, what the text must have or None for a picture)
 TESTS = {
-    'clock':    ('clocktest', [], 'sim', ['--cycles', '30000000'], r'N20231231 2359 20240101 0000'),
-    'adlib':    ('adlibtest', [], 'sim', ['--cycles', '12000000'], r'00 C0'),
+    'clock':    ('clocktest', [], 'sim', ['--cycles', '42000000'], r'N20231231 2359 20240101 0000'),
+    'adlib':    ('adlibtest', [], 'sim', ['--cycles', '24000000'], r'00 C0'),
     'kbd':      ('kbdtest', [], 'sim', BOOT + ['--type', r'\U'], r'E0 48 E0 C8'),
     'kbdpoll':  ('kbdpoll', [], 'sim', BOOT + ['--type', 'ab'], r'1E 9E 30 B0'),
-    'move':     ('movetest', [], 'sim', ['--cycles', '12000000'], r'back from above 1 MB'),
-    'pm':       ('pmtest', [], 'sim', ['--cycles', '12000000'], r'PRBEEF55'),
-    'pmfault':  ('pmtest', ['-DFAULT'], 'sim', ['--cycles', '12000000'], r'PRBEEF55'),
+    'move':     ('movetest', [], 'sim', ['--cycles', '24000000'], r'back from above 1 MB'),
+    'pm':       ('pmtest', [], 'sim', ['--cycles', '24000000'], r'PRBEEF55'),
+    'pmfault':  ('pmtest', ['-DFAULT'], 'sim', ['--cycles', '24000000'], r'PRBEEF55'),
     'ps2':      ('ps2test', [], 'sim', BOOT + ['--type', r'\m\l\u'], r'GO2814F8 090000 080000'),
     'mouse':    ('mousetest', [], 'sim', BOOT + ['--type', r'\ma\la\ua'],
                  r'FFFF 0003 ready 0000 0154 0068 0000 0001 0154 0068 0001 0000 0154 0068 0000'),
-    'sb':       ('sbtest', [], 'simsys', ['--cycles', '20000000'], r'AA 02 01 I FF FF'),
-    'sb2':      ('sbtest2', [], 'simsys', ['--cycles', '50000000'], r'AA01B[678] 00D[BCD] 01B[678]'),
+    'sb':       ('sbtest', [], 'simsys', ['--cycles', '32000000'], r'AA 02 01 I FF FF'),
+    'sb2':      ('sbtest2', [], 'simsys', ['--cycles', '62000000'], r'AA01B[678] 00D[BCD] 01B[678]'),
     'bench':    ('bench', [], 'simsys', ['--expect', 'DONE', '--type', ' ', '--after', '1', '--cycles', '200000000'], r'DONE'),
     'monitor':  ('kbdtest', [], 'simsys', ['--cycles', '400000000'], None),
     'remote':   ('remotetest', [], 'simsys', ['--cycles', '400000000'], None),
 }
 for m in ('01', '04', '06', '13'):
-    TESTS['gfx' + m] = ('gfxtest', ['-DMODE=0x' + m], 'simsys', ['--cycles', '16000000'], None)
+    TESTS['gfx' + m] = ('gfxtest', ['-DMODE=0x' + m], 'simsys', ['--cycles', '28000000'], None)
 for m, (c, l) in EGA.items():
-    TESTS['ega' + m] = ('egatest', ['-DMODE=0x' + m, '-DCOLS=%d' % c, '-DLINES=%d' % l], 'simsys', ['--cycles', '16000000'], None)
-TESTS['egasplit'] = ('egatest', ['-DMODE=0x12', '-DCOLS=80', '-DLINES=480', '-DSPLIT=300'], 'simsys', ['--cycles', '16000000'], None)
-TESTS['egawide'] = ('egatest', ['-DMODE=0x0D', '-DCOLS=40', '-DLINES=200', '-DWIDE=21'], 'simsys', ['--cycles', '16000000'], None)
+    TESTS['ega' + m] = ('egatest', ['-DMODE=0x' + m, '-DCOLS=%d' % c, '-DLINES=%d' % l], 'simsys', ['--cycles', '28000000'], None)
+TESTS['egasplit'] = ('egatest', ['-DMODE=0x12', '-DCOLS=80', '-DLINES=480', '-DSPLIT=300'], 'simsys', ['--cycles', '28000000'], None)
+TESTS['egawide'] = ('egatest', ['-DMODE=0x0D', '-DCOLS=40', '-DLINES=200', '-DWIDE=21'], 'simsys', ['--cycles', '28000000'], None)
 PICTURES = [n for n in TESTS if n.startswith(('gfx', 'ega'))]
 
 def sh(*a, **k): return subprocess.run(a, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', **k).stdout
@@ -68,15 +68,15 @@ def monitor(name, img):
     ctl = lambda *a: sh('python3', 'tools/pc286ctl.py', '--port', pty, '--timeout', '300', *a)
     try:
         while not os.path.exists(pty): time.sleep(0.2)
-        ctl('wait', 'Booting from A:', '900', '4', '4')
+        ctl('wait', 'Booting from A:', '900', '8', '8')
         ctl('key', 'up'); ctl('type', 'a')
         ctl('poke', '7CAD', '5F')                       # the program itself: it now prints _ for a space
         ctl('key', 'f1')
-        got = ctl('screen', '5', '5').strip()
+        got = ctl('screen', '9', '9').strip()
         ctl('poke', 'B8000', '48', '1F'); got += ' ' + ctl('peek', 'B8000', '2').split(':')[1].split('  ')[0].strip()
-        ctl('poke', 'B8280', '58')                      # row 4 no longer says Booting: the reset must bring it back
-        ctl('reset'); ctl('wait', 'Booting from A:', '900', '4', '4'); ctl('key', 'f2')
-        got += ' / ' + ctl('screen', '5', '5').strip()
+        ctl('poke', 'B8500', '58')                      # row 8 no longer says Booting: the reset must bring it back
+        ctl('reset'); ctl('wait', 'Booting from A:', '900', '8', '8'); ctl('key', 'f2')
+        got += ' / ' + ctl('screen', '9', '9').strip()
     finally:
         sim.kill(); sim.wait()
         if os.path.islink(pty): os.remove(pty)
@@ -102,7 +102,7 @@ def remote(name, img):
             time.sleep(1)
         time.sleep(20)
         serve.terminate(); serve.wait(); serve = None
-        got = sh(*ctl, 'screen', '5', '5').strip()
+        got = sh(*ctl, 'screen', '9', '9').strip()
     finally:
         if serve: serve.kill()
         sim.kill(); sim.wait()
