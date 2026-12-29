@@ -32,35 +32,37 @@ are from the database in its repository. Times are in µs: less is better.
 | **This machine, steps 1 to 6** | **55** | **360** | **170** | **180** | **111** | **148** |
 | Overclocked 286, 27.2 MHz | 64 | 226 | 115 | 148 | 184 | 96 |
 | **This machine, steps 1 to 10** | **80** | **238** | **129** | **140** | **86** | **115** |
+| **This machine, branch `fast-reads` (steps 1 to 16)** | **89** | **227** | **119** | **134** | **72** | **108** |
 
 ## Clocks per instruction
 
 From `tests/mbench.asm`, one run each: 100 copies in a row, 200 times, code and data in the cache. The
 Intel column was written from memory: check it against the 80286 manual before relying on it.
 
-| Instruction | Before | Now | Intel 80286 |
-|---|---|---|---|
-| `nop` | 7 | 7 | 3 |
-| `mov`, `add` reg,reg | 4 | 4 | 2 |
-| `add` reg,imm16 | 7 | 7 | 3 |
-| `mov` reg,[si] | 11 | 11 | 5 |
-| `mov` [si],reg | 10 | **8** | 3 |
-| `add` reg,[si] | 13 | 13 | 7 |
-| `add` [si],reg | 17 | **15** | 7 |
-| `push` + `pop` | 17 | **14** | 8 |
-| `lea` reg,[bx+di+2] | 8 | 8 | 3 |
-| `shl` reg,8 | 19 | 19 | 13 |
-| `mul` reg16 | 30 | 30 | 21 |
-| `div` reg16 | 46 | 46 | 22 |
-| `call` + `ret` | 26.6 | **24.6** | about 22 |
-| `rep stosw`, per word | 7.1 | **6.1** | 3 |
-| `rep lodsw`, per word (not in the cache) | 9.4 | 9.4 | 4 |
-| `rep movsw`, per word (in the cache) | 12.2 | **10.2** | 4 |
-| `rep movsw`, per word (not in the cache) | 13.5 | **11.6** | 4 |
+| Instruction | Before | Posted writes | Steps 1 to 16 (branch) | Intel 80286 |
+|---|---|---|---|---|
+| `nop` | 7 | 7 | 4 | 3 |
+| `mov`, `add` reg,reg | 4 | 4 | 2 | 2 |
+| `add` reg,imm16 | 7 | 7 | 4 | 3 |
+| `mov` reg,[si] | 11 | 11 | 4 | 5 |
+| `mov` [si],reg | 10 | **8** | 3 | 3 |
+| `add` reg,[si] | 13 | 13 | 5 | 7 |
+| `add` [si],reg | 17 | **15** | 5 | 7 |
+| `push` + `pop` | 17 | **14** | 4 | 8 |
+| `lea` reg,[bx+di+2] | 8 | 8 | 4 | 3 |
+| `shl` reg,8 | 19 | 19 | 15 | 13 |
+| `mul` reg16 | 30 | 30 | 14 | 21 |
+| `div` reg16 | 46 | 46 | 29 | 22 |
+| `call` + `ret` | 26.6 | **24.6** | 11.5 | about 22 |
+| `rep stosw`, per word | 7.1 | **6.1** | 3 | 3 |
+| `rep lodsw`, per word (not in the cache) | 9.4 | 9.4 | - | 4 |
+| `rep movsw`, per word (in the cache) | 12.2 | **10.2** | 5 | 4 |
+| `rep movsw`, per word (not in the cache) | 13.5 | **11.6** | - | 4 |
 
 The memory is not the main limit: a cache miss costs about 10 clocks, and block copies are
 nearly as slow from the cache. The clocks go in the CPU core, most of all in memory
-instructions and the repeated string ones.
+instructions and the repeated string ones. This paragraph is about the first two columns: with steps 1
+to 16 of [optimizations.md](optimizations.md) many instructions take Intel's clocks or fewer.
 
 ## Throughput
 

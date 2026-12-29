@@ -848,7 +848,7 @@
 -    logic request_fault=0;
 -    spk286_operand dut(.*);
 +    logic request_fault=0; logic post_ok=0, memory_posted;
-+    spk286_operand dut(.memory_try(), .*);
++    spk286_operand dut(.memory_try(), .waited_done(), .post_checked(1'b0), .*);
      spk286_registers storage(
          .clk(clk),.reset(reset),.read_a_index(3'd0),.read_b_index(3'd0),
          .loadall_commit_en(1'b0),.loadall_gpr(128'd0),.loadall_ip(16'd0),.loadall_flags(16'd0),
@@ -901,7 +901,7 @@
 -    logic request_fault = 0;
 -    spk286_operand dut (.*);
 +    logic request_fault = 0; logic post_ok=0, memory_posted;
-+    spk286_operand dut (.memory_try(), .*);
++    spk286_operand dut (.memory_try(), .waited_done(), .post_checked(1'b0), .*);
  
      task automatic check(input logic condition, input string message);
          checks=checks+1;

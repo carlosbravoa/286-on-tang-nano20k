@@ -133,6 +133,14 @@ choice of the fault vector still uses `service_segment`.
 `spk286_operand.sv`: `done` also in the clock in which the BIU takes a posted write, instead of a clock later
 through `checked_q`. The parameter `SAME_CLOCK_WRITES` turns it off.
 
+## Shorter checks for a write: `write-checks.patch`
+
+- `posted_write_checked` (`spk286.sv`): range and segment type per segment in parallel, one late choice. It may say no
+  to a good write, never yes to a bad one: `spk286_operand.sv` uses it only for `done`, and the write itself
+  still goes through all the checks.
+- `waited_done`: `done` without that term, for reads, descriptors, gates and other accesses that are never posted.
+- The stack range is compared for each possible offset before the choice between them.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

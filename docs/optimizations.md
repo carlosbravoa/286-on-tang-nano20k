@@ -39,11 +39,12 @@ a reset.
 | 9. Rare checks in two clocks | main | TIMING | 80, with step 10 | no |
 | 10. Overlapped start | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
 | 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
-| 12. Two instruction bytes at once | branch `fast-reads` | TIMING | not measured yet | no |
-| 13. Fetched words straight to the decoder | branch `fast-reads` | TIMING | not measured yet | no |
-| 14. Conditional jumps not taken | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | 2 clocks, 3 on the chip |
-| 15. Two more rare checks | branch `fast-reads` | TIMING | not measured yet | no |
-| 16. Writes in one clock | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | not measured yet | `add` [si],reg takes 5 clocks, 7 on the chip |
+| 12. Two instruction bytes at once | branch `fast-reads` | TIMING | 89, with step 16 | no |
+| 13. Fetched words straight to the decoder | branch `fast-reads` | TIMING | 89, with step 16 | no |
+| 14. Conditional jumps not taken | branch `fast-reads` | TIMING, **OUT OF SPEC** | 89, with step 16 | 2 clocks, 3 on the chip |
+| 15. Two more rare checks | branch `fast-reads` | TIMING | 89, with step 16 | no |
+| 16. Writes in one clock | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
+| 17. Shorter checks for a write | branch `fast-reads` | TIMING | same clocks | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -385,18 +386,31 @@ of SPK286's unit tests look for the write in the clock in which the instruction 
 signal that is gone; they run with `SAME_CLOCK_WRITES` at 0. Six of them were also run with the step
 on, waiting for the write to end, and passed.
 
+## 17. Shorter checks for a write: `write-checks.patch`
+
+**TIMING.** Branch `fast-reads`.
+
+For the FPGA tools: with step 16 one of the two builds had only 0.18 ns to spare, all of it in the
+checks in front of the end of a write. Those checks are now made for every segment and
+every stack offset at the same time, and only the choice comes late. What is never a posted write no
+longer waits for them. If the short check cannot tell, the write ends a clock later, as in step 1: so do the
+parameters that a call gate copies to an inner stack. The full checks still decide whether
+anything is written, and the faults are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | no | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no | no | no | no | no |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | no | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | no | no | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

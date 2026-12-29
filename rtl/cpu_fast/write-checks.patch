@@ -1,0 +1,301 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -49,6 +49,9 @@
+     output logic stack_request,
+     output logic stack_select,  // stack_request, or it would be but for a fault: for the address only
+     output logic [15:0] stack_offset,
++    // The offsets it is chosen from.
++    output logic stack_push, stack_special,
++    output logic [15:0] stack_pop_offset, stack_push_offset, stack_special_offset,
+     input logic [15:0] architectural_ip, stack_pointer, count_value,
+     input logic push_enabled, push_return_ip, branch_taken, decrement_count,
+     output logic redirect_request,
+@@ -56,6 +59,7 @@
+     input logic redirect_ready,
+     output logic [15:0] operand_write_data,
+     input  logic operand_done,
++    input  logic operand_waited_done,  // for what is never a posted write
+     // The ROM's flags for the current word (MC_FLAG_*). The task-skip
+     // terms gate allowed, so they read these instead of comparing operation.
+     input  logic [spk286_microcode_pkg::MC_FLAG_WIDTH-1:0] operation_flags,
+@@ -241,7 +245,7 @@
+     // READ_STRING_MOVE is the read of MOVS; it steps DI in the clock in which
+     // it completes, when the source address is no longer needed.
+     assign string_move_read = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_MOVE && address_override;
+-    assign string_move_step = string_move_read && operand_done;
++    assign string_move_step = string_move_read && operand_waited_done;
+     assign string_step_dest = string_move_step || (allowed && operation == spk286_microcode_pkg::MC_STEP_STRING_DEST);
+     assign string_index_write = string_step_source || string_step_dest;
+     assign string_index = string_step_source ? register_state[96 +: 16] : register_state[112 +: 16];
+@@ -363,10 +367,12 @@
+     assign iret_outer_data_select = operation == spk286_microcode_pkg::MC_IRET_OUTER_FRAME &&
+                                     iret_outer_required && iret_outer_phase_q < 2'd2;
+     assign frame_address_data_select = operation == spk286_microcode_pkg::MC_READ_STACK_ADDRESS_TMP0 && frame_address_valid_q;
+-    assign stack_offset = call_parameter_read_data_select ? call_parameter_source_sp_q :
+-                          call_parameter_write_data_select ? call_parameter_write_offset :
+-                          iret_outer_data_select ? iret_outer_stack_offset :
+-                          frame_address_data_select ? frame_address_q : stack_native_offset;
++    assign stack_special = call_parameter_read_data_select || call_parameter_write_data_select ||
++                           iret_outer_data_select || frame_address_data_select;
++    assign stack_special_offset = call_parameter_read_data_select ? call_parameter_source_sp_q :
++                                  call_parameter_write_data_select ? call_parameter_write_offset :
++                                  iret_outer_data_select ? iret_outer_stack_offset : frame_address_q;
++    assign stack_offset = stack_special ? stack_special_offset : stack_native_offset;
+ 
+     logic [15:0] tmp0_q, tmp1_q, tmp2_q, flags_q, flags_mask_q;
+     logic system_active_q;
+@@ -502,12 +508,12 @@
+                                // Intel leaves byte six undefined; use the
+                                // 286 FF convention used by OS/2 and 86Box.
+                                {8'hFF, system_selected_base[23:16]};
+-    assign protected_msw_load_en = task_commit_tr_write || (system_msw_load && system_operand_done) || clts_commit;
++    assign protected_msw_load_en = task_commit_tr_write || (system_msw_load && system_operand_request && operand_waited_done) || clts_commit;
+     assign protected_msw_load_data = task_commit_tr_write ? (protected_msw | 16'h0008) :
+                                      clts_commit ? (protected_msw & 16'hFFF7) : operand_read_data;
+     assign protected_msw_load_mask = task_commit_tr_write ? 16'h0008 : clts_commit ? 16'h0008 : 16'h000F;
+-    assign protected_gdtr_load_en = system_table_load && system_operand_done && system_index_q == 2'd2 && system_is_gdtr;
+-    assign protected_idtr_load_en = system_table_load && system_operand_done && system_index_q == 2'd2 && !system_is_gdtr;
++    assign protected_gdtr_load_en = system_table_load && system_operand_request && operand_waited_done && system_index_q == 2'd2 && system_is_gdtr;
++    assign protected_idtr_load_en = system_table_load && system_operand_request && operand_waited_done && system_index_q == 2'd2 && !system_is_gdtr;
+     assign protected_gdtr_load_limit = system_limit_q;
+     assign protected_idtr_load_limit = system_limit_q;
+     assign protected_gdtr_load_base = {((system_index_q == 2'd2) ? operand_read_data[7:0] : system_base_q[23:16]), system_base_q[15:0]};
+@@ -917,7 +923,7 @@
+                                 (!protected_tr_valid || !protected_tr_present || call_gate_target_dpl_q > 2'd2 ||
+                                  ({1'b0, call_tss_phase_offset} + 17'd3 > {1'b0, protected_tr_limit}));
+     assign call_tss_active_q = call_tss_active_state_q;
+-    assign call_tss_operand_done = call_tss_active_q && operand_done;
++    assign call_tss_operand_done = call_tss_active_q && operand_waited_done;
+     logic descriptor_segment_access_valid;
+     assign descriptor_segment_access_valid = (descriptor_valid && descriptor_reserved_valid &&
+                                                (segment_index == 2'd2 ?
+@@ -937,7 +943,7 @@
+     assign descriptor_result_data = descriptor_load_access ? {descriptor_access_rights, 8'h00} : descriptor_limit;
+     assign descriptor_result_write = descriptor_active_q && descriptor_operand_done && descriptor_phase_q == 3'd3 &&
+                                      descriptor_inspect_operation && descriptor_inspect_success_live;
+-    assign descriptor_operand_done = descriptor_active_q && operand_done;
++    assign descriptor_operand_done = descriptor_active_q && operand_waited_done;
+     assign descriptor_cs_offset_fault = (cs_validation_operation || call_gate_cs_validation_operation || iret_cs_validation_operation) && descriptor_operand_done &&
+                                        descriptor_phase_q == 3'd3 && descriptor_cs_candidate_success_live &&
+                                        ({1'b0, tmp0_q} > {1'b0, descriptor_limit});
+@@ -980,7 +986,7 @@
+     assign event_vector_limit_fault = event_gate_operation && !protected_msw[0] &&
+                                       ({7'd0, event_vector, 2'b00} + 17'd3 > {1'b0, protected_idtr_limit});
+     assign event_gate_pre_fault = event_gate_limit_fault || event_vector_limit_fault;
+-    assign event_gate_operand_done = event_gate_active_q && operand_done;
++    assign event_gate_operand_done = event_gate_active_q && operand_waited_done;
+     assign event_gate_high_word_valid = event_gate_unused_segment ||
+                                        ((event_gate_operand_done && event_gate_phase_q == 3'd3) ?
+                                         (memory_read_data == 16'h0000) : (event_gate_word3_q == 16'h0000));
+@@ -1308,10 +1314,13 @@
+     assign constant_one = allowed && operation == spk286_microcode_pkg::MC_CONST_ONE_TMP1;
+     logic read_event_flags, read_event_cs, read_event_ip, vector_ip, vector_cs;
+     logic commit_context, ack_operation, request_event, halt_operation, iret_commit, iret_outer_sp_commit, retf_outer_sp_commit, call_gate_sp_commit;
++    assign stack_push = push_transfer || push_event_error_transfer || call_gate_stack_write;
++    assign stack_pop_offset = stack_cursor_valid_q ? stack_cursor_q : stack_pointer;
++    assign stack_push_offset = stack_pop_offset - 16'd2;
+     spk286_stack stack_service (
+         .request(push_transfer || push_event_error_transfer || pop_operation || call_gate_stack_write),
+-        .push(push_transfer || push_event_error_transfer || call_gate_stack_write), .adjust(adjust_stack), .operand_done(operand_done),
+-        .sp(stack_cursor_valid_q ? stack_cursor_q : stack_pointer), .adjustment(tmp1_q), .offset(stack_native_offset), .next_sp(stack_next_sp), .write_sp(stack_write_sp)
++        .push(stack_push), .adjust(adjust_stack), .operand_done(operand_done),
++        .operand_waited_done(operand_waited_done), .sp(stack_pop_offset), .adjustment(tmp1_q), .offset(stack_native_offset), .next_sp(stack_next_sp), .write_sp(stack_write_sp)
+     );
+     logic push_direct;  // its data is IP or the instruction's register, not TMP0
+     assign push_direct = operation == spk286_microcode_pkg::MC_PUSH_DST16;
+@@ -1324,7 +1333,7 @@
+     // the fault follows next cycle.  Event frames were not measured on the
+     // chip and keep the old path.
+     assign real_push_wrap = push_transfer && !protected_msw[0] && !stack_cursor_valid_q && !event_active &&
+-                            stack_native_offset == 16'hFFFF && !real_push_wrap_q;
++                            stack_pop_offset == 16'h0001 && !real_push_wrap_q;
+     always_ff @(posedge clk) begin
+         if (reset || cancel || start || chain || !push_operation) real_push_wrap_q <= 1'b0;
+         else if (real_push_wrap) real_push_wrap_q <= 1'b1;
+@@ -1341,7 +1350,7 @@
+         else if (allowed) iret_outer_checked_q <= iret_outer_frame_operation && iret_outer_required && !operation_done;
+     end
+     assign iret_outer_pop = iret_outer_frame_operation && iret_outer_required && iret_outer_checked_q && iret_outer_phase_q < 2'd2;
+-    assign iret_outer_pop_done = iret_outer_pop && operand_done;
++    assign iret_outer_pop_done = iret_outer_pop && operand_waited_done;
+     // Count in words before widening: 4 base words, up to 31 parameters,
+     // and up to 2 event words. Keep the final byte arithmetic at 17 bits.
+     assign call_gate_frame_words = {1'b0, call_gate_parameter_count_q} +
+@@ -1409,7 +1418,7 @@
+                                  call_parameter_active_q && call_parameter_phase_q == 2'd0;
+     assign call_parameter_write = copy_call_parameters && call_gate_outer_required &&
+                                   call_parameter_active_q && call_parameter_phase_q == 2'd1;
+-    assign call_parameter_read_done = call_parameter_read && operand_done;
++    assign call_parameter_read_done = call_parameter_read && operand_waited_done;
+     assign call_parameter_write_done = call_parameter_write && operand_done;
+     assign call_parameter_operation_done = copy_call_parameters &&
+                                            (!call_gate_outer_required || call_gate_parameter_count_q == 5'd0 ||
+@@ -1758,7 +1767,7 @@
+                             (allowed && (operation == spk286_microcode_pkg::MC_VALIDATE_CS || operation == spk286_microcode_pkg::MC_VALIDATE_CALL_GATE ||
+                                          operation == spk286_microcode_pkg::MC_VALIDATE_CALL_CS || operation == spk286_microcode_pkg::MC_VALIDATE_CALL_SS || operation == spk286_microcode_pkg::MC_VALIDATE_IRET_CS ||
+                                          operation == spk286_microcode_pkg::MC_VALIDATE_IRET_SS) && !protected_msw[0]) ||
+-                            (iret_outer_frame_operation && (!iret_outer_required || (iret_outer_phase_q == 2'd1 && operand_done))) ||
++                            (iret_outer_frame_operation && (!iret_outer_required || (iret_outer_phase_q == 2'd1 && operand_waited_done))) ||
+                             (operation == spk286_microcode_pkg::MC_ADD_ALLOCATION_SP && iret_outer_required) ||
+                             ((operand_request && operand_done) && !system_operand_request && !descriptor_active_q && !event_gate_active_q &&
+                              !iret_outer_frame_operation && !call_tss_active_q && !call_gate_stack_write && !copy_call_parameters);
+@@ -2227,7 +2236,7 @@
+                     tmp1_q <= {{8{byte_data[7]}}, byte_data}; temporary_valid_q[1] <= 1'b1;
+                 end
+             end
+-            if (read_operand && operand_done) begin
++            if (read_operand && operand_waited_done) begin
+                 if (call_tss_operand_done) begin
+                     // The TSS service owns SPn/SSn; these reads must not
+                     // overwrite the instruction temporaries.
+--- a/rtl/spk286_operand.sv
++++ b/rtl/spk286_operand.sv
+@@ -20,6 +20,7 @@
+     input  logic request_valid, request_fault, request_write, request_check, request_byte, select_rm,
+     input  logic [15:0] write_data,
+     output logic done, unlimited_memory_done,
++    output logic waited_done,  // done, without a posted write in its own clock
+     output logic [15:0] read_data,
+     input  logic [127:0] register_state,
+     input  logic [2:0] reg_index, rm_index,
+@@ -27,6 +28,9 @@
+     input  logic [23:0] physical_address,
+     input  logic [15:0] offset, segment_limit,
+     input  logic segment_expand_down, parallel_within_limit,
++    // A shorter form of the checks for a posted write. It may say no to a good
++    // write, which then completes a clock later; never yes to a bad one.
++    input  logic post_checked,
+     output logic blocked,
+     output logic gpr_write_en, gpr_write_byte,
+     output logic [2:0] gpr_write_index,
+@@ -69,8 +73,9 @@
+                          ((!pending_q && !checked_q && !request_check && within_limit && !memory_request_ready) ||
+                           (pending_q && !memory_response_valid));
+     // A register check completes like any register access.
+-    assign done = present && ((!is_memory && !pending_q) || (pending_q && memory_response_valid) || checked_q ||
+-                              (SAME_CLOCK_POST && memory_posted && memory_request && memory_request_ready));
++    assign waited_done = present && ((!is_memory && !pending_q) || (pending_q && memory_response_valid) || checked_q);
++    assign done = waited_done ||
++                  (SAME_CLOCK_POST && memory_try && memory_posted && post_checked && memory_request_ready);
+     // Completion predicate for a valid memory request with unlimited range.
+     // The caller must establish request_valid, is_memory and within_limit.
+     // Retain cancellation, blocking and the existing pending/response handshake.
+--- a/rtl/spk286_stack.sv
++++ b/rtl/spk286_stack.sv
+@@ -2,12 +2,12 @@
+ // Stack address and SP commit service. Physical transfers belong to the operand/BIU.
+ `timescale 1ns/1ps
+ module spk286_stack (
+-    input logic request, push, adjust, operand_done,
++    input logic request, push, adjust, operand_done, operand_waited_done,
+     input logic [15:0] sp, adjustment,
+     output logic [15:0] offset, next_sp,
+     output logic write_sp
+ );
+     assign offset = push ? sp - 16'd2 : sp;
+     assign next_sp = sp + (adjust ? adjustment : (push ? 16'hFFFE : 16'd2));
+-    assign write_sp = adjust || (request && operand_done);
++    assign write_sp = adjust || (request && (push ? operand_done : operand_waited_done));
+ endmodule
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -217,6 +217,9 @@
+     logic [15:0] address_offset;
+     logic operand_request, operand_write, operand_select_rm, operand_done, operand_byte;
+     logic unlimited_memory_done, executor_operand_done;
++    logic operand_waited_done, executor_operand_waited_done;
++    logic stack_push, stack_special, posted_write_checked;
++    logic [15:0] stack_pop_offset, stack_push_offset, stack_special_offset;
+     logic [15:0] operand_write_data, operand_read_data, executor_operand_read_data;
+     logic operand_gpr_write_en, operand_gpr_write_byte;
+     logic [2:0] operand_gpr_write_index;
+@@ -513,6 +516,9 @@
+     (* keep *) logic [3:0] operand_regular_ranges, operand_vector_ranges;
+     (* keep *) logic [3:0] operand_system_word0, operand_system_word1, operand_system_word2;
+     logic parallel_operand_within_limit;
++    // A write that passes all checks, for each segment.
++    logic [3:0] segment_write_ok, posted_address_ok, posted_regular_ok;
++    logic posted_push_ok;
+     logic [2:0] parallel_system_cache_fault;
+     genvar operand_cache_index;
+     generate
+@@ -523,14 +529,25 @@
+         wire cache_expand_down = protected_msw[0] &&
+             !protected_segment_access[operand_cache_index*8+3] &&
+             protected_segment_access[operand_cache_index*8+2];
++        assign segment_write_ok[operand_cache_index] =
++            !(protected_msw[0] && protected_segment_protected[operand_cache_index]) ||
++            (protected_segment_valid[operand_cache_index] && protected_segment_present[operand_cache_index] &&
++             !protected_segment_access[operand_cache_index*8+3] && protected_segment_access[operand_cache_index*8+1]);
++        assign posted_address_ok[operand_cache_index] = operand_address_ranges[operand_cache_index] && segment_write_ok[operand_cache_index];
++        assign posted_regular_ok[operand_cache_index] = operand_regular_ranges[operand_cache_index] && segment_write_ok[operand_cache_index];
+         assign operand_io_ranges[operand_cache_index] =
+             !protected_range_exceeded(16'd0, cache_limit, cache_expand_down, operand_byte);
+         assign operand_address_ranges[operand_cache_index] =
+             !protected_range_exceeded(address_offset, cache_limit, cache_expand_down, operand_byte);
+         // A stack access is always in SS.
+         if (operand_cache_index == 2) begin : g_stack
+-            assign operand_stack_range =
+-                !protected_range_exceeded(stack_offset, cache_limit, cache_expand_down, operand_byte);
++            // Each offset is compared before the choice between them.
++            wire special_range = !protected_range_exceeded(stack_special_offset, cache_limit, cache_expand_down, operand_byte);
++            wire pop_range = !protected_range_exceeded(stack_pop_offset, cache_limit, cache_expand_down, operand_byte);
++            (* keep *) wire push_range;
++            assign push_range = !protected_range_exceeded(stack_push_offset, cache_limit, cache_expand_down, operand_byte);
++            assign operand_stack_range = stack_special ? special_range : stack_push ? push_range : pop_range;
++            assign posted_push_ok = push_range && segment_write_ok[operand_cache_index];
+         end
+         assign operand_regular_ranges[operand_cache_index] =
+             !protected_range_exceeded(operand_offset, cache_limit, cache_expand_down, operand_byte);
+@@ -560,6 +577,13 @@
+         address_override && !stack_select ? operand_address_ranges[unstacked_segment] :
+         stack_select ? operand_stack_range :
+         operand_regular_ranges[unstacked_segment];
++    // The same checks as protected_access_fault and the range, with one late
++    // choice, for a posted write (post_ok leaves out the other kinds). Writes
++    // to the stack that are no plain push, and those to the new stack of a
++    // call gate, are not marked and complete a clock later.
++    assign posted_write_checked = execute_enable && !protected_call_stack_access &&
++        (stack_select ? stack_push && posted_push_ok :
++         address_override ? posted_address_ok[unstacked_segment] : posted_regular_ok[unstacked_segment]);
+     assign parallel_system_cache_fault = {operand_system_word2[data_segment],
+                                           operand_system_word1[data_segment],
+                                           operand_system_word0[data_segment]};
+@@ -1003,6 +1027,8 @@
+     // Remove that redundant late qualification from descriptor/event responses.
+     assign executor_operand_done = (protected_descriptor_access || protected_tss_access || protected_event_access) ?
+                                    unlimited_memory_done : operand_done;
++    assign executor_operand_waited_done = (protected_descriptor_access || protected_tss_access || protected_event_access) ?
++                                          unlimited_memory_done : operand_waited_done;
+     spk286_micro_executor #(
+         .USE_PARALLEL_SYSTEM_LIMIT(1'b1)
+     ) micro_executor (
+@@ -1020,10 +1046,12 @@
+         .decode_byte_ready(operand_byte_ready), .operand_request(operand_request),
+         .operand_write(operand_write), .operand_byte(operand_byte), .operand_select_rm(operand_select_rm), .operand_check(operand_check),
+         .stack_request(stack_request), .stack_select(stack_select), .stack_offset(stack_offset),
++        .stack_push(stack_push), .stack_special(stack_special), .stack_pop_offset(stack_pop_offset),
++        .stack_push_offset(stack_push_offset), .stack_special_offset(stack_special_offset),
+         .architectural_ip(debug_ip), .stack_pointer(register_state[64 +: 16]), .count_value(register_state[16 +: 16]),
+         .push_enabled(event_active || push_enabled), .push_return_ip(!event_active && push_return_ip), .branch_taken(branch_taken), .decrement_count(decrement_count),
+         .redirect_request(internal_redirect), .redirect_target(internal_target), .redirect_ready(1'b1),
+-        .operand_write_data(operand_write_data), .operand_done(executor_operand_done),
++        .operand_write_data(operand_write_data), .operand_done(executor_operand_done), .operand_waited_done(executor_operand_waited_done),
+         .operand_gpr_write_byte(operand_gpr_write_byte), .operand_read_data(executor_operand_read_data), .operand_gpr_write_en(operand_gpr_write_en),
+         .memory_read_data(memory_read_data),
+         .operation_flags(micro_flags),
+@@ -1181,12 +1209,12 @@
+         .SAME_CLOCK_POST(POSTED_WRITES && SAME_CLOCK_WRITES),
+         .USE_PARALLEL_RANGE(1'b1)
+     ) operand (
+-        .parallel_within_limit(parallel_operand_within_limit),
++        .parallel_within_limit(parallel_operand_within_limit), .post_checked(posted_write_checked),
+         .post_ok(POSTED_WRITES && !bus_lock && !io_transfer && !protected_descriptor_access && !protected_tss_access && !protected_event_access && !vector_request),
+         .memory_posted(operand_memory_posted),
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .request_valid(operand_request), .request_fault(protected_access_fault),
+         .request_byte(operand_byte), .request_write(operand_write), .request_check(operand_check), .select_rm(operand_select_rm), .write_data(operand_write_data),
+-        .done(operand_done), .unlimited_memory_done(unlimited_memory_done), .read_data(operand_read_data), .register_state(register_state),
++        .done(operand_done), .waited_done(operand_waited_done), .unlimited_memory_done(unlimited_memory_done), .read_data(operand_read_data), .register_state(register_state),
+         .reg_index(operand_reg), .rm_index(operand_rm), .register_direct(operand_register_direct && !protected_descriptor_access && !protected_tss_access && !protected_call_stack_access && !protected_event_access && !address_override && !stack_request && !vector_request && !io_transfer),
+         .physical_address(operand_physical_address),
+         .offset((protected_event_access || protected_descriptor_access || protected_tss_access || protected_call_stack_access) ? 16'd0 : service_offset), .segment_limit((protected_event_access || protected_descriptor_access || protected_tss_access || protected_call_stack_access) ? 16'hFFFF : (vector_request ? 16'hFFFF : segment_limit)),
