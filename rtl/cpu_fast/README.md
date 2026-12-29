@@ -180,6 +180,24 @@ the one-bit shift go in place of the ALU's (`shift_one` in `spk286_alu_decode.sv
 `spk286_operand_decode.sv`) the decode of a register form is done with its ModR/M byte. It is only for sequences whose
 next operation changes nothing: an invalid ModR/M is seen a clock later.
 
+## Operands read during the decode: `early-operands.patch`
+
+`DECODE_DISPATCH` (it was `DECODE_GROUP3`) is the decode and the dispatch of a group. `DECODE_MODRM_EARLY` ends with
+the last byte of the ModR/M and its displacement (`bytes_end`); the address is worked out in the next clock
+(`resolving_q`), so the next operation must not use it. `DECODE_MODRM_SEG` and `DECODE_EXCHANGE8/16` end with the ModR/M
+byte of a register form, and an exchange reads REG there. `READ_EXCHANGE` reads both registers of opcodes 90h-97h,
+`STORE_SEG_RM16` stores a segment register without a temporary.
+`WRITE_SEG16_TMP0` can now be the last operation of an instruction. A load that fails its checks must therefore not
+report that it is done: the instruction would retire in the clock of its fault, and an interrupt that waits would
+take the place of the fault.
+
+## Fewer steps in string instructions: `string-steps.patch`
+
+`WRITE_STRING_REPEAT` is `WRITE_STRING_TMP0` and `BRANCH_REPEAT_CONTINUE`: the test is made in the clock in which the
+store is done. If the store counts CX in that same clock, the count is still to come (`count_spent`).
+`STEP_STRING_STORE` reads the accumulator and steps DI. Without a repeat prefix `start_entry` (`spk286.sv`) begins
+behind `BRANCH_REPEAT_EMPTY`; the compiler checks that it is the first operation.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

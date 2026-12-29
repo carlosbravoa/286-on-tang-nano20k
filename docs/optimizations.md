@@ -51,6 +51,8 @@ a reset.
 | 21. Two quotient bits per clock | main | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
 | 22. Shorter test for events at a start | main | none: same clocks | same clocks | no |
 | 23. One-bit shifts and constants | `fast-reads` | TIMING, **OUT OF SPEC** | `shl r,1` 8 -> 2 clocks | `shl m,1` takes 5 clocks, 7 on the chip |
+| 24. Operands read during the decode | `fast-reads` | TIMING, **OUT OF SPEC** | `mov sreg,r` 6 -> 4 clocks, `mov m,imm` 4 -> 3 | `inc m` takes 6 clocks, 7 on the chip |
+| 25. Fewer steps in string instructions | `fast-reads` | TIMING, **OUT OF SPEC** | `rep movsw` 5 -> 4 clocks per word, `rep stosw` 3 -> 2 | `rep stosw` takes 2 clocks per word, 3 on the chip |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -484,20 +486,68 @@ These instructions took more clocks than on a real 80286. Clocks in the simulato
 A shift by one no longer goes to the shifter, which works a bit per clock: it is done next to the ALU, in the clock
 in which the operand is read. A register form has no address to work out, so its decode ends with its ModR/M byte.
 
-**Out of spec:** a real 80286 takes 7 clocks for a shift of memory by one.
+**Out of spec:** a real 80286 takes 7 clocks for a shift of memory by one, and a clock more than this core
+for `push` of a constant.
+
+## 24. Operands read during the decode: `early-operands.patch`
+
+**TIMING, OUT OF SPEC.** In the branch `fast-reads`.
+
+The decode of more instructions does part of what follows it: it reads both registers of an exchange, goes on to the
+instruction of a group, and leaves the address to be worked out while a constant is fetched. Clocks in the
+simulator, every access a hit in the cache:
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `mov` segment register, register (real mode) | 6 | 4 | 2 |
+| `mov` register, segment register | 4 | 2 | 2 |
+| `mov` memory, constant | 4 | 3 | 3 |
+| `xchg` register, register | 6 | 4 | 3 |
+| `xchg ax`, register; `nop` | 4 | 3 | 3 |
+| `xchg` register, memory | 9 | 8 | 5 |
+| `push` memory | 12 | 11 | 8 |
+| `inc`, `neg` memory | 7 | 6 | 7 |
+| `cmp` memory, constant | 6 | 5 | 6 |
+
+The second reviewer found an error in the first version of this step that no test had shown: a segment register loaded
+with a bad selector in protected mode could lose its exception if an interrupt was waiting. It is corrected, and
+`tests/cputrace/segments.py` was added for it: it found the error in 6 programs of 6.
+
+**Out of spec:** `inc`, `dec`, `neg` and `not` of memory, `cmp` of memory with a constant, `mul` reg8 and `push` of a segment
+register take a clock less than on a real 80286.
+
+## 25. Fewer steps in string instructions: `string-steps.patch`
+
+**TIMING, OUT OF SPEC.** In the branch `fast-reads`.
+
+The store of `movs`, `stos` and `ins` is also the test for the end of the repeat, and without a repeat prefix the test
+for CX = 0 at the beginning is left out. Clocks in the simulator, every access a hit in the cache:
+
+| | Before | After | Intel 80286 |
+|---|---|---|---|
+| `rep movsw`, per word | 5 | 4 | 4 |
+| `rep stosw`, per word | 3 | 2 | 3 |
+| `movs` | 6 | 4 | 5 |
+| `stos` | 5 | 2 | 3 |
+| `lods` | 6 | 5 | 5 |
+| `scasb`, `cmpsb` | 8, 9 | 7, 8 | 7, 8 |
+
+On the board a long fill still takes the time that the SDRAM needs, 4 clocks per word (step 5).
+
+**Out of spec:** `rep stosw`, `movs` and `stos` take a clock less than on a real 80286.
 
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | not built yet |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | not yet |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | not yet |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | not yet |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass | with 25 | pass |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | not built yet | not built yet | not built yet |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | not yet | not yet | not yet |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | not yet | not yet | not yet |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | not yet | not yet | not yet |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

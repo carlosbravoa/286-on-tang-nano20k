@@ -1,0 +1,324 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -51,6 +51,8 @@
+     input  logic shift_one,             // the instruction shifts by one
+     input  logic unary_group,           // it is of group 3 (F6, F7)
+     output logic direct_ends,           // the decode of a register form needs no more than its ModR/M
++    output logic bytes_end,             // that of any form no more than its bytes
++    input  logic dispatch_valid,
+     output logic operand_request, operand_write, operand_select_rm, operand_check, operand_byte,
+     output logic stack_request,
+     // The micro-operation is one that uses the stack, or a string element. Only
+@@ -435,7 +437,8 @@
+     assign adjust_complete = adjust_request && adjust_valid;
+     assign check_arithmetic = allowed && operation == spk286_microcode_pkg::MC_CHECK_ARITHMETIC;
+     assign arithmetic_fault = check_arithmetic && arithmetic_fault_q;
+-    logic read_segment;
++    logic read_segment, store_segment;
++    assign store_segment = operation == spk286_microcode_pkg::MC_STORE_SEG_RM16;
+     assign read_segment = allowed && operation == spk286_microcode_pkg::MC_READ_SEG16_TMP0;
+     assign segment_write = allowed && operation == spk286_microcode_pkg::MC_WRITE_SEG16_TMP0 &&
+                            temporary_valid_q[0] && !protected_msw[0];
+@@ -1071,8 +1074,8 @@
+                                       descriptor_segment_null_commit ||
+                                       (descriptor_operand_done && descriptor_phase_q == 3'd3 && segment_reload_operation &&
+                                        descriptor_segment_success_live && descriptor_unused_accessed) ||
+-                                       (descriptor_operand_done && descriptor_phase_q == 3'd3 && segment_reload_operation &&
+-                                        !descriptor_segment_success_live) ||
++                                      // Not one that fails: it can be the last of its instruction, which
++                                      // must not retire with the fault. The fault cancels it.
+                                       (descriptor_operand_done && descriptor_phase_q == 3'd4 && segment_reload_operation && descriptor_success_q) ||
+                                       (descriptor_operand_done && descriptor_phase_q == 3'd3 && call_gate_validation_operation &&
+                                         !task_gate_target_begin &&
+@@ -1276,13 +1279,18 @@
+     logic constant_zero, constant_ones;
+     assign constant_zero = allowed && operation == spk286_microcode_pkg::MC_CONST_ZERO_TMP1;
+     assign constant_ones = allowed && operation == spk286_microcode_pkg::MC_CONST_ONES_TMP1;
+-    assign dispatch_request = allowed && operation == spk286_microcode_pkg::MC_DISPATCH_DECODED;
++    logic group_decode, register_pending_q;
++    assign group_decode = operation == spk286_microcode_pkg::MC_DECODE_DISPATCH;
++    // A group that has no such instruction does not dispatch: it is refused.
++    logic group_dispatch;
++    assign group_dispatch = allowed && group_decode && decode_done && dispatch_valid && !register_pending_q;
++    assign dispatch_request = group_dispatch || (allowed && operation == spk286_microcode_pkg::MC_DISPATCH_DECODED);
+     logic alu_direct, result_flags;
+     logic [15:0] result_value;
+     logic load_word, load_byte, load_direct, load_destination, load_ea;
+     logic read_ea, read_target, move_source, write_reg_tmp1, set_address, add_base;
+     assign read_ea = allowed && operation == spk286_microcode_pkg::MC_READ_EA;
+-    assign read_target = allowed && operation == spk286_microcode_pkg::MC_READ_TARGET16_TMP1;
++    assign read_target = allowed && (operation == spk286_microcode_pkg::MC_READ_TARGET16_TMP1 || operation == spk286_microcode_pkg::MC_READ_EXCHANGE);
+     assign move_source = allowed && operation == spk286_microcode_pkg::MC_MOVE_SOURCE16_TMP1 && temporary_valid_q[1];
+     assign write_reg_tmp1 = (operation == spk286_microcode_pkg::MC_WRITE_REG8_TMP1 || operation == spk286_microcode_pkg::MC_WRITE_REG16_TMP1) && temporary_valid_q[1];
+     assign set_address = allowed && operation == spk286_microcode_pkg::MC_SET_ADDRESS_TMP1 && temporary_valid_q[1];
+@@ -1584,9 +1592,9 @@
+     // Capture both register operands before the execution stage. Memory forms
+     // still use the original operand service and explicit microcode fallback.
+     logic register_decode, register_alu, register_byte, register_destination_rm;
+-    logic unary_register, unary_direct, group_decode, capture_form;
++    logic unary_register, unary_direct, capture_form, exchange_decode;
+     logic memory_capture;
+-    logic register_capture, direct_register_capture, register_pending_q, register_complete, register_write;
++    logic register_capture, direct_register_capture, register_complete, register_write;
+     logic [2:0] register_destination_q, register_a_index, register_b_index;
+     logic [15:0] register_a_value, register_b_value;
+     logic sequential_gpr_write_en, sequential_gpr_write_byte;
+@@ -1642,7 +1650,7 @@
+         register_destination_rm = 1'b0;
+         unary_register = 1'b0;
+         unary_direct = 1'b0;
+-        group_decode = 1'b0;
++        exchange_decode = 1'b0;
+         case (operation)
+             spk286_microcode_pkg::MC_DECODE_ALU_RM16_REG16: begin register_alu = 1'b1; register_destination_rm = 1'b1; end
+             spk286_microcode_pkg::MC_DECODE_ALU_REG16_RM16: register_alu = 1'b1;
+@@ -1659,10 +1667,12 @@
+                 register_alu = 1'b1; register_byte = 1'b1; unary_register = 1'b1;
+                 register_destination_rm = 1'b1;
+             end
+-            spk286_microcode_pkg::MC_DECODE_GROUP3: begin
++            spk286_microcode_pkg::MC_DECODE_DISPATCH: begin
+                 register_alu = 1'b1; register_byte = alu_byte; unary_register = 1'b1;
+-                register_destination_rm = 1'b1; group_decode = 1'b1;
++                register_destination_rm = 1'b1;
+             end
++            spk286_microcode_pkg::MC_DECODE_EXCHANGE16: begin register_destination_rm = 1'b1; exchange_decode = 1'b1; end
++            spk286_microcode_pkg::MC_DECODE_EXCHANGE8: begin register_byte = 1'b1; register_destination_rm = 1'b1; exchange_decode = 1'b1; end
+             spk286_microcode_pkg::MC_EXEC_INC_DEC_DST16: begin
+                 register_alu = 1'b1; unary_register = 1'b1; unary_direct = 1'b1;
+             end
+@@ -1690,11 +1700,15 @@
+     // Of group 3 only NOT and NEG; of the shifts not the form that is not one.
+     assign capture_form = group_decode ? unary_group && byte_data[5:4] == 2'b01 :
+                           !(shift_one && byte_data[5:3] == 3'd6);
+-    assign direct_ends = operation == spk286_microcode_pkg::MC_DECODE_MODRM_DIRECT;
+-    assign register_capture = allowed && register_decode && capture_form && !decode_modrm_valid &&
++    // Of the MOVs with a segment register only those that are valid.
++    logic segment_decode;
++    assign segment_decode = operation == spk286_microcode_pkg::MC_DECODE_MODRM_SEG;
++    assign direct_ends = exchange_decode || (segment_decode && !byte_data[5] && byte_data[4:3] != 2'd1);
++    assign bytes_end = operation == spk286_microcode_pkg::MC_DECODE_MODRM_EARLY;
++    assign register_capture = allowed && register_decode && !exchange_decode && capture_form && !decode_modrm_valid &&
+                               decode_byte_ready && byte_valid && byte_data[7:6] == 2'b11;
+     assign memory_capture = allowed && register_decode && !unary_register && !decode_modrm_valid &&
+-                            decode_byte_ready && byte_valid && byte_data[7:6] != 2'b11;
++                            decode_byte_ready && byte_valid && (exchange_decode || byte_data[7:6] != 2'b11);
+     assign direct_register_capture = allowed && unary_direct && !register_pending_q;
+     assign register_complete = allowed && register_pending_q &&
+                                ((register_decode && operand_register_direct && decode_done) ||
+@@ -1751,8 +1765,8 @@
+     assign fetch_word = allowed && (operation == spk286_microcode_pkg::MC_FETCH_IMM16 || fetch_tmp1);
+     assign fetch_signed_byte = allowed && (operation == spk286_microcode_pkg::MC_FETCH_IMM8S_TMP1 || operation == spk286_microcode_pkg::MC_FETCH_IMM8S_TMP0);
+     assign move_word = allowed && (operation == spk286_microcode_pkg::MC_MOVE || operation == spk286_microcode_pkg::MC_MOVE8) && temporary_valid_q[0];
+-    assign read_destination = allowed && (operation == spk286_microcode_pkg::MC_READ_DST16 || operation == spk286_microcode_pkg::MC_READ_DST8);
+-    assign decode_operand = allowed && (operation == spk286_microcode_pkg::MC_DECODE_MODRM || direct_ends ||
++    assign read_destination = allowed && (operation == spk286_microcode_pkg::MC_READ_DST16 || operation == spk286_microcode_pkg::MC_READ_EXCHANGE || operation == spk286_microcode_pkg::MC_READ_DST8);
++    assign decode_operand = allowed && (operation == spk286_microcode_pkg::MC_DECODE_MODRM || bytes_end || segment_decode ||
+                                         (register_decode && !unary_direct));
+     assign read_tmp1 = string_read1 || operation == spk286_microcode_pkg::MC_READ_REG16_TMP1 || operation == spk286_microcode_pkg::MC_READ_RM16_TMP1 || operation == spk286_microcode_pkg::MC_READ_REG8_TMP1 || operation == spk286_microcode_pkg::MC_READ_RM8_TMP1;
+     assign result_operation = operation == spk286_microcode_pkg::MC_WRITE_RESULT_REG8 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM8 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_REG16 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM16 ||
+@@ -1775,11 +1789,11 @@
+     assign operand_request = descriptor_active_q || event_gate_active_q || call_tss_active_q || system_operand_request || io_transfer || string_request || vector_request || stack_request || check_operand || (arpl_operation && arpl_adjust) || (allowed &&
+                              (write_reg_tmp1 || operation == spk286_microcode_pkg::MC_READ_REG16 || operation == spk286_microcode_pkg::MC_READ_RM16 || operation == spk286_microcode_pkg::MC_READ_REG8 || operation == spk286_microcode_pkg::MC_READ_RM8 || read_tmp1 ||
+                               ((operation == spk286_microcode_pkg::MC_WRITE_REG16 || operation == spk286_microcode_pkg::MC_WRITE_RM16 || operation == spk286_microcode_pkg::MC_WRITE_REG8 || operation == spk286_microcode_pkg::MC_WRITE_RM8) && temporary_valid_q[0]) ||
+-                              load_word || load_byte || (commit_result && allow_result_write && operation != spk286_microcode_pkg::MC_ALU_DST && operation != spk286_microcode_pkg::MC_WRITE_RESULT_DST && operation != spk286_microcode_pkg::MC_WRITE_RESULT_DST8)));
+-    assign operand_write = descriptor_write || system_operand_write || io_write || string_store || write_reg_tmp1 || push_transfer || push_event_error_transfer || call_gate_stack_write || call_parameter_write || (arpl_operation && arpl_adjust) || operation == spk286_microcode_pkg::MC_WRITE_REG16 || operation == spk286_microcode_pkg::MC_WRITE_RM16 || operation == spk286_microcode_pkg::MC_WRITE_REG8 || operation == spk286_microcode_pkg::MC_WRITE_RM8 || result_operation;
++                              load_word || load_byte || store_segment || (commit_result && allow_result_write && operation != spk286_microcode_pkg::MC_ALU_DST && operation != spk286_microcode_pkg::MC_WRITE_RESULT_DST && operation != spk286_microcode_pkg::MC_WRITE_RESULT_DST8)));
++    assign operand_write = descriptor_write || system_operand_write || io_write || string_store || write_reg_tmp1 || push_transfer || push_event_error_transfer || call_gate_stack_write || call_parameter_write || (arpl_operation && arpl_adjust) || operation == spk286_microcode_pkg::MC_WRITE_REG16 || operation == spk286_microcode_pkg::MC_WRITE_RM16 || operation == spk286_microcode_pkg::MC_WRITE_REG8 || operation == spk286_microcode_pkg::MC_WRITE_RM8 || store_segment || result_operation;
+     assign operand_select_rm = descriptor_active_q || event_gate_active_q || call_tss_active_q || system_operation || io_transfer || string_request || vector_request || stack_request || check_operand || load_word || load_byte || operation == spk286_microcode_pkg::MC_ALU_RM16 || operation == spk286_microcode_pkg::MC_ALU_RM8 || operation == spk286_microcode_pkg::MC_READ_RM16 || operation == spk286_microcode_pkg::MC_READ_RM16_TMP1 ||
+                                operation == spk286_microcode_pkg::MC_WRITE_RM16 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM16 ||
+-                               operation == spk286_microcode_pkg::MC_READ_RM8 || operation == spk286_microcode_pkg::MC_READ_RM8_TMP1 || operation == spk286_microcode_pkg::MC_WRITE_RM8 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM8 || arpl_operation;
++                               operation == spk286_microcode_pkg::MC_READ_RM8 || operation == spk286_microcode_pkg::MC_READ_RM8_TMP1 || operation == spk286_microcode_pkg::MC_WRITE_RM8 || operation == spk286_microcode_pkg::MC_WRITE_RESULT_RM8 || store_segment || arpl_operation;
+     assign operand_byte = (descriptor_write) || load_byte || operation == spk286_microcode_pkg::MC_ALU_REG8 || operation == spk286_microcode_pkg::MC_ALU_RM8 || (system_table_load && system_index_q == 2'd2) || io_byte || (string_request && string_byte) || operation == spk286_microcode_pkg::MC_WRITE_REG8_TMP1 || operation == spk286_microcode_pkg::MC_READ_REG8 || operation == spk286_microcode_pkg::MC_READ_RM8 ||
+                           operation == spk286_microcode_pkg::MC_READ_REG8_TMP1 || operation == spk286_microcode_pkg::MC_READ_RM8_TMP1 ||
+                           operation == spk286_microcode_pkg::MC_WRITE_REG8 || operation == spk286_microcode_pkg::MC_WRITE_RM8 ||
+@@ -1788,7 +1802,7 @@
+                                 {8'd0, descriptor_access_rights | (descriptor_load_tr ? 8'h02 : 8'h01)} :
+                                 system_operand_write ? system_write_data :
+                                 push_event_error_transfer ? event_error_code :
+-                                (push_transfer && push_return_ip ? architectural_ip : push_direct ? destination_read_data :
++                                (push_transfer && push_return_ip ? architectural_ip : push_direct ? destination_read_data : store_segment ? segment_read_value :
+                                  (write_reg_tmp1 ? tmp1_q : (result_operation ? result_value : tmp0_q)));
+     assign read_operand = operand_request && !descriptor_active_q && !operand_check && !operand_write;
+     assign compute_alu = allowed && operation == spk286_microcode_pkg::MC_ALU && temporary_valid_q[0] && temporary_valid_q[1] && !flags_valid_q;
+@@ -1811,7 +1825,7 @@
+                             read_ip || target_relative || target_absolute || adjust_stack || count_operation ||
+                             (push_operation && !push_enabled) || (redirect_operation && (!branch_taken || redirect_ready)) || move_word || read_destination || compute_alu || commit_flags || discard_result || result_to_dst ||
+                             (fetch_word && byte_valid && word_last) || (fetch_signed_byte && byte_valid) ||
+-                            (decode_operand && decode_done) || system_done || descriptor_operation_done || event_gate_operation_done ||
++                            (decode_operand && decode_done && (!group_decode || register_pending_q || dispatch_valid)) || system_done || descriptor_operation_done || event_gate_operation_done ||
+                              ((task_switch_operation && !task_descriptor_candidate_valid_q) ||
+                              // Task completion belongs to TASK_SWITCH. Keeping
+                              // it true for the tail would finish PUSH_EVENT_ERROR
+--- a/rtl/spk286_operand_decode.sv
++++ b/rtl/spk286_operand_decode.sv
+@@ -6,6 +6,7 @@
+     input  logic clk, reset, cancel, start, chain,  // chain: start, but this clock's done stands
+     input  logic enable, rearm,
+     input  logic direct_ends,           // a register form is done with its ModR/M
++    input  logic bytes_end,             // any form is done with its last byte; its address comes a clock later
+     input  logic byte_valid,
+     input  logic [7:0] byte_data,
+     input  logic second_valid,          // the byte after it can be taken too
+@@ -30,7 +31,7 @@
+     logic decoded_direct, ea_memory;
+     logic [15:0] ea_offset;
+     logic [1:0] ea_segment;
+-    logic allowed, reuse_q, direct_done;
++    logic allowed, reuse_q, direct_done, early_done, resolving_q;
+     spk286_modrm modrm (
+         .encoded(byte_data), .mode(decoded_mode), .reg_index(decoded_reg),
+         .rm_index(decoded_rm), .register_direct(decoded_direct), .displacement_bytes(decoded_size)
+@@ -45,12 +46,14 @@
+     assign byte_two = allowed && state_q == DISP_LOW && size_q == 2'd2 && second_valid;
+     // RESOLVE captures the computed offset on the same edge that advances the
+     // microsequencer. All instruction bytes are already stable at this boundary.
+-    assign direct_done = direct_ends && state_q == MODRM && byte_valid && decoded_direct;
+-    assign done = allowed && (direct_done || state_q == RESOLVE || (state_q == COMPLETE && reuse_q));
++    assign direct_done = (direct_ends || bytes_end) && state_q == MODRM && byte_valid && decoded_direct;
++    assign early_done = bytes_end && byte_valid && ((state_q == MODRM && decoded_size == 0) ||
++                        (state_q == DISP_LOW && (size_q == 1 || second_valid)) || state_q == DISP_HIGH);
++    assign done = allowed && (direct_done || early_done || state_q == RESOLVE || (state_q == COMPLETE && reuse_q));
+     assign modrm_valid = state_q != MODRM;
+     always_ff @(posedge clk) begin
+         if (reset || cancel || start || chain) begin
+-            reuse_q <= 1'b0;
++            reuse_q <= 1'b0; resolving_q <= 1'b0;
+             state_q <= MODRM;
+             mode <= 2'b00; reg_index <= 3'd0; rm_index <= 3'd0;
+             register_direct <= 1'b0; displacement <= 16'h0000;
+@@ -58,7 +61,10 @@
+         end else if (rearm && state_q == COMPLETE) begin
+             // A decoded branch reuses the captured EA; no bytes or GPRs are reread.
+             reuse_q <= 1'b1;
+-        end else if (allowed) begin
++        end else if (allowed || resolving_q) begin
++            // The dispatch of a group comes with the end of its decode.
++            if (rearm && state_q == RESOLVE) reuse_q <= 1'b1;
++            if (early_done) resolving_q <= 1'b1;
+             if (state_q == COMPLETE && reuse_q) reuse_q <= 1'b0;
+             if (byte_valid && byte_ready) begin
+                 case (state_q)
+@@ -80,7 +86,7 @@
+             end else if (state_q == RESOLVE) begin
+                 effective_offset <= ea_offset;
+                 segment_index <= ea_memory ? ea_segment : 2'd3;
+-                state_q <= COMPLETE;
++                state_q <= COMPLETE; resolving_q <= 1'b0;
+             end
+         end
+     end
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -200,7 +200,7 @@
+     assign counter_branch_target = spk286_microcode_pkg::micro_branch_target(micro_pc);
+     logic [spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] dispatch_entry;
+     logic micro_active, micro_valid, micro_end, operation_valid, operation_done, operation_retire;
+-    logic executor_done, executor_byte_ready, operand_direct_ends;
++    logic executor_done, executor_byte_ready, operand_direct_ends, operand_bytes_end;
+     logic internal_gpr_write_en, internal_gpr_write_byte, internal_ip_write_en;
+     logic [2:0] internal_gpr_write_index;
+     logic [15:0] internal_gpr_write_data, internal_ip_write_data;
+@@ -1053,7 +1053,7 @@
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data), .byte_ready(executor_byte_ready),
+         .second_valid(consumer_second_valid), .second_data(queue_second_data), .decode_byte_two(operand_byte_two), .byte_two(queue_consume_two),
+         .decode_operand(operand_decode_enable), .decode_done(operand_decode_done), .decode_modrm_valid(operand_context_valid),
+-        .decode_byte_ready(operand_byte_ready), .shift_one(opcode_q[7:1] == 7'b1101000), .unary_group(opcode_q[7:1] == 7'b1111011), .direct_ends(operand_direct_ends),
++        .decode_byte_ready(operand_byte_ready), .shift_one(opcode_q[7:1] == 7'b1101000), .unary_group(opcode_q[7:1] == 7'b1111011), .direct_ends(operand_direct_ends), .bytes_end(operand_bytes_end), .dispatch_valid(dispatch_valid),
+         .operand_request(operand_request),
+         .operand_write(operand_write), .operand_byte(operand_byte), .operand_select_rm(operand_select_rm), .operand_check(operand_check),
+         .stack_request(stack_request), .stack_select(stack_select), .string_select(string_select), .stack_offset(stack_offset),
+@@ -1189,7 +1189,7 @@
+     spk286_operand_decode operand_decode (
+         .chain(chain_start),
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .start(service_start), .enable(operand_decode_enable && !invalid_form),
+-        .rearm(dispatch_request && dispatch_valid && execution_allowed), .direct_ends(operand_direct_ends),
++        .rearm(dispatch_request && dispatch_valid && execution_allowed), .direct_ends(operand_direct_ends), .bytes_end(operand_bytes_end),
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data),
+         .second_valid(consumer_second_valid), .second_data(queue_second_data), .byte_two(operand_byte_two),
+         .byte_ready(operand_byte_ready), .done(operand_decode_done), .modrm_valid(operand_context_valid),
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -35,7 +35,8 @@
+                    "WRITE_RESULT_REG8", "WRITE_RESULT_RM8", "WRITE_RESULT_DST8",
+                    "LOAD_REG16", "LOAD_REG8", "LOAD_DST16", "LOAD_DST8", "LOAD_EA16",
+                    "ALU_REG16", "ALU_RM16", "ALU_REG8", "ALU_RM8", "ALU_DST",
+-                   "PUSH_DST16", "POP_DST16", "REDIRECT_REL", "REDIRECT_ABS")
++                   "PUSH_DST16", "POP_DST16", "REDIRECT_REL", "REDIRECT_ABS",
++                   "STORE_SEG_RM16", "WRITE_SEG16_TMP0")
+ # And EARLY: of these, the ones that only write registers, arithmetic flags or
+ # memory, and take no instruction byte. The next instruction's opcode can be
+ # taken in the clock in which they complete.
+@@ -45,7 +46,7 @@
+                     "WRITE_RESULT_REG8", "WRITE_RESULT_RM8", "WRITE_RESULT_DST8",
+                     "LOAD_REG16", "LOAD_REG8", "LOAD_DST16", "LOAD_DST8", "LOAD_EA16",
+                     "ALU_REG16", "ALU_RM16", "ALU_REG8", "ALU_RM8", "ALU_DST",
+-                    "PUSH_DST16", "POP_DST16")
++                    "PUSH_DST16", "POP_DST16", "STORE_SEG_RM16")
+ OPERATIONS = {"INVALID": 0, "FETCH_IMM16": 1, "MOVE": 2, "END": 3,
+               "DECODE_MODRM": 4, "READ_REG16": 5, "READ_RM16": 6,
+               "WRITE_REG16": 7, "WRITE_RM16": 8,
+@@ -129,11 +130,16 @@
+     'LOAD_EA16': 203, 'ALU_REG16': 204, 'ALU_RM16': 205, 'ALU_REG8': 206,
+     'ALU_RM8': 207, 'ALU_DST': 208, 'PUSH_DST16': 209, 'POP_DST16': 210,
+     'REDIRECT_REL': 211, 'REDIRECT_ABS': 212, 'FETCH_ADDRESS': 213,
+-    # The decode of group 3: a NOT or NEG of a register is done here, all the
+-    # rest goes on to its dispatch.
+-    'DECODE_GROUP3': 214,
+-    # DECODE_MODRM that ends with the ModR/M byte of a register form.
+-    'DECODE_MODRM_DIRECT': 215,
++    # The decode and the dispatch of a group. A NOT or NEG of a register is
++    # done here.
++    'DECODE_DISPATCH': 214,
++    # DECODE_MODRM that ends with its last byte: the address is worked out
++    # during the next operation, which must not use it.
++    'DECODE_MODRM_EARLY': 215,
++    # DECODE_MODRM that ends with the ModR/M byte of a register form: for
++    # MOV with a segment register, and for XCHG, which reads REG here.
++    'DECODE_MODRM_SEG': 216, 'DECODE_EXCHANGE16': 217, 'DECODE_EXCHANGE8': 218,
++    'READ_EXCHANGE': 219, 'STORE_SEG_RM16': 220,
+ }
+ OPERATIONS.update(FUSED_OPERATIONS)
+ FUSIONS = [(left.split(), right.split()) for left, right in (
+@@ -150,14 +156,19 @@
+     # keeps its steps.
+     *((f'DECODE_MODRM CONST_ONE_TMP1 READ_RM{w} SHIFT WRITE_RESULT_RM{w} COMMIT_FLAGS',
+        f'DECODE_UNARY_RM{w} READ_RM{w} ALU_RM{w}') for w in (8, 16)),
+-    ('DECODE_MODRM DISPATCH_DECODED', 'DECODE_GROUP3 DISPATCH_DECODED'),
+-    # A register form has no address to work out. Not for an instruction that
+-    # has a ModR/M which is not valid, other than with a first step that
+-    # changes nothing.
+-    *((f'DECODE_MODRM {n}', f'DECODE_MODRM_DIRECT {n}') for n in (
++    ('DECODE_MODRM DISPATCH_DECODED', 'DECODE_DISPATCH'),
++    # What comes next is a byte of the instruction, or CL, and not the address.
++    # It must change nothing: only then is a ModR/M seen that is not valid.
++    *((f'DECODE_MODRM {n}', f'DECODE_MODRM_EARLY {n}') for n in (
++        'FETCH_MOV_RM16_IMM16', 'FETCH_MOV_RM8_IMM8',
++        'FETCH_IMM16_TMP1 READ_RM16 IMUL_IMM16', 'FETCH_IMM8S_TMP1 READ_RM16 IMUL_IMM16',
+         'FETCH_ALU_RM16_IMM16', 'FETCH_ALU_RM16_IMM8S', 'FETCH_ALU_RM8_IMM8',
+         'FETCH_IMM8_TMP1 READ_RM16 SHIFT', 'FETCH_IMM8_TMP1 READ_RM8 SHIFT',
+         'COUNT_LOW_TMP1 READ_RM16 SHIFT', 'COUNT_LOW_TMP1 READ_RM8 SHIFT')),
++    ('DECODE_MODRM READ_SEG16_TMP0 WRITE_RM16', 'DECODE_MODRM_SEG STORE_SEG_RM16'),
++    ('DECODE_MODRM READ_RM16 WRITE_SEG16_TMP0', 'DECODE_MODRM_SEG READ_RM16 WRITE_SEG16_TMP0'),
++    *((f'DECODE_MODRM READ_RM{w}_TMP1 READ_REG{w}', f'DECODE_EXCHANGE{w} READ_RM{w}_TMP1') for w in (8, 16)),
++    ('READ_DST16 READ_TARGET16_TMP1', 'READ_EXCHANGE'),
+     # The ALU's result goes to its place, and its flags to FLAGS, at once.
+     *((f'ALU WRITE_RESULT_{t} COMMIT_FLAGS', f'ALU_{t}') for t in ('REG16', 'RM16', 'REG8', 'RM8', 'DST')),
+     *((f'WRITE_RESULT_{t} COMMIT_FLAGS', f'WRITE_RESULT_{t}')
+@@ -1221,6 +1232,7 @@
+             # the sequential fallback, while INC/DEC register has none.
+             if kind == 'DECODE_MODRM' or kind.startswith('DECODE_') and (kind in REGISTER_DECODE_OPERATIONS or kind in FUSED_OPERATIONS):
+                 modrm = True
++                dispatch = kind == 'DECODE_DISPATCH'
+                 acquisition.append(op.address)
+             elif kind in IMMEDIATE_EXECUTION_OPERATIONS:
+                 size = 2 if kind.endswith('IMM16') else 1
+@@ -1240,7 +1252,7 @@
+             elif kind == 'FETCH_PORT':
+                 port = True
+                 acquisition.append(op.address)
+-            elif kind == 'DISPATCH_DECODED':
++            elif kind == 'DISPATCH_DECODED':  # DECODE_DISPATCH is below
+                 dispatch = True
+             elif kind.startswith(('FETCH_', 'DECODE_')):
+                 raise CompileError(op.location, 'unclassified instruction-byte acquisition')

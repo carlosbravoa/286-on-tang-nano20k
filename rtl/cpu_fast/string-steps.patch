@@ -1,0 +1,160 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -238,15 +238,21 @@
+     logic string_move_read, string_move_step, string_memory_count, string_store_fault, string_counted_q;
+     logic [15:0] string_index, string_delta;
+     assign string_empty = allowed && operation == spk286_microcode_pkg::MC_BRANCH_REPEAT_EMPTY;
+-    assign string_continue = allowed && operation == spk286_microcode_pkg::MC_BRANCH_REPEAT_CONTINUE;
+-    assign string_again = repeat_kind != 0 && count_value != 0 &&
++    // WRITE_STRING_REPEAT is the store and, as it is done, the test. If that is
++    // the clock in which the store counts CX, the count is still to come.
++    logic string_repeat_store, count_spent;
++    assign string_repeat_store = operation == spk286_microcode_pkg::MC_WRITE_STRING_REPEAT;
++    assign string_continue = allowed && (operation == spk286_microcode_pkg::MC_BRANCH_REPEAT_CONTINUE ||
++                                         (string_repeat_store && string_store && operand_done));
++    assign count_spent = string_repeat_store && !string_counted_q ? count_value == 16'd1 : count_value == 16'd0;
++    assign string_again = repeat_kind != 0 && !count_spent &&
+                           (!string_compare || (architectural_flags[6] == (repeat_kind == 2)));
+     // The iteration that exhausts CX still ends at an event boundary with IP
+     // at the instruction: an Intel N80286-12 takes INTR or the TF trap there
+     // with CX=0 and re-executes the REP as a no-op. A compare that ends the
+     // repeat does not.
+     logic string_exhausted;
+-    assign string_exhausted = string_continue && repeat_kind != 0 && count_value == 0 &&
++    assign string_exhausted = string_continue && repeat_kind != 0 && count_spent &&
+                               (!string_compare || (architectural_flags[6] == (repeat_kind == 2)));
+     assign repeat_boundary = (string_empty && repeat_kind != 0 && count_value != 0) ||
+                              (string_continue && string_again) || string_exhausted;
+@@ -256,14 +262,14 @@
+     // it completes, when the source address is no longer needed.
+     assign string_move_read = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_MOVE && address_override;
+     assign string_move_step = string_move_read && operand_waited_done;
+-    assign string_step_dest = string_move_step || (allowed && operation == spk286_microcode_pkg::MC_STEP_STRING_DEST);
++    assign string_step_dest = string_move_step || (allowed && (operation == spk286_microcode_pkg::MC_STEP_STRING_DEST || operation == spk286_microcode_pkg::MC_STEP_STRING_STORE));
+     assign string_index_write = string_step_source || string_step_dest;
+     assign string_index = string_step_source ? register_state[96 +: 16] : register_state[112 +: 16];
+     assign string_delta = string_byte ? 16'd1 : 16'd2;
+     assign string_count = allowed && operation == spk286_microcode_pkg::MC_REPEAT_COUNT;
+     assign string_read0 = string_move_read || (allowed && operation == spk286_microcode_pkg::MC_READ_STRING_TMP0 && address_override);
+     assign string_read1 = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_TMP1 && address_override;
+-    assign string_store = allowed && operation == spk286_microcode_pkg::MC_WRITE_STRING_TMP0 && address_override && temporary_valid_q[0];
++    assign string_store = allowed && (operation == spk286_microcode_pkg::MC_WRITE_STRING_TMP0 || string_repeat_store) && address_override && temporary_valid_q[0];
+     assign string_range_fault = string_store && !string_byte && address_offset == 16'hFFFF;
+     // Pinned repeated store faults retain the next count decrement as well as
+     // the attempted element's earlier decrement. This includes CX=1 -> FFFF.
+@@ -275,7 +281,7 @@
+     assign string_memory_count = (string_read0 || string_store) && !string_counted_q;
+     assign string_count_write = repeat_kind != 0 && (string_count || string_memory_count || string_store_fault);
+     assign string_request = string_read0 || string_read1 || (string_store && !string_range_fault);
+-    assign string_read_acc = allowed && operation == spk286_microcode_pkg::MC_READ_STRING_ACCUMULATOR;
++    assign string_read_acc = allowed && (operation == spk286_microcode_pkg::MC_READ_STRING_ACCUMULATOR || operation == spk286_microcode_pkg::MC_STEP_STRING_STORE);
+     assign string_write_acc = allowed && operation == spk286_microcode_pkg::MC_WRITE_STRING_ACCUMULATOR && temporary_valid_q[0];
+     logic check_push2, check_pop2, check_call_frame, copy_call_parameters, add_allocation_sp;
+     assign check_push2=allowed && operation==spk286_microcode_pkg::MC_CHECK_PUSH2;
+@@ -1456,7 +1462,8 @@
+                           operation == spk286_microcode_pkg::MC_IRET_OUTER_FRAME || operation == spk286_microcode_pkg::MC_READ_STACK_ADDRESS_TMP0 ||
+                           operation == spk286_microcode_pkg::MC_COPY_CALL_PARAMETERS;
+     assign string_select = operation == spk286_microcode_pkg::MC_READ_STRING_MOVE || operation == spk286_microcode_pkg::MC_READ_STRING_TMP0 ||
+-                           operation == spk286_microcode_pkg::MC_READ_STRING_TMP1 || operation == spk286_microcode_pkg::MC_WRITE_STRING_TMP0;
++                           operation == spk286_microcode_pkg::MC_READ_STRING_TMP1 || operation == spk286_microcode_pkg::MC_WRITE_STRING_TMP0 ||
++                           string_repeat_store;
+     assign stack_request = !iret_outer_range_fault && !real_push_wrap && !real_push_wrap_q && stack_operation;
+     assign read_ip = allowed && operation == spk286_microcode_pkg::MC_READ_IP16;
+     assign target_relative = allowed && operation == spk286_microcode_pkg::MC_TARGET_REL16 && temporary_valid_q[1];
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -923,6 +923,21 @@
+         .invalid_opcode(opcode_invalid),
+         .destination(decode_destination), .source_index(decode_source_index), .entry(decode_entry)
+     );
++    // Without a repeat prefix a string instruction starts behind the test for
++    // CX = 0, which is its first operation (checked by the microcode compiler).
++    logic [spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] start_entry;
++    always_comb begin
++        start_entry = decode_entry;
++        if (repeat_kind == 2'd0 && !extended_opcode_active && queue_consume_data[7:4] == 4'hA)
++            case (queue_consume_data[3:1])
++                3'd2: start_entry = spk286_microcode_pkg::MC_ENTRY_STRING_MOVE + 1'b1;
++                3'd3: start_entry = spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE + 1'b1;
++                3'd5: start_entry = spk286_microcode_pkg::MC_ENTRY_STRING_STORE + 1'b1;
++                3'd6: start_entry = spk286_microcode_pkg::MC_ENTRY_STRING_LOAD + 1'b1;
++                3'd7: start_entry = spk286_microcode_pkg::MC_ENTRY_STRING_SCAN + 1'b1;
++                default: begin end
++            endcase
++    end
+ 
+     logic [spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] next_micro_pc;
+     // The ROM returns each word with its flags (MC_FLAG_*), decoded by the
+@@ -942,7 +957,8 @@
+     // interrupt that its write allows is due before the next instruction, as
+     // after OUT.
+     logic string_once;
+-    assign string_once = OVERLAPPED_START && micro_word == spk286_microcode_pkg::MC_BRANCH_REPEAT_CONTINUE && repeat_kind == 2'd0 &&
++    assign string_once = OVERLAPPED_START && (micro_word == spk286_microcode_pkg::MC_BRANCH_REPEAT_CONTINUE ||
++                                              micro_word == spk286_microcode_pkg::MC_WRITE_STRING_REPEAT) && repeat_kind == 2'd0 &&
+                          opcode_q[7:1] != 7'b0110111;
+     logic sequencer_retire;
+     assign sequencer_retire = operation_retire || string_once || micro_flags[spk286_microcode_pkg::MC_FLAG_LAST];
+@@ -1016,7 +1032,7 @@
+         .start(micro_start), .start_entry(event_dispatch ?
+                                           (protected_msw[0] ? spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY_PROTECTED :
+                                                                spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY) :
+-                                          decode_entry), .start_ready(decode_ready), .completing(), .chain(chain_start),
++                                          start_entry), .start_ready(decode_ready), .completing(), .chain(chain_start),
+         .rom_valid(micro_valid), .rom_end(micro_end), .operation_done(operation_done), .operation_retire(sequencer_retire),
+         .branch_request(dispatch_request || counter_branch_request),
+         .branch_target(counter_branch_request ? counter_branch_target[spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] : dispatch_entry),
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -140,6 +140,9 @@
+     # MOV with a segment register, and for XCHG, which reads REG here.
+     'DECODE_MODRM_SEG': 216, 'DECODE_EXCHANGE16': 217, 'DECODE_EXCHANGE8': 218,
+     'READ_EXCHANGE': 219, 'STORE_SEG_RM16': 220,
++    # The store of MOVS and STOS with the test of the repeat in the clock in
++    # which it is done; and STEP_STRING_DEST that also reads the accumulator.
++    'WRITE_STRING_REPEAT': 221, 'STEP_STRING_STORE': 222,
+ }
+ OPERATIONS.update(FUSED_OPERATIONS)
+ FUSIONS = [(left.split(), right.split()) for left, right in (
+@@ -169,6 +172,8 @@
+     ('DECODE_MODRM READ_RM16 WRITE_SEG16_TMP0', 'DECODE_MODRM_SEG READ_RM16 WRITE_SEG16_TMP0'),
+     *((f'DECODE_MODRM READ_RM{w}_TMP1 READ_REG{w}', f'DECODE_EXCHANGE{w} READ_RM{w}_TMP1') for w in (8, 16)),
+     ('READ_DST16 READ_TARGET16_TMP1', 'READ_EXCHANGE'),
++    ('WRITE_STRING_TMP0 BRANCH_REPEAT_CONTINUE', 'WRITE_STRING_REPEAT'),
++    ('READ_STRING_ACCUMULATOR STEP_STRING_DEST', 'STEP_STRING_STORE'),
+     # The ALU's result goes to its place, and its flags to FLAGS, at once.
+     *((f'ALU WRITE_RESULT_{t} COMMIT_FLAGS', f'ALU_{t}') for t in ('REG16', 'RM16', 'REG8', 'RM8', 'DST')),
+     *((f'WRITE_RESULT_{t} COMMIT_FLAGS', f'WRITE_RESULT_{t}')
+@@ -1117,12 +1122,15 @@
+         moved[at] = len(result)
+         for left, right in FUSIONS:
+             piece = source[at:at + len(left)]
+-            if [s.operation for s in piece] == left and not fixed & set(range(at + 1, at + len(left))):
++            if [s.operation for s in piece] == left and (
++                    not fixed & set(range(at + 1, at + len(left)))
++                    # A turn of the repeat can read the accumulator again.
++                    or right == ['STEP_STRING_STORE']):
+                 for index in range(len(left)):
+                     moved[at + index] = len(result) + min(index, len(right) - 1)
+                 text = '; '.join(s.text for s in piece)
+                 for old, new in zip(piece, right):
+-                    result.append(old if old.operation == new else Statement(old.location, new, (), text))
++                    result.append(old if old.operation == new else Statement(old.location, new, piece[-1].operands if new == 'WRITE_STRING_REPEAT' else (), text))
+                 at += len(left)
+                 break
+         else:
+@@ -1181,7 +1189,13 @@
+     if depth > 1 << width:
+         raise CompileError(loc, f"address-width overflow: depth {depth} exceeds {width} bits")
+     branch_targets = {op.address:labels[f'{op.location.entry}.{op.operands[0]}']
+-                      for op in operations if op.operation in ('BRANCH_ZERO','BRANCH_NONZERO','BRANCH_REPEAT_EMPTY','BRANCH_REPEAT_CONTINUE')}
++                      for op in operations if op.operation in ('BRANCH_ZERO','BRANCH_NONZERO','BRANCH_REPEAT_EMPTY','BRANCH_REPEAT_CONTINUE','WRITE_STRING_REPEAT')}
++    # Without a repeat prefix a string instruction starts behind its first test
++    # (spk286.sv).
++    for name in ('MOVE', 'COMPARE', 'STORE', 'LOAD', 'SCAN'):
++        at = entries.get(f'STRING_{name}')
++        if at is not None and operations[at].operation != 'BRANCH_REPEAT_EMPTY':
++            raise CompileError(operations[at].location, 'a string instruction must begin with the test of its repeat')
+     return Program(tuple(operations), entries, labels, hashes, width, depth,
+                    max(block.format_version for block in blocks), branch_targets)
+ 
