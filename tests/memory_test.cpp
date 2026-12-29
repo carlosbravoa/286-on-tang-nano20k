@@ -62,7 +62,7 @@ static bool RV=getenv("RV"); int main(int c,char**v){ r=88172645463325252UL^(ato
   // the SDRAM side: complete rises after 'need' clocks and stays while the request (one clock more)
   bool nc=comp; if(d->sd_req){ if(!in){ in=true; lat=0; need=LAT+(R()%3)+((R()%40)==0?8:0); ha=d->sd_addr;hw=d->sd_wdata;hm=d->sd_wmask; if(d->sd_read==d->sd_write) BAD("rd/wr",ha,0,0,t); }
      if(ha!=d->sd_addr||(d->sd_write&&(hw!=d->sd_wdata||hm!=d->sd_wmask))) BAD("unstable",ha,0,0,t);
-     if(!comp&&++lat>=need){ nc=true; U b=ha&~7u; if(d->sd_write){ for(int i=0;i<8;i++) if(hm>>i&1) sd[b+i]=hw>>(8*i); } else if(d->sd_burst) memcpy(&d->sd_brdata,&sd[ha&~15u],16); else memcpy(&d->sd_rdata,&sd[ha&~3u],4); } }
+     if(!comp&&++lat>=need){ nc=true; U b=ha&~7u; if(d->sd_write){ for(int i=0;i<8;i++) if(hm>>i&1) sd[b+i]=hw>>(8*i); } else if(d->sd_burst&&d->sd_long) memcpy(&d->sd_brdata,&sd[ha&~15u],16); else if(d->sd_burst) { for(int w=0;w<2;w++) memcpy((char*)&d->sd_brdata+4*w,&sd[(ha&~0x3FFu)|((ha+4*w)&0x3FC)],4); } else memcpy(&d->sd_rdata,&sd[ha&~3u],4); } }
   else { if(in&&!comp){ /* a reset dropped it: the chip still finishes it */ if(d->sd_wmask!=hm) BAD("mask after reset",0,0,0,t);} in=false; nc=false; }
   U wsa=d->vf_addr; 
   U opl=d->dm_addr;

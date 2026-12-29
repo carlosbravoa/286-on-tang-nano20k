@@ -57,6 +57,7 @@ a reset.
 | 27. Memory read in order is read ahead | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | reading more than the cache holds: 6.3 -> 5.0 clocks per word | an AT has no cache and reads nothing ahead |
 | 28. The SDRAM is written 64 bits at a time | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | large copies 6.0 -> 5.4 clocks per word, 16-colour fills 1.3 times as fast | up to four words wait in the write buffer |
 | 29. What a register write writes is chosen early | `fast-reads` | PATH | no clocks: a shorter path | no |
+| 30. Planes: two addresses read at once | `plane-reads` | NOT THE CPU, **OUT OF SPEC** | copies through the latches 1.4 times as fast | a byte is read before a program asks for it |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -621,18 +622,43 @@ The choice of the register and of its new value waited for the completion of the
 `movs`) and for the checks of a descriptor (`lar`, `lsl`, `pop` of a segment register). Now only the write enable
 waits for them. In the simulator an alarm compares each register write with the old choice.
 
+## 30. Planes: two addresses read at once: `rtl/ega_planes.sv`, `rtl/sdram_bridge.sv`
+
+**NOT THE CPU, OUT OF SPEC.** In the branch `plane-reads`. It works for the 16-colour modes and for mode X.
+
+A read of the planes was one SDRAM read for each byte. Now a word, or a byte that goes on where the read before ended,
+fetches two addresses in one opened row (7 clocks instead of 5 + 5). The second one is kept and answers the next read,
+also while a write still waits. A write to it throws it away. A read that does not go on from the last one fetches one
+address as before, so single masked bytes pay nothing. The planes also take the answer in the clock in which it comes,
+not from a register a clock later. `tests/egabench.asm`, `--waits 3`, clocks per byte (per word in the last row):
+
+| | Before | After |
+|---|---|---|
+| Copy through the latches | 16.5 | 11.9 |
+| Masked bytes in order (read, write) | 20.4 | 18.2 |
+| `rep lodsb` | 12.2 | 10.0 |
+| `rep lodsw` | 18.5 | 14.2 |
+| Sprites, plane by plane (M clocks) | 2.35 | 2.15 |
+| Vertical lines, a read and a write for each point (M clocks) | 4.06 | 3.91 |
+
+Checked with the old and the new module on the same random accesses (24 runs, runs in order and random ones), with
+`tests/memory_test.cpp` (24 runs) and the controller's two-word read in `tests/sdram_test.sv`.
+
+**Out of spec:** a byte is read that the program may never ask for. No program can see it: the latches change only when
+the CPU reads.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass | with 25 | pass | - | - | - | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - | - | - | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | with 28 | with 28 | yes, one error corrected | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass | with 25 | pass | - | - | - | pass | - |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - | - | - | yes | - |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | with 28 | with 28 | yes, one error corrected | no | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare | not built yet |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes | not yet |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass | not yet |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet | not yet |
 
 Open: *Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). It had
 not been tried on an earlier version, so it is not known if a step is the cause, or the card's DOS configuration.

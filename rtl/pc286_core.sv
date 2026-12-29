@@ -55,11 +55,11 @@ module pc286_core #(
     output logic        vid_x480, vid_x1,   // ... of 480 raster lines, not 400; each line once, not twice
     output logic [7:0]  vid_ctrl,       // port 0EAh: bit 0 = mode 13h, bit 1 = 16-colour planes (see video.sv)
     output logic        attr_reset,     // 3DAh was read
-    output logic        px_req, px_we,  // the EGA planes, to the bridge
+    output logic        px_req, px_we, px_two,  // the EGA planes, to the bridge
     output logic [15:0] px_addr,
     output logic [63:0] px_wdata,
     output logic [7:0]  px_wmask,
-    input  logic [31:0] px_rdata,
+    input  logic [63:0] px_rdata,
     input  logic        px_ack,
     output logic        vio_wr, vio_rd, // ports 3C0h-3CFh, in the video block
     output logic [3:0]  vio_addr,
@@ -286,7 +286,7 @@ module pc286_core #(
 
     ega_planes planes (.clk, .reset, .sel_seq, .sel_gc, .a0(io_addr[0]), .wr(io_wr), .mode_set(io_wr && sel_vctl), .chain4, .io_wdata, .io_rdata(pl_r),
         .req(is_pl), .we(bus_write), .addr({phys[15:1], 1'b0}), .be(mem_be), .wdata(cpu_dout), .rdata(pl_rdata), .ack(pl_ack),
-        .px_req, .px_we, .px_addr, .px_wdata, .px_wmask, .px_rdata, .px_ack);
+        .px_req, .px_we, .px_two, .px_addr, .px_wdata, .px_wmask, .px_rdata, .px_ack);
     assign attr_reset = io_rd && sel_3da;
 
     // video registers
