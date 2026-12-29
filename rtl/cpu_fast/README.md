@@ -152,6 +152,12 @@ valid bits. They count only together with `operand_request`, which has all of th
 `string_once` (`spk286.sv`): without a repeat prefix, `BRANCH_REPEAT_CONTINUE` retires the instruction and
 allows the overlapped start, as `jump_not_taken` does. Off with `OVERLAPPED_START` at 0.
 
+## Shorter test for the overlapped start: `early-done.patch`
+
+`early_done` (`spk286_micro_executor.sv`): the terms of `operation_done` that belong to the operations marked
+EARLY, and to `jump_not_taken` and `string_once`. Every term is in `operation_done` too, so one that is missing can only
+make the next instruction start a clock later. An operation added to `EARLY_OPERATIONS` needs its term here.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

@@ -47,6 +47,7 @@ a reset.
 | 17. Shorter checks for a write | main | TIMING | same clocks | no |
 | 18. Address chosen early | main | none: same clocks | same clocks | no |
 | 19. End of a string instruction | branch `fast-reads` | TIMING | not measured yet | no |
+| 20. Shorter test for the overlapped start | branch `fast-reads` | none: same clocks | same clocks | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -431,18 +432,28 @@ Clocks in the simulator, with the data in the cache:
 
 **Out of spec:** nothing beyond what is common to every step.
 
+## 20. Shorter test for the overlapped start: `early-done.patch`
+
+Branch `fast-reads`. The clocks and the results do not change.
+
+For the FPGA tools: step 19 left one of the two builds with 0.9 ns to spare. The overlapped start (step 10) waited for
+the end of any micro-operation, although only a few can be followed by the next instruction in the same clock. Now
+it looks only at those.
+
+**Out of spec:** nothing beyond what is common to every step.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no | no |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

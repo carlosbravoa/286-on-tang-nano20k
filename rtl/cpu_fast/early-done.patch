@@ -1,0 +1,58 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -11,6 +11,9 @@
+     input  logic operation_valid,
+     input  logic [spk286_microcode_pkg::MC_WORD_WIDTH-1:0] operation,
+     output logic operation_done, operation_retire, dispatch_request,
++    // operation_done, only for the operations after which the next instruction
++    // can start in the same clock.
++    output logic early_done,
+     input  logic byte_valid,
+     input  logic [7:0] byte_data,
+     output logic byte_ready,
+@@ -1752,6 +1755,10 @@
+     assign compute_alu = allowed && operation == spk286_microcode_pkg::MC_ALU && temporary_valid_q[0] && temporary_valid_q[1] && !flags_valid_q;
+     assign commit_flags = allowed && operation == spk286_microcode_pkg::MC_COMMIT_FLAGS && flags_valid_q && result_disposed_q;
+     assign byte_ready = immediate_fetch || fetch_word || fetch_signed_byte || fetch_byte || fetch_byte_tmp1 || (fetch_port && port_immediate) || decode_byte_ready;
++    assign early_done = register_complete || move_word || direct_flags || discard_result || result_to_dst || load_ea || string_continue ||
++                        (push_operation && !push_enabled) || (redirect_operation && !branch_taken) ||
++                        (operand_request && operand_done && !system_operand_request && !descriptor_active_q && !event_gate_active_q &&
++                         !iret_outer_frame_operation && !call_tss_active_q && !call_gate_stack_write && !copy_call_parameters);
+     assign operation_done = register_complete || (immediate_last && !immediate_register) || muldiv_complete || write_result_ax || write_result_dx || (fetch_port && (!port_immediate || byte_valid)) || string_empty || string_continue || string_index_write || string_count || string_read_acc || string_write_acc || add_allocation_sp || ((check_push2 || check_pop2) && !range_fault) || frame_read_gpr || frame_write_gpr || save_auxiliary || restore_auxiliary || save_allocation || load_counter ||
+                             carry_fill_byte || decrement_counter || counter_branch || begin_stack_cursor || read_stack_cursor || set_frame_address || decrement_frame_address || allocate_stack || set_ea_plus2 ||
+                             ((check_push8 || check_pop8 || check_stack_word || check_rm32 || check_call_frame) && !range_fault && !stack_limit_fault) ||
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -957,12 +957,12 @@
+     // due at that boundary: then the boundary must be seen. Nor after LOCK or
+     // an 0F opcode, whose marks last to the end of the instruction. A prefix,
+     // or an opcode that is not valid, waits for the next clock.
+-    logic completing, chain_start, chained_q;
++    logic early_done, chain_start, chained_q;
+     // A conditional jump or LOOP that goes on with the next instruction leaves
+     // nothing to do in its last operation.
+     logic jump_not_taken;
+     assign jump_not_taken = micro_word == spk286_microcode_pkg::MC_REDIRECT_REL && !branch_taken;
+-    assign chain_start = OVERLAPPED_START && completing && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY] || jump_not_taken || string_once) &&
++    assign chain_start = OVERLAPPED_START && operation_valid && early_done && sequencer_retire && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY] || jump_not_taken || string_once) &&
+                          !event_active && !event_request && !event_completed && !debug_flags[8] &&
+                          !nmi && !debug_nmi_pending && !(intr && debug_flags[9]) &&
+                          !extended_opcode_active && !lock_prefix && !protected_fetch_invalid &&
+@@ -1016,7 +1016,7 @@
+         .start(micro_start), .start_entry(event_dispatch ?
+                                           (protected_msw[0] ? spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY_PROTECTED :
+                                                                spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY) :
+-                                          decode_entry), .start_ready(decode_ready), .completing(completing), .chain(chain_start),
++                                          decode_entry), .start_ready(decode_ready), .completing(), .chain(chain_start),
+         .rom_valid(micro_valid), .rom_end(micro_end), .operation_done(operation_done), .operation_retire(sequencer_retire),
+         .branch_request(dispatch_request || counter_branch_request),
+         .branch_target(counter_branch_request ? counter_branch_target[spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] : dispatch_entry),
+@@ -1048,7 +1048,7 @@
+         .stack_limit_fault(stack_limit_fault),
+         .sp_write_en(internal_sp_write_en), .sp_write_data(internal_sp_write_data),
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .start(service_start),
+-        .operation_valid(operation_valid), .operation(micro_word), .operation_done(executor_done), .operation_retire(operation_retire), .dispatch_request(dispatch_request),
++        .operation_valid(operation_valid), .operation(micro_word), .operation_done(executor_done), .early_done(early_done), .operation_retire(operation_retire), .dispatch_request(dispatch_request),
+         .segment_pop_opcode(opcode_q == 8'h07 || opcode_q == 8'h17 || opcode_q == 8'h1F),
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data), .byte_ready(executor_byte_ready),
+         .second_valid(consumer_second_valid), .second_data(queue_second_data), .decode_byte_two(operand_byte_two), .byte_two(queue_consume_two),
