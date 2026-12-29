@@ -1,6 +1,7 @@
 # Open problems
 
-Seen on the board, written down for after the main work. Nobody has looked for the causes yet.
+Written down, not being worked on. Reports about games are here to find faults of the machine that other programs could
+meet too, not to make each game run.
 
 ## Lemmings 2: the picture is there twice
 
@@ -19,8 +20,21 @@ Build df99058 A. Before, it did not run at all. It ends at the DOS prompt with F
     Invalid Opcode at E264 0D27 0082 ...
     Cannot terminate permanent FreeCOM instance
 
-(IP, CS, flags.) The code in memory at 0D27:0871-0889 was read afterwards. It seems to be the command shell's, not the
-game's, and it looks right; but the CPU was at 0886, the second byte of `test ax,ax` at 0885. Not known: whether the
-game had damaged something before (the shell comes back from extended memory when a program ends), whether the game
-needs a 386, or whether the CPU itself went wrong. The last one would concern every program, so first of all: try the
-same with the original core (`PLAINCPU=1`). If that does it too, the changes in `rtl/cpu_fast` are not the cause.
+(IP, CS, flags.) The code read at 0D27:0871-0889 afterwards looks like the command shell's and is intact, but that says
+little: it was read when the prompt was back, and the shell very likely makes room for a program and is loaded again
+after it. What was there at the crash is not known. The game may simply need a 386: its menus run and it fails when a
+race starts, and its manual speaks of 486 and Pentium machines only. The bytes at the address at the moment of the
+crash would tell (66h, 67h, 0Fh 80h-BFh: 386 code). No sign so far that the CPU is wrong.
+
+## Three undocumented instruction forms stop the CPU
+
+Found in the simulator, in SPK286 as it is and so also with `rtl/cpu_fast`. The CPU neither runs them nor raises INT 6:
+it stands still until a reset. A 286 is believed to run them as twins of the usual ones (not checked on a real one):
+
+| Bytes | Should be |
+|---|---|
+| `82 /n ib` | `80 /n ib` |
+| `C0 /6 ib` (`D0 /6` too; `C1`, `D1`-`D3` not tried) | `/4`, shift left |
+| `F6 /1 ib` (`F7 /1` not tried) | `/0`, TEST |
+
+Assemblers and compilers do not make them, so few programs should have them. No program is known to stop here.
