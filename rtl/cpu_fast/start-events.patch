@@ -1,0 +1,105 @@
+--- a/rtl/spk286_events.sv
++++ b/rtl/spk286_events.sv
+@@ -11,6 +11,8 @@
+     input logic [7:0] opcode,
+     input logic [15:0] ip, cs, flags,
+     input logic fault_request, fault_new_task,
++    input logic start_fault,            // of fault_request, what a start has to wait for
++    output logic start_blocked,         // event_request, for the start of an instruction
+     input logic [7:0] fault_vector,
+     input logic fault_error_valid,
+     input logic [15:0] fault_error_code,
+@@ -77,6 +79,16 @@
+     end
+     assign accept = selected_kind != 0;
+     assign event_request = accept || (entry_failure && !entry_shutdown);
++    // The same for a clock in which an instruction or a prefix is to start,
++    // outside an event: no micro-operation is active then, or it is one that
++    // ends the instruction and can neither fault, nor ask for an event, nor
++    // be a boundary of a repeat.
++    assign start_blocked = enable && !cancel_operation &&
++        ((start_fault && !shutdown) ||
++         (!instruction_active &&
++          ((trap_due && !ss_shadow && !shutdown) ||
++           ((nmi_pending || nmi_edge) && !nmi_blocked && !shutdown_reset_only_q && !ss_shadow) ||
++           (intr && flags[9] && !sti_shadow && !ss_shadow && !shutdown))));
+     always_ff @(posedge clk) begin
+         if (reset || cancel) begin
+             repeat_ss_inhibit_q <= 1'b0; repeat_sti_inhibit_q <= 1'b0;
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -291,7 +291,7 @@
+     logic [15:0] decoded_flags_mask;
+     logic [15:0] internal_flags_write_data, internal_flags_write_mask;
+     logic internal_task_flags_write;
+-    logic event_active, event_cancel, event_dispatch, event_request, event_software, event_needs_ack, event_external;
++    logic event_active, event_cancel, event_dispatch, event_request, start_blocked, event_software, event_needs_ack, event_external;
+     logic [2:0] event_kind;
+     logic [15:0] event_ip, event_cs, event_flags;
+     logic event_error_valid;
+@@ -950,7 +950,7 @@
+     assign operation_done = micro_end || executor_done || loadall_complete;
+     // The next instruction can start in the clock that reports the last one
+     // retired, unless an event is taken there.
+-    assign idle_start = decode_ready && !event_active && !event_request && !event_completed &&
++    assign idle_start = decode_ready && !event_active && !start_blocked && !event_completed &&
+                           !unsupported_q && queue_consume_valid && decode_supported && !is_prefix && !prefix_fault;
+     // The overlapped start: the opcode is taken in the clock in which the last
+     // operation of the instruction before completes. Not if an event could be
+@@ -963,12 +963,12 @@
+     logic jump_not_taken;
+     assign jump_not_taken = micro_word == spk286_microcode_pkg::MC_REDIRECT_REL && !branch_taken;
+     assign chain_start = OVERLAPPED_START && operation_valid && early_done && sequencer_retire && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY] || jump_not_taken || string_once) &&
+-                         !event_active && !event_request && !event_completed && !debug_flags[8] &&
++                         !event_active && !start_blocked && !event_completed && !debug_flags[8] &&
+                          !nmi && !debug_nmi_pending && !(intr && debug_flags[9]) &&
+                          !extended_opcode_active && !lock_prefix && !protected_fetch_invalid &&
+                          queue_consume_valid && decode_supported && !is_prefix && !length_fault;
+     always_ff @(posedge clk) chained_q <= chain_start && !reset && !semantic_cancel;
+-    assign prefix_accept = decode_ready && !event_active && !event_request && !event_completed &&
++    assign prefix_accept = decode_ready && !event_active && !start_blocked && !event_completed &&
+                            !unsupported_q && queue_consume_valid && is_prefix && !prefix_fault;
+     assign length_fault = !event_active && !raw_retired && !event_completed && instruction_bytes == 10 &&
+                           (micro_active ? executor_byte_ready : decode_ready);
+@@ -1252,7 +1252,7 @@
+             unsupported_q <= 1'b0;
+         end else if (operand_context_valid && micro_active && !event_active && !form_supported && !invalid_form) begin
+             unsupported_q <= 1'b1;
+-        end else if (decode_ready && !event_active && !event_request && !event_completed && !unsupported_q && queue_consume_valid && !is_prefix && !prefix_fault) begin
++        end else if (decode_ready && !event_active && !start_blocked && !event_completed && !unsupported_q && queue_consume_valid && !is_prefix && !prefix_fault) begin
+             opcode_q <= queue_consume_data;
+             if (decode_supported) begin destination_q <= decode_destination; source_index_q <= decode_source_index; end
+             else if (!raw_retired) unsupported_q <= 1'b1;
+@@ -1266,6 +1266,9 @@
+     // No operation that lets the next opcode in takes a byte itself.
+     always_ff @(posedge clk)
+         if (!reset && chain_start && (executor_byte_ready || internal_redirect)) $fatal(1, "chained start: two consumers");
++    // The short test before a start sees all that the full one would.
++    always_ff @(posedge clk)
++        if (!reset && (idle_start || prefix_accept || chain_start) && event_request) $fatal(1, "start over an event");
+     // Two bytes go only to a consumer that asked, and only if both are there.
+     always_ff @(posedge clk)
+         if (!reset && queue_consume_valid && queue_consume_ready && queue_consume_two &&
+@@ -1328,6 +1331,13 @@
+     assign fault_request = range_fault || stack_limit_fault || bounds_fault || arithmetic_fault || operand_blocked || invalid_form ||
+                            invalid_opcode_fault || system_limit_fault || system_fault ||
+                            protected_access_fault || protected_fetch_fault || demanded_code_fault || prefix_fault || loadall_fault;
++    // What of it can be there when an instruction starts. All the others need a
++    // micro-operation that is active and is not done in the clock in which it
++    // faults (or that never ends an instruction); prefix_fault stops a start by
++    // itself, and demanded_code_fault says that there is no byte.
++    logic start_fault;
++    assign start_fault = operand_blocked || invalid_form || invalid_opcode_fault || protected_fetch_fault ||
++                         task_service_fault || loadall_fault;
+     assign fault_vector = (invalid_form || invalid_opcode_fault) ? 8'd6 : loadall_fault ? loadall_fault_vector : system_fault ? system_fault_vector :
+                           (protected_access_ss_fault || stack_limit_fault || ((system_limit_fault || range_fault) && protected_msw[0] && service_segment == 2'd2)) ? 8'd12 : protected_access_fault ? 8'd13 :
+                           protected_fetch_fault ? 8'd13 : bounds_fault ? 8'd5 : arithmetic_fault ? 8'd0 : 8'd13;
+@@ -1374,7 +1384,7 @@
+         .ss_shadow(unused_ss_shadow), .instruction_start(((prefix_accept || idle_start) && !context_active) || chain_start), .opcode_dispatch(opcode_start), .instruction_active(micro_active || context_active),
+         .repeat_boundary(repeat_boundary), .repeat_stepped(repeat_stepped),
+         .retired(raw_retired), .opcode(queue_consume_data), .ip(debug_ip), .cs(debug_cs), .flags(debug_flags),
+-        .fault_request(fault_request), .fault_vector(fault_vector),
++        .fault_request(fault_request), .fault_vector(fault_vector), .start_fault(start_fault), .start_blocked(start_blocked),
+         .fault_new_task(task_state_loaded && task_service_fault),
+         .fault_error_valid(fault_error_valid), .fault_error_code(fault_error_code),
+         .software_request(software_taken), .software_vector(selected_software_vector),

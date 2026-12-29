@@ -163,6 +163,15 @@ make the next instruction start a clock later. An operation added to `EARLY_OPER
 `spk286_muldiv.sv`: the compare-and-subtract step twice in a row, for the ordinary divider and for the byte form with its
 captured overflow behaviour. 5 clocks for a byte division and 9 for a word one, with the one for signs.
 
+## Shorter test for events at a start: `start-events.patch`
+
+`start_blocked` (`spk286_events.sv`) takes the place of `event_request` in `idle_start`, `chain_start` and
+`prefix_accept`. All of them require `!event_active`. It takes `start_fault` (`spk286.sv`) instead of `fault_request`, and
+leaves out software interrupts and the boundaries of a repeat. What is left out needs an active micro-operation that
+cannot end an instruction, or a memory access that is not done. Here a missing term would be an error, not a lost
+clock: an operation added to `EARLY_OPERATIONS` must not be able to fault in the clock in which it is done. Under
+Verilator a start with `event_request` stops the simulation ("start over an event").
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
