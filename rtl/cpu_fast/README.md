@@ -147,6 +147,11 @@ through `checked_q`. The parameter `SAME_CLOCK_WRITES` turns it off.
 valid bits. They count only together with `operand_request`, which has all of those. `segmented_offset`, for
 `segment_address`, leaves out ports and vectors: `operand_physical_address` gives them their own.
 
+## End of a string instruction: `string-end.patch`
+
+`string_once` (`spk286.sv`): without a repeat prefix, `BRANCH_REPEAT_CONTINUE` retires the instruction and
+allows the overlapped start, as `jump_not_taken` does. Off with `OVERLAPPED_START` at 0.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
