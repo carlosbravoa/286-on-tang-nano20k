@@ -243,11 +243,18 @@ post:   cli
         mov ax, 0x0003
         int 0x10
         sti
-        mov si, msg_banner          ; the first line stands out
+        mov si, msg_logo            ; "286" in blocks, the name beside it
+        mov bl, 0x0B
+        call puta
+        mov si, msg_banner
         mov bl, 0x0F
+        call puta
+        mov si, msg_logo3
+        mov bl, 0x0B
         call puta
         mov si, msg_banner2
         call puts
+        call frame
         call speed
         call memcount
         mov si, msg_devices
@@ -303,20 +310,29 @@ putdec: xor cx, cx
         loop .p
         ret
 
-; Before the boot: the date and time, and three seconds in which the screen can be read.
-; A key ends the wait; T sets the clock first. A floppy image boots at once.
+; Before the boot: the date and time in the last row of the frame, and three seconds in which
+; the screen can be read. A key ends the wait; T sets the clock first. A floppy image boots
+; at once.
 bootwait:
         push ds
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        mov bp, dx                  ; the row of the clock
         mov si, msg_clock
         call puts
         call putclock
         jnc .known
         mov si, msg_clock_no
         call puts
-.known: mov ax, EBDA_SEG
+.known: mov si, msg_crlf            ; out of the frame
+        call puts
+        mov si, msg_crlf
+        call puts
+        mov ax, EBDA_SEG
         mov ds, ax
         cmp byte [E_FLOPPY+DRV.present], 0
-        jne .nl
+        jne .out
         mov ax, 0x40
         mov ds, ax
         mov si, msg_bootin
@@ -346,11 +362,86 @@ bootwait:
         cmp al, 't'
         jne .nl
         call setclock
+        mov ah, 0x03                ; and the row in the frame says the new one
+        xor bh, bh
+        int 0x10
+        push dx
+        mov dx, bp
+        mov dl, 14
+        mov ah, 0x02
+        int 0x10
+        call putclock
+        pop dx
+        mov ah, 0x02
+        xor bh, bh
+        int 0x10
 .nl:    mov si, msg_crlf
         call puts
 .out:   mov si, msg_crlf
         call puts
         pop ds
+        ret
+
+; The frame around what the machine has: BOX_ROWS empty rows between two lines, in cyan; then
+; the cursor goes back to the first of them. Each row's text starts with the frame's own bar.
+BOX_W           equ 72
+BOX_ROWS        equ 6
+frame:  mov bl, 0x03
+        mov ax, 0xBBC9
+        call .line
+        mov cx, BOX_ROWS
+.rows:  push cx
+        mov al, 0xBA
+        call putca
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        mov dl, BOX_W - 1
+        mov ah, 0x02
+        int 0x10
+        mov bl, 0x03
+        mov al, 0xBA
+        call putca
+        mov al, 13
+        call putch
+        mov al, 10
+        call putch
+        pop cx
+        loop .rows
+        mov ax, 0xBCC8
+        call .line
+        mov ah, 0x03
+        xor bh, bh
+        int 0x10
+        sub dh, BOX_ROWS + 1
+        xor dl, dl
+        mov ah, 0x02
+        int 0x10
+        ret
+.line:  push ax                     ; AL the left corner, AH the right one
+        call putca
+        mov cx, BOX_W - 2
+.h:     mov al, 0xCD
+        call putca
+        loop .h
+        pop ax
+        mov al, ah
+        call putca
+        mov al, 13
+        call putch
+        mov al, 10
+        jmp putch
+
+putca:  push bx                     ; AL at the cursor, in the colours of BL
+        push cx
+        xor bh, bh
+        mov cx, 1
+        mov ah, 0x09
+        int 0x10
+        mov ah, 0x0E
+        int 0x10
+        pop cx
+        pop bx
         ret
 
 putch:  push bx                     ; AL at the cursor
@@ -418,7 +509,13 @@ setclock:
         ja .bad
         cmp al, 0x01
         jb .bad
-        cmp al, 0x31
+        push ax                     ; no more days than the month has (29 in any February)
+        mov al, ah
+        call bcd2bin
+        mov bl, al
+        xor bh, bh
+        pop ax
+        cmp al, [cs:month_days+bx-1]
         ja .bad
         mov cx, dx
         mov dx, ax
@@ -1181,14 +1278,19 @@ vector_table:                       ; vector, handler
 video_parms:    times 16 db 0
 diskette_parms: db 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x6C, 0xF6, 0x0F, 0x08
 
+msg_logo:       db " ", 0xDC, 0xDC, 0xDC, 0xDC, "  ", 0xDC, 0xDC, 0xDC, 0xDC, "  ", 0xDC, 0xDC, 0xDC, 0xDC, 13, 10
+                db " ", 0xDC, 0xDC, 0xDC, 0xDB, "  ", 0xDB, 0xDC, 0xDC, 0xDB, "  ", 0xDB, 0xDC, 0xDC, 0xDC, "   ", 0
 msg_banner:     db "286 on Tang Nano 20K BIOS v0.2", 13, 10, 0
+msg_logo3:      db " ", 0xDB, 0xDC, 0xDC, 0xDC, "  ", 0xDB, 0xDC, 0xDC, 0xDB, "  ", 0xDB, 0xDC, 0xDC, 0xDB, "   ", 0
 msg_banner2:    db "SPK286 processor core in a Gowin GW2AR-18", 13, 10, 13, 10, 0
-msg_speed:      db "Processor : 80286 at 25 MHz, speed ", 0
-msg_mem:        db "Memory    : ", 0
-msg_devices:    db "Devices   : VGA, PS/2 keyboard and mouse, Sound Blaster, AdLib", 13, 10, 0
-msg_clock:      db "Clock     : ", 0
+msg_speed:      db 0xBA, " Processor : 80286 at 25 MHz, speed ", 0
+msg_mem:        db 0xBA, " Memory    : ", 0
+msg_devices:    db 0xBA, " Devices   : VGA, PS/2 keyboard and mouse, Sound Blaster, AdLib", 13, 10, 0
+month_days:     db 0x31, 0x29, 0x31, 0x30, 0x31, 0x30, 0x31, 0x31, 0x30, 0x31, 0x30, 0x31
+msg_clock:      db 0xBA, " Clock     : ", 0
 msg_clock_no:   db "not set", 0
-msg_bootin:     db 13, 10, 13, 10, "T sets the clock, any other key boots now.  Booting in ", 0
+msg_bootin:     db 13, 10, "Press T on the keyboard to set the time, or any other key to boot now.", 13, 10
+                db "Booting in ", 0
 msg_date:       db "Date (year month day): ", 0
 msg_time:       db "Time (hour minute)   : ", 0
 msg_clear:      db 13, "                                        ", 13, 0
