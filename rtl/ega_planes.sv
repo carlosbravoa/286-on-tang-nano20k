@@ -138,7 +138,8 @@ module ega_planes (
         if (px_ack) wq_q <= 1'b0;
         ask_q  <= rd_new && !(&be);
         kseq_q <= {addr[15:1], !be[0]} == kat_q;
-        if (wq_q && wq_at_q == kat_q[15:1] && (kat_q[0] ? |px_wmask[7:4] : |px_wmask[3:0])) kv_q <= 1'b0;
+        // (the row is not compared: at worst the kept one is read again)
+        if (wq_q && wq_at_q[7:1] == kat_q[7:1] && (kat_q[0] ? |px_wmask[7:4] : |px_wmask[3:0])) kv_q <= 1'b0;
         if (rd_go) begin                                 // the low byte, if it is asked for
             busy_q <= 1'b1; hi_q <= !be[0]; two_q <= px_two;
         end
@@ -151,11 +152,11 @@ module ega_planes (
         end
         if (busy_q && px_ack) begin
             keep_q <= px_rdata[63:32];
-            kat_q  <= {px_addr[15:8], px_addr[7:0] + 8'd1};
             kv_q   <= two_q && px_addr[7:0] != 8'hFF && req;   // (no req: the CPU was reset, addr is another)
             run_q  <= !(&be) && kseq_q;
         end
-        if (rd_hit) begin run_q <= 1'b1; kv_q <= 1'b0; kat_q[7:0] <= kat_q[7:0] + 8'd1; end
+        if (rd_hit) begin run_q <= 1'b1; kv_q <= 1'b0; end
+        if ((busy_q && px_ack) || rd_hit) kat_q <= {addr[15:8], {addr[7:1], !be[0]} + 8'd1};
         if (wr && sel_seq) begin
             if (!a0) seq_idx_q <= io_wdata[2:0];
             else if (seq_idx_q == 3'd2) mask_q <= io_wdata[3:0];
