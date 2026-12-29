@@ -254,8 +254,7 @@ post:   cli
         call puts
         call sd_init
         call drives_init
-        mov si, msg_crlf
-        call puts
+        call bootwait
         int 0x19
 
 ; Say how fast the machine is: turns of a small loop (its code, a memory read, a memory
@@ -302,6 +301,213 @@ putdec: xor cx, cx
         mov bx, 7
         int 0x10
         loop .p
+        ret
+
+; Before the boot: the date and time, and three seconds in which the screen can be read.
+; A key ends the wait; T sets the clock first. A floppy image boots at once.
+bootwait:
+        push ds
+        mov si, msg_clock
+        call puts
+        call putclock
+        jnc .known
+        mov si, msg_clock_no
+        call puts
+.known: mov ax, EBDA_SEG
+        mov ds, ax
+        cmp byte [E_FLOPPY+DRV.present], 0
+        jne .nl
+        mov ax, 0x40
+        mov ds, ax
+        mov si, msg_bootin
+        call puts
+        mov cl, '3'
+.count: mov al, cl
+        call putch
+        mov al, ' '
+        call putch
+        mov ch, 18                  ; a second, in ticks; the count itself starts again at midnight
+        mov di, [BD_TICKS]
+.wait:  mov ah, 0x01
+        int 0x16
+        jnz .key
+        cmp di, [BD_TICKS]
+        je .wait
+        mov di, [BD_TICKS]
+        dec ch
+        jnz .wait
+        dec cl
+        cmp cl, '0'
+        jne .count
+        jmp .nl
+.key:   xor ah, ah
+        int 0x16
+        or al, 0x20
+        cmp al, 't'
+        jne .nl
+        call setclock
+.nl:    mov si, msg_crlf
+        call puts
+.out:   mov si, msg_crlf
+        call puts
+        pop ds
+        ret
+
+putch:  push bx                     ; AL at the cursor
+        mov ah, 0x0E
+        mov bx, 7
+        int 0x10
+        pop bx
+        ret
+putbcd: push ax                     ; AL, two digits
+        shr al, 4
+        add al, '0'
+        call putch
+        pop ax
+        and al, 0x0F
+        add al, '0'
+        jmp putch
+
+; the date and the time as the BIOS has them; carry if nobody has set them, or to before 2000
+putclock:
+        mov ah, 0x04
+        int 0x1A
+        jc .no
+        cmp ch, 0x20                ; 1980 is the date DOS makes up when it finds none
+        jb .no
+        mov al, ch
+        call putbcd
+        mov al, cl
+        call putbcd
+        mov al, '-'
+        call putch
+        mov al, dh
+        call putbcd
+        mov al, '-'
+        call putch
+        mov al, dl
+        call putbcd
+        mov al, ' '
+        call putch
+        mov ah, 0x02
+        int 0x1A
+        jc .no
+        mov al, ch
+        call putbcd
+        mov al, ':'
+        call putch
+        mov al, cl
+        call putbcd
+        clc
+        ret
+.no:    stc
+        ret
+
+; ask for the date and the time; Enter or Esc leaves one as it is
+setclock:
+        mov si, msg_crlf
+        call puts
+.date:  mov si, msg_date
+        mov bx, 0x0850              ; 8 digits, a dash after the 4th and the 6th
+        mov di, '-'
+        call getfield
+        jc .time
+        cmp ah, 0x01
+        jb .bad
+        cmp ah, 0x12
+        ja .bad
+        cmp al, 0x01
+        jb .bad
+        cmp al, 0x31
+        ja .bad
+        mov cx, dx
+        mov dx, ax
+        mov ah, 0x05
+        int 0x1A
+.time:  mov si, msg_crlf
+        call puts
+.hour:  mov si, msg_time
+        mov bx, 0x0404              ; 4 digits, a colon after the 2nd
+        mov di, ':'
+        call getfield
+        jc .done
+        cmp ah, 0x23
+        ja .bad2
+        cmp al, 0x59
+        ja .bad2
+        mov cx, ax
+        xor dx, dx
+        mov ah, 0x03
+        int 0x1A
+.done:  ret
+.bad:   mov si, msg_clear
+        call puts
+        jmp .date
+.bad2:  mov si, msg_clear
+        call puts
+        jmp .hour
+
+; Digits from the keyboard, in BCD in DX:AX. CS:SI what to ask, BH how many digits, BL bit n:
+; after n digits comes the character in DI. Backspace starts again; carry: Enter or Esc.
+getfield:
+.again: push si
+        push bx
+        call puts
+        pop bx
+        pop si
+        xor ax, ax
+        xor dx, dx
+        xor cl, cl
+.key:   push ax
+        xor ah, ah
+        int 0x16
+        mov ch, al
+        pop ax
+        cmp ch, 27
+        je .cancel
+        cmp ch, 13
+        je .cancel
+        cmp ch, 8
+        je .redo
+        cmp ch, '0'
+        jb .key
+        cmp ch, '9'
+        ja .key
+        push ax
+        mov al, ch
+        call putch
+        pop ax
+        push cx
+        mov cx, 4
+.sh:    shl ax, 1
+        rcl dx, 1
+        loop .sh
+        pop cx
+        and ch, 0x0F
+        or al, ch
+        inc cl
+        cmp cl, bh
+        je .ok
+        mov ch, 1
+        shl ch, cl
+        test ch, bl
+        jz .key
+        push ax
+        mov ax, di
+        call putch
+        pop ax
+        jmp .key
+.redo:  push si
+        push bx
+        mov si, msg_clear
+        call puts
+        pop bx
+        pop si
+        jmp .again
+.ok:    clc
+        ret
+.cancel:
+        stc
         ret
 
 ; The memory, counted up on the screen as a PC does: the 640 KB, then each 256 KB up to the
@@ -980,6 +1186,12 @@ msg_banner2:    db "SPK286 processor core in a Gowin GW2AR-18", 13, 10, 13, 10, 
 msg_speed:      db "Processor : 80286 at 25 MHz, speed ", 0
 msg_mem:        db "Memory    : ", 0
 msg_devices:    db "Devices   : VGA, PS/2 keyboard and mouse, Sound Blaster, AdLib", 13, 10, 0
+msg_clock:      db "Clock     : ", 0
+msg_clock_no:   db "not set", 0
+msg_bootin:     db 13, 10, 13, 10, "T sets the clock, any other key boots now.  Booting in ", 0
+msg_date:       db "Date (year month day): ", 0
+msg_time:       db "Time (hour minute)   : ", 0
+msg_clear:      db 13, "                                        ", 13, 0
 msg_crlf:       db 13, 10, 0
 msg_boot_a:     db "Booting from A:", 13, 10, 0
 msg_boot_c:     db "Booting from C:", 13, 10, 0

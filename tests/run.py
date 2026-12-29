@@ -68,15 +68,15 @@ def monitor(name, img):
     ctl = lambda *a: sh('python3', 'tools/pc286ctl.py', '--port', pty, '--timeout', '300', *a)
     try:
         while not os.path.exists(pty): time.sleep(0.2)
-        ctl('wait', 'Booting from A:', '900', '8', '8')
+        ctl('wait', 'Booting from A:', '900', '9', '9')
         ctl('key', 'up'); ctl('type', 'a')
         ctl('poke', '7CAD', '5F')                       # the program itself: it now prints _ for a space
         ctl('key', 'f1')
-        got = ctl('screen', '9', '9').strip()
+        got = ctl('screen', '10', '10').strip()
         ctl('poke', 'B8000', '48', '1F'); got += ' ' + ctl('peek', 'B8000', '2').split(':')[1].split('  ')[0].strip()
-        ctl('poke', 'B8500', '58')                      # row 8 no longer says Booting: the reset must bring it back
-        ctl('reset'); ctl('wait', 'Booting from A:', '900', '8', '8'); ctl('key', 'f2')
-        got += ' / ' + ctl('screen', '9', '9').strip()
+        ctl('poke', 'B85A0', '58')                      # row 9 no longer says Booting: the reset must bring it back
+        ctl('reset'); ctl('wait', 'Booting from A:', '900', '9', '9'); ctl('key', 'f2')
+        got += ' / ' + ctl('screen', '10', '10').strip()
     finally:
         sim.kill(); sim.wait()
         if os.path.islink(pty): os.remove(pty)
@@ -102,7 +102,7 @@ def remote(name, img):
             time.sleep(1)
         time.sleep(20)
         serve.terminate(); serve.wait(); serve = None
-        got = sh(*ctl, 'screen', '9', '9').strip()
+        got = sh(*ctl, 'screen', '10', '10').strip()
     finally:
         if serve: serve.kill()
         sim.kill(); sim.wait()

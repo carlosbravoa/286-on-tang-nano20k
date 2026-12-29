@@ -74,7 +74,8 @@ Windows 3.1 runs in standard mode, on the board too (`docs/windows31-sim.png` is
 simulator's picture): on FreeDOS with Microsoft's HIMEM.SYS, which needs the CPU's LOADALL;
 VGA 640x480 in 16 colours, the PS/2 mouse driver. Windows refuses other XMS drivers.
 The clock is the BIOS' (INT 1Ah): the time of day is its tick count, the date is kept beside it;
-both live through a reset, not through power off, and the PC link sets them. Not there yet:
+both live through a reset, not through power off. The boot screen says whether they are set,
+and T in its three seconds of countdown asks for them; the PC link sets them too. Not there yet:
 expanded memory. In the 16-colour modes: no data
 rotate; BIOS text there is 8x8 in the top 25 rows.
 The planes take the top 256 KB of the SDRAM (6.75 MB of extended memory are left).
