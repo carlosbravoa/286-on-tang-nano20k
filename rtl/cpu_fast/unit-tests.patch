@@ -625,6 +625,65 @@
  
      task automatic check(input logic condition, input string message);
          checks=checks+1;
+@@ -119,36 +119,36 @@
+             10: begin
+                 memory[256]=8'h83; memory[257]=8'hC0; memory[258]=8'hFF;
+                 expected_gpr[15:0]=16'h7FFE;
+-                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=3;
+             end
+             11: begin
+                 memory[256]=8'h83; memory[257]=8'hD3; memory[258]=8'hFF;
+                 expected_gpr[63:48]=16'h0001;
+-                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=3;
+             end
+             12: begin
+                 memory[256]=8'h83; memory[257]=8'hDB; memory[258]=8'h80;
+                 expected_gpr[63:48]=16'h0080;
+-                expected_flags=16'h0603; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0603; expected_ip=16'h0103; expected_useful=3;
+             end
+             13: begin
+                 memory[256]=8'h83; memory[257]=8'hFB; memory[258]=8'hFF;
+-                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0613; expected_ip=16'h0103; expected_useful=3;
+             end
+             14: begin
+                 memory[256]=8'h80; memory[257]=8'hF4; memory[258]=8'hFF;
+                 expected_gpr[15:0]=16'h80FF;
+-                expected_flags=16'h0682; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0682; expected_ip=16'h0103; expected_useful=3;
+             end
+             15: begin
+                 memory[256]=8'h80; memory[257]=8'hC4; memory[258]=8'h01;
+                 expected_gpr[15:0]=16'h80FF;
+-                expected_flags=16'h0E92; expected_ip=16'h0103; expected_useful=4;
++                expected_flags=16'h0E92; expected_ip=16'h0103; expected_useful=3;
+             end
+             16: begin
+                 memory[256]=8'h81; memory[257]=8'hC0; memory[258]=8'h01; memory[259]=8'h00;
+                 expected_gpr[15:0]=16'h8000;
+-                expected_flags=16'h0E96; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0E96; expected_ip=16'h0104; expected_useful=4;
+             end
+             17: begin
+                 memory[256]=8'hB8; memory[257]=8'h34; memory[258]=8'h12;
+@@ -178,12 +178,12 @@
+             22: begin
+                 memory[256]=8'h81; memory[257]=8'hE9; memory[258]=8'h01; memory[259]=8'h80;
+                 expected_gpr[31:16]=16'hFFFF;
+-                expected_flags=16'h0697; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0697; expected_ip=16'h0104; expected_useful=4;
+             end
+             23: begin
+                 memory[256]=8'h81; memory[257]=8'hCE; memory[258]=8'h00; memory[259]=8'h00;
+                 expected_gpr[111:96]=16'h5555;
+-                expected_flags=16'h0606; expected_ip=16'h0104; expected_useful=5;
++                expected_flags=16'h0606; expected_ip=16'h0104; expected_useful=4;
+             end
+             default: $fatal(1,"invalid immediate execution form");
+         endcase
 --- a/sim/unit/spk286_immediate_throughput_tb.sv
 +++ b/sim/unit/spk286_immediate_throughput_tb.sv
 @@ -11,7 +11,7 @@
@@ -872,7 +931,7 @@
      logic [7:0] encoded;
      logic [15:0] held_ea;
 -    spk286_operand_decode dut (.*);
-+    spk286_operand_decode dut (.chain(1'b0), .second_valid(1'b0), .second_data(8'h00), .byte_two(), .*);
++    spk286_operand_decode dut (.chain(1'b0), .second_valid(1'b0), .second_data(8'h00), .byte_two(), .direct_ends(1'b0), .*);
      task automatic check(input logic condition,input string message);
          checks=checks+1;
          if(condition !== 1'b1) $fatal(1,"%s encoding=%h disp=%h",message,encoded,displacement);

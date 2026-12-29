@@ -172,6 +172,14 @@ cannot end an instruction, or a memory access that is not done. Here a missing t
 clock: an operation added to `EARLY_OPERATIONS` must not be able to fault in the clock in which it is done. Under
 Verilator a start with `event_request` stops the simulation ("start over an event").
 
+## One-bit shifts and constants: `one-bit-shifts.patch`
+
+A shift by one becomes `DECODE_UNARY_RM`, `READ_RM`, `ALU_RM` in the microcode compiler, and the result and flags of
+the one-bit shift go in place of the ALU's (`shift_one` in `spk286_alu_decode.sv` gives the flags that change).
+`DECODE_GROUP3` does `not` and `neg` of a register in the decode. With `DECODE_MODRM_DIRECT` (`direct_ends` in
+`spk286_operand_decode.sv`) the decode of a register form is done with its ModR/M byte. It is only for sequences whose
+next operation changes nothing: an invalid ModR/M is seen a clock later.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
