@@ -1,0 +1,197 @@
+--- a/rtl/spk286_control_decode.sv
++++ b/rtl/spk286_control_decode.sv
+@@ -79,7 +79,8 @@
+         end else if (opcode == 8'hFF) begin
+             case (group_extension)
+                 3'd0, 3'd1: dispatch_entry = selected_entry(spk286_microcode_pkg::MC_ENTRY_INC_DEC_RM16);
+-                3'd2, 3'd4, 3'd6: dispatch_entry = selected_entry(spk286_microcode_pkg::MC_ENTRY_GROUP5_NEAR);
++                3'd2, 3'd4: dispatch_entry = selected_entry(spk286_microcode_pkg::MC_ENTRY_GROUP5_NEAR);
++                3'd6: dispatch_entry = selected_entry(spk286_microcode_pkg::MC_ENTRY_PUSH_RM16);
+                 3'd3: dispatch_entry = selected_entry(spk286_microcode_pkg::MC_ENTRY_CALL_FAR_RM);
+                 3'd5: dispatch_entry = selected_entry(spk286_microcode_pkg::MC_ENTRY_JMP_FAR_RM);
+                 default: dispatch_valid = 1'b0;
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -301,7 +301,8 @@
+     logic frame_read_gpr, frame_write_gpr, save_auxiliary, restore_auxiliary;
+     logic save_allocation, load_counter, decrement_counter, counter_branch;
+     logic check_push8, check_pop8, begin_stack_cursor, read_stack_cursor, check_stack_word, check_rm32, check_bounds;
+-    logic set_frame_address, read_frame_address, decrement_frame_address, allocate_stack, set_ea_plus2;
++    logic set_frame_address, read_frame_address, decrement_frame_address, allocate_stack;
++    logic pair_q;           // CHECK_RM32 has checked two words, and the first is not read yet
+     logic push8_invalid, pop8_invalid, stack_cursor_valid_q, stack_arch_write;
+     logic begin_return_cursor, protected_return_cursor_q, return_same_sp_commit, add_allocation_arch;
+     logic segment_pop_sp_commit;
+@@ -371,7 +372,6 @@
+     assign decrement_frame_address = allowed && operation == spk286_microcode_pkg::MC_DECREMENT_STACK_ADDRESS && frame_address_valid_q;
+     assign allocate_stack_operation = allowed && operation == spk286_microcode_pkg::MC_ALLOCATE_STACK && allocation_valid_q && stack_cursor_valid_q;
+     assign allocate_stack = allocate_stack_operation && !stack_limit_fault;
+-    assign set_ea_plus2 = allowed && operation == spk286_microcode_pkg::MC_SET_EA_PLUS2;
+     // Finish the independent arithmetic before the late operation selector.
+     // Keep these combinational boundaries to prevent an arithmetic-sharing
+     // rewrite from moving the selector back into the carry path.
+@@ -1823,12 +1823,13 @@
+     assign compute_alu = allowed && operation == spk286_microcode_pkg::MC_ALU && temporary_valid_q[0] && temporary_valid_q[1] && !flags_valid_q;
+     assign commit_flags = allowed && operation == spk286_microcode_pkg::MC_COMMIT_FLAGS && flags_valid_q && result_disposed_q;
+     assign byte_ready = immediate_fetch || fetch_word || fetch_signed_byte || fetch_byte || fetch_byte_tmp1 || (fetch_port && port_immediate) || decode_byte_ready;
+-    assign early_done = register_complete || move_word || direct_flags || discard_result || result_to_dst || load_ea || string_continue ||
++    // (SS holds interrupts back for an instruction: what follows it starts as usual)
++    assign early_done = register_complete || (segment_write && segment_index != 2'd2) || move_word || direct_flags || discard_result || result_to_dst || load_ea || string_continue ||
+                         (push_operation && !push_enabled) || (redirect_operation && !branch_taken) ||
+                         (operand_request && operand_done && !system_operand_request && !descriptor_active_q && !event_gate_active_q &&
+                          !iret_outer_frame_operation && !call_tss_active_q && !call_gate_stack_write && !copy_call_parameters);
+     assign operation_done = register_complete || (immediate_last && !immediate_register) || muldiv_complete || write_result_ax || write_result_dx || (fetch_port && (!port_immediate || byte_valid)) || string_empty || string_continue || string_index_write || string_count || string_read_acc || string_write_acc || add_allocation_sp || ((check_push2 || check_pop2) && !range_fault) || frame_read_gpr || frame_write_gpr || save_auxiliary || restore_auxiliary || save_allocation || load_counter ||
+-                            carry_fill_byte || decrement_counter || counter_branch || begin_stack_cursor || read_stack_cursor || set_frame_address || decrement_frame_address || allocate_stack || set_ea_plus2 ||
++                            carry_fill_byte || decrement_counter || counter_branch || begin_stack_cursor || read_stack_cursor || set_frame_address || decrement_frame_address || allocate_stack ||
+                             ((check_push8 || check_pop8 || check_stack_word || check_rm32 || check_call_frame) && !range_fault && !stack_limit_fault) ||
+                             (call_stack_validation_operation && (!call_gate_outer_required || call_stack_ready_q || (call_tss_operand_done && call_tss_phase_q == 2'd1))) ||
+                             (call_gate_stack_switch_operation && (!call_gate_outer_required || (call_gate_stack_write_done && call_gate_stack_switch_phase_q == 2'd1))) ||
+@@ -1959,7 +1960,7 @@
+             auxiliary_q <= 16'd0; allocation_q <= 16'd0; frame_address_q <= 16'd0; counter_q <= 5'd0;
+             auxiliary_valid_q <= 1'b0; allocation_valid_q <= 1'b0; frame_address_valid_q <= 1'b0; counter_valid_q <= 1'b0;
+             arithmetic_fault_q <= 1'b0; result_high_pending_q <= 1'b0;
+-            address_override <= 1'b0; address_offset <= 16'd0;
++            address_override <= 1'b0; address_offset <= 16'd0; pair_q <= 1'b0;
+             target_q <= 16'h0000; target_valid_q <= 1'b0;
+             tmp0_q <= 16'h0000; tmp1_q <= 16'h0000; tmp2_q <= 16'h0000;
+             flags_q <= 16'h0000; flags_mask_q <= 16'h0000;
+@@ -2308,7 +2309,11 @@
+             if (decrement_counter) counter_q <= counter_q - 5'd1;
+             if (set_frame_address) begin frame_address_q <= tmp0_q; frame_address_valid_q <= 1'b1; end
+             if (decrement_frame_address) frame_address_q <= frame_address_q - 16'd2;
+-            if (set_ea_plus2) begin address_override <= 1'b1; address_offset <= effective_offset + 16'd2; end
++            if (check_rm32) pair_q <= 1'b1;
++            if (pair_q && read_operand && operand_waited_done) begin   // the first of two words: the next read is of the second
++                pair_q <= 1'b0;
++                address_override <= 1'b1; address_offset <= effective_offset + 16'd2;
++            end
+             if (read_segment) begin tmp0_q <= segment_read_value; temporary_valid_q[0] <= 1'b1; end
+             if (read_ea) begin tmp0_q <= effective_offset; temporary_valid_q[0] <= 1'b1; end
+             if (read_target) begin tmp1_q <= target_read_data; temporary_valid_q[1] <= 1'b1; end
+--- a/microcode/source/word_stack_control.mc
++++ b/microcode/source/word_stack_control.mc
+@@ -29,6 +29,12 @@
+     TMP0 -> RM16
+     END
+ 
++instruction PUSH_RM16:
++    DECODE_MODRM
++    READ_RM16 -> TMP0
++    PUSH16 DECODED TMP0
++    END
++
+ instruction GROUP5_NEAR:
+     DECODE_MODRM
+     READ_RM16 -> TMP0
+--- a/microcode/source/zzzzzzzzz_stack_frame.mc
++++ b/microcode/source/zzzzzzzzz_stack_frame.mc
+@@ -86,7 +86,6 @@
+     READ_RM16 -> TMP0
+     SAVE_AUX TMP0
+     READ_REG16 -> TMP1
+-    SET_EA_PLUS2
+     READ_RM16 -> TMP0
+     CHECK_BOUNDS
+     END
+--- a/microcode/source/zzzzzzzzzz_far_pointer.mc
++++ b/microcode/source/zzzzzzzzzz_far_pointer.mc
+@@ -5,13 +5,10 @@
+ instruction LOAD_POINTER:
+     DECODE_MODRM
+     CHECK_RM32
+-    READ_RM16 -> TMP0
+-    SAVE_AUX TMP0
+-    SET_EA_PLUS2
++    READ_RM16 -> TMP1
+     READ_RM16 -> TMP0
+     TMP0 -> SEG16
+-    RESTORE_AUX -> TMP0
+-    TMP0 -> REG16
++    TMP1 -> REG16
+     END
+ 
+ instruction CALL_FAR_IMM:
+@@ -46,7 +43,6 @@
+     DECODE_MODRM
+     CHECK_RM32
+     READ_RM16 -> TMP0
+-    SET_EA_PLUS2
+     READ_RM16 -> TMP1
+     VALIDATE_CALL_GATE
+     TASK_SWITCH
+@@ -69,7 +65,6 @@
+     DECODE_MODRM
+     CHECK_RM32
+     READ_RM16 -> TMP0
+-    SET_EA_PLUS2
+     READ_RM16 -> TMP1
+     VALIDATE_CS
+     TASK_SWITCH
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -46,7 +46,7 @@
+                     "WRITE_RESULT_REG8", "WRITE_RESULT_RM8", "WRITE_RESULT_DST8",
+                     "LOAD_REG16", "LOAD_REG8", "LOAD_DST16", "LOAD_DST8", "LOAD_EA16",
+                     "ALU_REG16", "ALU_RM16", "ALU_REG8", "ALU_RM8", "ALU_DST",
+-                    "PUSH_DST16", "POP_DST16", "STORE_SEG_RM16")
++                    "PUSH_DST16", "POP_DST16", "STORE_SEG_RM16", "WRITE_SEG16_TMP0")
+ OPERATIONS = {"INVALID": 0, "FETCH_IMM16": 1, "MOVE": 2, "END": 3,
+               "DECODE_MODRM": 4, "READ_REG16": 5, "READ_RM16": 6,
+               "WRITE_REG16": 7, "WRITE_RM16": 8,
+@@ -594,20 +594,20 @@
+ 
+ def validate_far(block: Block) -> None:
+     legacy_sequences=(
+-        ('DECODE_MODRM','CHECK_RM32','READ_RM16','SAVE_AUX_TMP0','SET_EA_PLUS2','READ_RM16','WRITE_SEG16_TMP0','RESTORE_AUX_TMP0','WRITE_REG16','END'),
++        ('DECODE_MODRM','CHECK_RM32','READ_RM16_TMP1','READ_RM16','WRITE_SEG16_TMP0','WRITE_REG16_TMP1','END'),
+         ('FETCH_IMM16','FETCH_IMM16_TMP1','CHECK_PUSH2','SAVE_AUX_TMP0','READ_SEG16_TMP0','PUSH16','READ_IP16','PUSH16','RESTORE_AUX_TMP0','CONTEXT_COMMIT','END'),
+         ('FETCH_IMM16','FETCH_IMM16_TMP1','CONTEXT_COMMIT','END'),
+-        ('DECODE_MODRM','CHECK_RM32','READ_RM16','SET_EA_PLUS2','READ_RM16_TMP1','CHECK_PUSH2','SAVE_AUX_TMP0','READ_SEG16_TMP0','PUSH16','READ_IP16','PUSH16','RESTORE_AUX_TMP0','CONTEXT_COMMIT','END'),
+-        ('DECODE_MODRM','CHECK_RM32','READ_RM16','SET_EA_PLUS2','READ_RM16_TMP1','CONTEXT_COMMIT','END'),
++        ('DECODE_MODRM','CHECK_RM32','READ_RM16','READ_RM16_TMP1','CHECK_PUSH2','SAVE_AUX_TMP0','READ_SEG16_TMP0','PUSH16','READ_IP16','PUSH16','RESTORE_AUX_TMP0','CONTEXT_COMMIT','END'),
++        ('DECODE_MODRM','CHECK_RM32','READ_RM16','READ_RM16_TMP1','CONTEXT_COMMIT','END'),
+         ('CHECK_POP2','POP16','POP16_TMP1','CONTEXT_COMMIT','END'),
+         ('FETCH_IMM16','SAVE_ALLOCATION_TMP0','CHECK_POP2','POP16','POP16_TMP1','ADD_ALLOCATION_SP','CONTEXT_COMMIT','END'))
+     protected_sequences=(
+         ('FETCH_IMM16','FETCH_IMM16_TMP1','VALIDATE_CS','CHECK_PUSH2','SAVE_AUX_TMP0','READ_SEG16_TMP0','PUSH16','READ_IP16','PUSH16','RESTORE_AUX_TMP0','CONTEXT_COMMIT','END'),
+         ('FETCH_IMM16','FETCH_IMM16_TMP1','VALIDATE_CS','CONTEXT_COMMIT','END'),
+         ('FETCH_IMM16','FETCH_IMM16_TMP1','VALIDATE_CS','TASK_SWITCH','CONTEXT_COMMIT','END'),
+-        ('DECODE_MODRM','CHECK_RM32','READ_RM16','SET_EA_PLUS2','READ_RM16_TMP1','VALIDATE_CS','CHECK_PUSH2','SAVE_AUX_TMP0','READ_SEG16_TMP0','PUSH16','READ_IP16','PUSH16','RESTORE_AUX_TMP0','CONTEXT_COMMIT','END'),
+-        ('DECODE_MODRM','CHECK_RM32','READ_RM16','SET_EA_PLUS2','READ_RM16_TMP1','VALIDATE_CS','CONTEXT_COMMIT','END'),
+-        ('DECODE_MODRM','CHECK_RM32','READ_RM16','SET_EA_PLUS2','READ_RM16_TMP1','VALIDATE_CS','TASK_SWITCH','CONTEXT_COMMIT','END'),
++        ('DECODE_MODRM','CHECK_RM32','READ_RM16','READ_RM16_TMP1','VALIDATE_CS','CHECK_PUSH2','SAVE_AUX_TMP0','READ_SEG16_TMP0','PUSH16','READ_IP16','PUSH16','RESTORE_AUX_TMP0','CONTEXT_COMMIT','END'),
++        ('DECODE_MODRM','CHECK_RM32','READ_RM16','READ_RM16_TMP1','VALIDATE_CS','CONTEXT_COMMIT','END'),
++        ('DECODE_MODRM','CHECK_RM32','READ_RM16','READ_RM16_TMP1','VALIDATE_CS','TASK_SWITCH','CONTEXT_COMMIT','END'),
+         ('CHECK_POP2','POP16','POP16_TMP1','VALIDATE_CS','CONTEXT_COMMIT','END'),
+         ('FETCH_IMM16','SAVE_ALLOCATION_TMP0','CHECK_POP2','POP16','POP16_TMP1','VALIDATE_CS','ADD_ALLOCATION_SP','CONTEXT_COMMIT','END'))
+     actual = tuple(s.operation for s in block.statements)
+@@ -630,7 +630,7 @@
+         for op in (('POP16',) if r == 'SP' else ('POP16','WRITE_'+r+'_TMP0'))) + ('END',)
+     leave = ('READ_BP_TMP0','CHECK_STACK_TMP0','WRITE_SP_TMP0','POP16','WRITE_BP_TMP0','END')
+     bound = ('DECODE_MODRM','CHECK_RM32','READ_RM16','SAVE_AUX_TMP0','READ_REG16_TMP1',
+-             'SET_EA_PLUS2','READ_RM16','CHECK_BOUNDS','END')
++             'READ_RM16','CHECK_BOUNDS','END')
+     enter = ('FETCH_IMM16','SAVE_ALLOCATION_TMP0','FETCH_IMM8_TMP1','LOAD_COUNTER_TMP1',
+              'BEGIN_STACK_CURSOR','READ_BP_TMP0','PUSH16','READ_STACK_CURSOR_TMP0','SAVE_AUX_TMP0',
+              'READ_BP_TMP0','SET_STACK_ADDRESS_TMP0','BRANCH_ZERO','DECREMENT_COUNTER',
+@@ -770,7 +770,7 @@
+     if any(OPERATIONS.get(s.operation,0)>=121 for s in block.statements):
+         validate_string(block)
+         return
+-    if any(OPERATIONS.get(s.operation,0)>=113 for s in block.statements) or ('CONTEXT_COMMIT' in names and 'VECTOR_IP' not in names) or (block.format_version>=14 and ({'CHECK_RM32','WRITE_REG16'}<=names or tuple(s.operation for s in block.statements)==('FETCH_IMM16','FETCH_IMM16_TMP1','END'))):
++    if any(OPERATIONS.get(s.operation,0)>=113 for s in block.statements) or ('CONTEXT_COMMIT' in names and 'VECTOR_IP' not in names) or (block.format_version>=14 and ({'CHECK_RM32','WRITE_REG16'}<=names or {'CHECK_RM32','WRITE_REG16_TMP1'}<=names or tuple(s.operation for s in block.statements)==('FETCH_IMM16','FETCH_IMM16_TMP1','END'))):
+         validate_far(block)
+         return
+     if any(OPERATIONS.get(statement.operation, 0) >= 78 for statement in block.statements):
+@@ -986,9 +986,9 @@
+         ('CHECK_POP2', 'POP16', 'POP16_TMP1', 'VALIDATE_IRET_CS', 'IRET_OUTER_FRAME', 'VALIDATE_IRET_SS', 'CONTEXT_COMMIT', 'END'),
+         ('FETCH_IMM16', 'SAVE_ALLOCATION_TMP0', 'CHECK_POP2', 'POP16', 'POP16_TMP1', 'VALIDATE_IRET_CS', 'IRET_OUTER_FRAME', 'VALIDATE_IRET_SS', 'ADD_ALLOCATION_SP', 'CONTEXT_COMMIT', 'END'),
+         ('FETCH_IMM16', 'FETCH_IMM16_TMP1', 'VALIDATE_CALL_GATE', 'VALIDATE_CALL_CS', 'VALIDATE_CALL_STACK', 'VALIDATE_CALL_SS', 'CHECK_CALL_FRAME', 'CALL_GATE_STACK_SWITCH', 'COPY_CALL_PARAMETERS', 'SAVE_AUX_TMP0', 'READ_SEG16_TMP0', 'PUSH16', 'READ_IP16', 'PUSH16', 'RESTORE_AUX_TMP0', 'CONTEXT_COMMIT', 'END'),
+-        ('DECODE_MODRM', 'CHECK_RM32', 'READ_RM16', 'SET_EA_PLUS2', 'READ_RM16_TMP1', 'VALIDATE_CALL_GATE', 'VALIDATE_CALL_CS', 'VALIDATE_CALL_STACK', 'VALIDATE_CALL_SS', 'CHECK_CALL_FRAME', 'CALL_GATE_STACK_SWITCH', 'COPY_CALL_PARAMETERS', 'SAVE_AUX_TMP0', 'READ_SEG16_TMP0', 'PUSH16', 'READ_IP16', 'PUSH16', 'RESTORE_AUX_TMP0', 'CONTEXT_COMMIT', 'END'),
++        ('DECODE_MODRM', 'CHECK_RM32', 'READ_RM16', 'READ_RM16_TMP1', 'VALIDATE_CALL_GATE', 'VALIDATE_CALL_CS', 'VALIDATE_CALL_STACK', 'VALIDATE_CALL_SS', 'CHECK_CALL_FRAME', 'CALL_GATE_STACK_SWITCH', 'COPY_CALL_PARAMETERS', 'SAVE_AUX_TMP0', 'READ_SEG16_TMP0', 'PUSH16', 'READ_IP16', 'PUSH16', 'RESTORE_AUX_TMP0', 'CONTEXT_COMMIT', 'END'),
+         ('FETCH_IMM16', 'FETCH_IMM16_TMP1', 'VALIDATE_CALL_GATE', 'TASK_SWITCH', 'VALIDATE_CALL_CS', 'VALIDATE_CALL_STACK', 'VALIDATE_CALL_SS', 'CHECK_CALL_FRAME', 'CALL_GATE_STACK_SWITCH', 'COPY_CALL_PARAMETERS', 'SAVE_AUX_TMP0', 'READ_SEG16_TMP0', 'PUSH16', 'READ_IP16', 'PUSH16', 'RESTORE_AUX_TMP0', 'CONTEXT_COMMIT', 'END'),
+-        ('DECODE_MODRM', 'CHECK_RM32', 'READ_RM16', 'SET_EA_PLUS2', 'READ_RM16_TMP1', 'VALIDATE_CALL_GATE', 'TASK_SWITCH', 'VALIDATE_CALL_CS', 'VALIDATE_CALL_STACK', 'VALIDATE_CALL_SS', 'CHECK_CALL_FRAME', 'CALL_GATE_STACK_SWITCH', 'COPY_CALL_PARAMETERS', 'SAVE_AUX_TMP0', 'READ_SEG16_TMP0', 'PUSH16', 'READ_IP16', 'PUSH16', 'RESTORE_AUX_TMP0', 'CONTEXT_COMMIT', 'END'),
++        ('DECODE_MODRM', 'CHECK_RM32', 'READ_RM16', 'READ_RM16_TMP1', 'VALIDATE_CALL_GATE', 'TASK_SWITCH', 'VALIDATE_CALL_CS', 'VALIDATE_CALL_STACK', 'VALIDATE_CALL_SS', 'CHECK_CALL_FRAME', 'CALL_GATE_STACK_SWITCH', 'COPY_CALL_PARAMETERS', 'SAVE_AUX_TMP0', 'READ_SEG16_TMP0', 'PUSH16', 'READ_IP16', 'PUSH16', 'RESTORE_AUX_TMP0', 'CONTEXT_COMMIT', 'END'),
+         ('EVENT_ACK', 'EVENT_FLAGS', 'PUSH16', 'EVENT_CS', 'PUSH16',
+          'EVENT_IP', 'PUSH16', 'CLEAR_IF_TF', 'VECTOR_IP', 'VECTOR_CS', 'CONTEXT_COMMIT', 'END'),
+         ('EVENT_ACK', 'VALIDATE_EVENT_GATE', 'EVENT_FLAGS', 'PUSH16', 'EVENT_CS', 'PUSH16',

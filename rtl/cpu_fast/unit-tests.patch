@@ -549,21 +549,30 @@
      task automatic check(input logic condition,input string message);
          checks++;
          if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
-@@ -71,7 +71,7 @@
+@@ -71,14 +71,14 @@
          next_ip=variant<2?32'h00000106:32'h00000200;
          case(variant)
              0,1:begin
 -                entry_address=int'(spk286_microcode_pkg::MC_ENTRY_LOAD_POINTER);entry_length=10;
-+                entry_address=int'(spk286_microcode_pkg::MC_ENTRY_LOAD_POINTER);entry_length=9;
++                entry_address=int'(spk286_microcode_pkg::MC_ENTRY_LOAD_POINTER);entry_length=6;
                  if(variant==0)begin expected_gpr[63:48]=16'h0200;expected_segments[15:0]=16'h0030;end
                  else begin expected_gpr[111:96]=16'h0200;expected_segments[63:48]=16'h0030;end
              end
+             2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_CALL_FAR_IMM);entry_length=11;expected_gpr[79:64]=sp-4;end
+             3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_JMP_FAR_IMM);entry_length=4;end
+-            4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_CALL_FAR_RM);entry_length=14;expected_gpr[79:64]=sp-4;end
+-            5:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_JMP_FAR_RM);entry_length=7;end
++            4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_CALL_FAR_RM);entry_length=13;expected_gpr[79:64]=sp-4;end
++            5:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_JMP_FAR_RM);entry_length=6;end
+             6:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_RET_FAR);entry_length=5;expected_gpr[79:64]=sp+4;end
+             7:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_RET_FAR_IMM);entry_length=8;expected_gpr[79:64]=sp+7;end
+             default:$fatal(1,"unknown far instruction variant");
 @@ -155,7 +155,7 @@
              memory[262]=variant==2?8'h9A:8'hEA;memory[263]=0;memory[264]=2;memory[265]=8'h30;memory[266]=0;
              finish_event(13,1,16'h2000,32'h00000100,0);check(reads==2 && writes==3,"byte eleven faults before far stack or context disposition");cases++;
          end
 -        check(cases==247,"complete far lifecycle matrix");
-+        check(cases==241,"complete far lifecycle matrix");
++        check(cases==217,"complete far lifecycle matrix");
          $display("FAR_LIFECYCLE PASS: %0d pause/cancel/reset/event/fault cases; %0d checks",cases,checks);$finish;
      end
  endmodule
@@ -1580,7 +1589,7 @@
              cases++;
          end
 -        for(integer form=0;form<5;form++)for(integer stage=0;stage<(form==0?20:form==1?17:form==2?25:form==3?6:9);stage++)for(integer action=0;action<3;action++)begin
-+        for(integer form=0;form<5;form++)for(integer stage=0;stage<(form==0?19:form==1?16:form==2?24:form==3?5:9);stage++)for(integer action=0;action<3;action++)begin
++        for(integer form=0;form<5;form++)for(integer stage=0;stage<(form==0?19:form==1?16:form==2?24:form==3?5:8);stage++)for(integer action=0;action<3;action++)begin
              wait_length=1;frame_stream(form,2);wait_stage(form,stage);
              saved_gpr=debug_gpr;saved_flags=debug_flags;saved_pc=debug_micro_pc;
              saved_auxiliary=dut.micro_executor.auxiliary_q;saved_allocation=dut.micro_executor.allocation_q;
