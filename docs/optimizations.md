@@ -29,22 +29,22 @@ a reset.
 |---|---|---|---|---|
 | SPK286 as it is | `PLAINCPU=1` | | 43 | |
 | 1. Posted writes | main | TIMING, AS THE CHIP | 46 | A reset drops a write that is still waiting |
-| 2. Multiply and divide | branch `fast-muldiv` | TIMING, **OUT OF SPEC** | 47 | `mul` is faster than the chip |
-| 3. Repeated strings | branch `fast-strings` | TIMING | 50 | no |
-| 4. Between instructions | branch `fast-overlap` | TIMING | 54 | no |
-| 5. Write buffer | branch `fast-fill` | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
-| 6. Shorter limit checks | branch `fast-timing` | none: same clocks | 55 | no |
-| 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | 76, with step 8 | no |
-| 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
-| 9. Rare checks in two clocks | branch `fast-reads` | TIMING | 80, with step 10 | no |
-| 10. Overlapped start | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
+| 2. Multiply and divide | main | TIMING, **OUT OF SPEC** | 47 | `mul` is faster than the chip |
+| 3. Repeated strings | main | TIMING | 50 | no |
+| 4. Between instructions | main | TIMING | 54 | no |
+| 5. Write buffer | main | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
+| 6. Shorter limit checks | main | none: same clocks | 55 | no |
+| 7. Faster reads | main | TIMING, NOT THE CPU | 76, with step 8 | no |
+| 8. Merged micro-operations | main | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
+| 9. Rare checks in two clocks | main | TIMING | 80, with step 10 | no |
+| 10. Overlapped start | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
 | 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
 | 12. Two instruction bytes at once | branch `fast-reads` | TIMING | not measured yet | no |
 | 13. Fetched words straight to the decoder | branch `fast-reads` | TIMING | not measured yet | no |
 | 14. Conditional jumps not taken | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | 2 clocks, 3 on the chip |
 | 15. Two more rare checks | branch `fast-reads` | TIMING | not measured yet | no |
 
-Each branch is built on the one before it, so each score includes the steps above it.
+Each step is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
@@ -83,14 +83,14 @@ next instruction runs. A real 80286 also overlaps its writes with execution; SPK
 **Out of spec:** a reset while a write is still waiting drops that write. The reset button and
 the monitor's reset could already cut a write in progress.
 
-A defect of this step, corrected in branch `fast-fill` (8731ae9): a CPU shutdown (triple fault)
+A defect of this step, corrected in 8731ae9: a CPU shutdown (triple fault)
 right after a write that waited 10 clocks or more reset the CPU before the write was out. Now
 `pc286_core` starts that reset only when the bus is idle. It was seen in a simulation of the CPU
 alone, never on the board.
 
 ## 2. Multiply and divide: `fast-muldiv.patch`
 
-**TIMING, OUT OF SPEC.** Branch `fast-muldiv`.
+**TIMING, OUT OF SPEC.** In main.
 
 SPK286 multiplies with one add per bit and divides in 32 steps. Now the multiply is one 16 by 16
 multiplication in a DSP block of the FPGA, over two clocks, and the divide takes one step per bit
@@ -114,7 +114,7 @@ Assembly Language*, not Intel's own manual. "+n" figures there are per word, aft
 
 ## 3. Repeated strings: `fast-strings.patch`
 
-**TIMING.** Branch `fast-strings`.
+**TIMING.** In main.
 
 Fewer micro-operations in each turn of `rep movs`, `rep stos` and `rep lods`: the read or the
 store counts CX itself, and the read of `movs` steps DI as it ends.
@@ -136,7 +136,7 @@ what step 5 is for.
 
 ## 4. Between instructions: `overlap.patch`
 
-**TIMING.** Branch `fast-overlap`.
+**TIMING.** In main.
 
 SPK286 takes a clock for the `END` of an instruction's microcode and one more to report it
 retired, before it takes the next opcode.
@@ -166,7 +166,7 @@ different queue. On a real 286 that depends on timing too.
 
 ## 5. Write buffer: in `rtl/sdram_bridge.sv`
 
-**NOT THE CPU, OUT OF SPEC.** Branch `fast-fill`.
+**NOT THE CPU, OUT OF SPEC.** In main.
 
 A CPU write waits in a 32-bit buffer while the SDRAM is busy, and the next write joins it if it
 is to the same 32 bits: a fill or a copy needs one SDRAM write for two words. CPU reads that miss
@@ -191,7 +191,7 @@ a reset.
 
 ## 6. Shorter limit checks: `limit-checks.patch`
 
-Branch `fast-timing`. No instruction changes, not even in clocks: this step is for the FPGA tools.
+In main. No instruction changes, not even in clocks: this step is for the FPGA tools.
 The build of step 5 met its timing by 0.057 ns only. The slowest path was the check of the table
 operands of `LGDT` and the like, which waited to know whether the access was on the stack; it
 never is. That check no longer waits, and the check of a stack access looks at SS alone. The worst path now
@@ -202,7 +202,7 @@ comes from a register of its own.
 
 ## 7. Faster reads: `fast-reads.patch`, and in `rtl/sdram_bridge.sv`
 
-**TIMING, NOT THE CPU.** Branch `fast-reads`.
+**TIMING, NOT THE CPU.** In main.
 
 The cache answered two clocks after the address: one to read its memory, one to compare. The CPU
 now gives the address of its next bus cycle a clock ahead, when it knows it (`next_address`,
@@ -230,7 +230,7 @@ The simulator stops if the address given ahead is not the one that comes.
 
 ## 8. Merged micro-operations: `fused.patch`
 
-**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+**TIMING, OUT OF SPEC.** In main.
 
 SPK286's microcode moves a value in small steps: read into a temporary, write the temporary to the
 register, commit the flags. The microcode compiler now joins such steps (`FUSIONS`), after SPK286's
@@ -265,7 +265,7 @@ clocks than on the chip, when the cache has what they need.
 
 ## 9. Rare checks in two clocks: `rare-checks.patch`
 
-**TIMING.** Branch `fast-reads`.
+**TIMING.** In main.
 
 Like step 6, this is for the FPGA tools, but it costs clocks where they matter little. Two checks
 of rare instructions were in the path that every instruction ends through: the operand of `LGDT`,
@@ -278,7 +278,7 @@ order are the same.
 
 ## 10. Overlapped start: `overlapped-start.patch`
 
-**TIMING, AS THE CHIP, OUT OF SPEC.** Branch `fast-reads`.
+**TIMING, AS THE CHIP, OUT OF SPEC.** In main.
 
 The opcode of the next instruction is taken in the clock in which the last operation of the one
 before completes; a real 80286 also decodes ahead. Only after operations that write registers,
@@ -375,7 +375,7 @@ for the stack's own faults. The checks and the faults are the same.
 | Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | no | no |
 | `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no | no | no | no |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no | yes | no | no | no | no | no | no | no |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
