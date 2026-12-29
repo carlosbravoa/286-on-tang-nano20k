@@ -7,6 +7,8 @@
 //              3 function (bits 4-3; rotate is not there), 4 plane that is read, 5 mode
 //              (bits 1-0 write mode, bit 3 read mode), 7 colour don't care, 8 bit mask
 // A 16-bit access is done as two byte accesses, low address first.
+// A write is worked out when it comes, a clock for each byte, and waits for the SDRAM in a buffer of
+// two bytes (32 bits each); the CPU goes on meanwhile. A read goes after the writes that wait.
 `timescale 1ns/1ps
 module ega_planes (
     input  logic        clk,
@@ -37,7 +39,16 @@ module ega_planes (
     logic       rmode_q;
     logic [7:0] bit_q;
     logic [31:0] latch_q;
-    logic       hi_q, busy_q;
+    logic       hi_q, busy_q;           // the high byte; a read is under way
+    // the writes that wait
+    logic [51:0] wq [0:1];              // planes, address, data
+    logic        wq_in_q, wq_out_q;     // where the next one goes, and the first one is
+    logic [1:0]  wq_n_q;
+    logic        whi_q;                 // the low byte of this write is in the buffer
+    wire         wr_hi   = whi_q || !be[0];
+    wire         wq_free = !wq_n_q[1];
+    wire         wq_put  = req && we && !ack && wq_free;
+    wire         wq_get  = px_ack && wq_n_q != 2'd0;
 
     always_comb case ({sel_gc, a0})
         2'b00: io_rdata = {5'b0, seq_idx_q};
@@ -57,7 +68,8 @@ module ega_planes (
     endcase
 
     // ── what a write puts into each plane ──
-    wire [7:0] cpu_byte = hi_q ? wdata[15:8] : wdata[7:0];
+    wire [7:0] cpu_byte = wr_hi ? wdata[15:8] : wdata[7:0];
+    logic [31:0] put_data;
     always_comb for (int p = 0; p < 4; p++) begin
         logic [7:0] l, d, f, m;
         l = latch_q[p*8 +: 8];
@@ -69,11 +81,13 @@ module ega_planes (
             default: f = d;
         endcase
         m = wmode_q == 2'd3 ? bit_q & cpu_byte : bit_q;
-        px_wdata[p*8 +: 8] = wmode_q == 2'd1 ? l : (f & m) | (l & ~m);
+        put_data[p*8 +: 8] = wmode_q == 2'd1 ? l : (f & m) | (l & ~m);
     end
-    assign px_wmask = mask_q;
-    assign px_we    = we;
-    assign px_addr  = {addr[15:1], hi_q};
+    assign px_req   = wq_n_q != 2'd0 || busy_q;
+    assign px_we    = wq_n_q != 2'd0;
+    assign px_wmask = wq[wq_out_q][51:48];
+    assign px_wdata = wq[wq_out_q][31:0];
+    assign px_addr  = px_we ? wq[wq_out_q][47:32] : {addr[15:1], hi_q};
 
     // ── what a read gives: one plane, or where the colour is the one looked for ──
     logic [7:0] same, rd_byte;
@@ -85,19 +99,24 @@ module ega_planes (
 
     always_ff @(posedge clk) begin
         ack <= 1'b0;
-        if (req && !ack && !busy_q) begin                // start: the low byte, if it is asked for
-            busy_q <= 1'b1; hi_q <= !be[0]; px_req <= 1'b1;
+        // (the address of the CPU comes late in the clock: what is written does not wait for it)
+        if (wq_free) wq[wq_in_q] <= {mask_q, addr[15:1], wr_hi, put_data};
+        if (wq_put) begin
+            wq_in_q <= !wq_in_q;
+            if (!wr_hi && be[1]) whi_q <= 1'b1;          // then the high byte
+            else begin whi_q <= 1'b0; ack <= 1'b1; end
         end
-        if (px_req && px_ack) begin
-            px_req <= 1'b0;
-            if (!we) begin
-                latch_q <= px_rdata;
-                if (hi_q) rdata[15:8] <= rd_byte; else rdata[7:0] <= rd_byte;
-            end
+        if (wq_get) wq_out_q <= !wq_out_q;
+        wq_n_q <= wq_n_q + 2'(wq_put) - 2'(wq_get);
+        if (req && !we && !ack && !busy_q && wq_n_q == 2'd0) begin   // a read: the low byte, if it is asked for
+            busy_q <= 1'b1; hi_q <= !be[0];
+        end
+        if (busy_q && px_ack) begin
+            latch_q <= px_rdata;
+            if (hi_q) rdata[15:8] <= rd_byte; else rdata[7:0] <= rd_byte;
             if (!hi_q && be[1]) hi_q <= 1'b1;            // then the high byte
             else begin ack <= 1'b1; busy_q <= 1'b0; end
         end
-        if (busy_q && !px_req && !ack && !(px_ack)) px_req <= 1'b1;   // the second byte's access
         if (wr && sel_seq) begin
             if (!a0) seq_idx_q <= io_wdata[2:0];
             else if (seq_idx_q == 3'd2) mask_q <= io_wdata[3:0];
@@ -117,7 +136,7 @@ module ega_planes (
             endcase
         end
         if (reset) begin
-            px_req <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
+            wq_n_q <= '0; wq_in_q <= 1'b0; wq_out_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
             mask_q <= 4'hF; sr_q <= '0; esr_q <= '0; cc_q <= '0; cdc_q <= 4'hF;
             func_q <= '0; rmap_q <= '0; wmode_q <= '0; rmode_q <= 1'b0; bit_q <= 8'hFF;
         end
