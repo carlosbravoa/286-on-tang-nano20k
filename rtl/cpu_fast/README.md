@@ -117,6 +117,10 @@ constant; the instruction pointer and the instruction's byte count go up by two.
 and keeps it in the slot only if the queue does not take it. The parameter `DIRECT_FETCH` turns
 it off.
 
+## Conditional jumps not taken: `jump-not-taken.patch`
+
+`spk286.sv`: `chain_start` is also allowed as `REDIRECT_REL` completes with `branch_taken` at 0.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

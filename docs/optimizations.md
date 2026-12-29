@@ -41,13 +41,14 @@ a reset.
 | 11. Stack address without its checks | branch `fast-reads` | TIMING | same clocks | no |
 | 12. Two instruction bytes at once | branch `fast-reads` | TIMING | not measured yet | no |
 | 13. Fetched words straight to the decoder | branch `fast-reads` | TIMING | not measured yet | no |
+| 14. Conditional jumps not taken | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | 2 clocks, 3 on the chip |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
 - **The clocks are not Intel's.** Some instructions take Intel's number, most still take more, and
-  a few take fewer (steps 2, 8 and 10). A program that measures time by counting instruction loops runs differently from any
+  a few take fewer (steps 2, 8, 10 and 14). A program that measures time by counting instruction loops runs differently from any
   real 286. This was already so with SPK286 as it is in this machine.
 - **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
   `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
@@ -341,18 +342,27 @@ decoder sees it in that same clock. A jump taken takes 4 clocks instead of 5, `c
 **Out of spec:** nothing beyond what is common to every step. One of SPK286's unit tests asks for
 the clock that is gone; it runs with `DIRECT_FETCH` at 0.
 
+## 14. Conditional jumps not taken: `jump-not-taken.patch`
+
+**TIMING, OUT OF SPEC.** Branch `fast-reads`.
+
+The overlapped start (step 10) also after a conditional jump or a `loop` that is not taken: it has
+nothing left to do in its last clock. 2 clocks instead of 3.
+
+**Out of spec:** a real 80286 takes 3 clocks for a conditional jump that is not taken.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no | no |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no | yes | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | no | no | no | no |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no | yes | no | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
