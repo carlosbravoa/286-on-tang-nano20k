@@ -1,13 +1,37 @@
 # 286 on the Tang Nano 20K
 
-A PC with an 80286, built to fit a Sipeed Tang Nano 20K (GW2AR-18). It is not a copy of
-the PC/AT: the CPU is real (SPK286), the rest is a small chipset of our own with the
-ports PC software expects. The goal is DOS and games.
+A complete 286 PC in one small FPGA: a Sipeed Tang Nano 20K (GW2AR-18, 20,736 logic cells). CPU, chipset, cache,
+VGA with SVGA, AdLib, Sound Blaster, HDMI, mouse and disk all fit in it, in 89 % of the cells, and nothing else
+does the work: there is no second processor.
 
-Status: It works, but I haven't been able to do a thorough test. In simulation the machine boots FreeDOS from an SD card image
-(floppy or hard disk). On the board it boots FreeDOS, runs games (Monkey Island, Lotus,
-SkyRoads, Commander Keen 4) and Windows 3.1 in standard mode, with the mouse. Another computer
-can type, read the screen and copy files to and from its disk over the USB cable.
+**And it is fast. In TOPBENCH it beats every real 286 we compared it with, an overclocked 27 MHz one included, while
+running at 25.3 MHz.**
+
+| Machine | [TOPBENCH](https://github.com/MobyGamer/TOPBENCH) score |
+|---|---|
+| IBM AT, 6 MHz | 11 |
+| IBM AT, 8 MHz | 13 |
+| Compaq Deskpro 286, 12 MHz | 22 |
+| 286 clone, 16 MHz | 42 |
+| *This machine, v0.3.1* | *43* |
+| M216, 20 MHz | 50 |
+| Overclocked 286, 27.2 MHz | 64 |
+| **This machine, v1.0.0** | **96** |
+
+That is 2.2 times the previous release at the same clock: the speed comes from the design (shorter instructions, a
+cache that reads ahead, writes that nobody waits for), not from more MHz. The real machines' scores are from TOPBENCH's
+own database; all the numbers and how they were taken are in [docs/benchmarks.md](docs/benchmarks.md), and every step,
+with where it leaves the specification, in [docs/optimizations.md](docs/optimizations.md).
+
+**Too fast for your game?** Some old programs expect an old machine.
+[v0.3.1](https://github.com/carlosbravoa/286-on-tang-nano20k/releases/tag/v0.3.1) runs about as fast as a 286 at
+16 MHz; it lacks what came later (mode X, SVGA, expanded memory).
+
+It is not a copy of the PC/AT: the CPU is a real 80286 design (SPK286), the rest is a small chipset of our own with the
+ports PC software expects. The goal is DOS and games. On the board it boots FreeDOS from an SD card and has run Monkey
+Island, Lotus, SkyRoads, Commander Keen 4, Civilization and Windows 3.1 in standard mode ([which games run](docs/games.md)).
+Another computer can type, read the screen and copy files to and from its disk over the USB cable. It is a hobby
+project tested on one board: expect to find something that does not work.
 
 ![Windows 3.1 on the board: Paintbrush, Calculator and Clock](docs/windows31-board.jpg)
 
@@ -53,10 +77,10 @@ below), and the machine boots FreeDOS.
 
 | Part | How |
 |---|---|
-| CPU | [SPK286](https://github.com/aitorgomez-net/SPK286), in `ref/SPK286`, with some changes for speed: memory writes do not hold the CPU, there are fewer clocks between instructions, and multiply, divide and repeated strings are shorter (`rtl/cpu_fast`; `PLAINCPU=1` builds it without). The hardware task switch is left out of the build and replaced by a stand-in that faults (`rtl/cpu_trim`); `NOLOADALL=1` leaves LOADALL out as well (about 3,900 logic cells less in all), `FULLCPU=1` builds the whole CPU |
-| RAM | the board's 8 MB SDRAM: 640 KB, plain RAM at C0000-FBFFF, 6.75 MB above 1 MB; a 32 KB cache in block RAM in front of it (`rtl/sdram_bridge.sv`) |
+| CPU | [SPK286](https://github.com/aitorgomez-net/SPK286), in `ref/SPK286`, made about twice as fast at the same clock by 31 steps in the CPU and the memory around it (`rtl/cpu_fast`, [docs/optimizations.md](docs/optimizations.md); `PLAINCPU=1` builds it without). The hardware task switch is left out of the build and replaced by a stand-in that faults (`rtl/cpu_trim`); `NOLOADALL=1` leaves LOADALL out as well (about 3,900 logic cells less in all), `FULLCPU=1` builds the whole CPU |
+| RAM | the board's 8 MB SDRAM: 640 KB, plain RAM at C0000-FBFFF, 6.7 MB above 1 MB; a 32 KB cache in block RAM in front of it (`rtl/sdram_bridge.sv`) |
 | BIOS | our own (`bios/`), 16 KB in block RAM at FC000 |
-| Video | text 40x25 and 80x25, CGA 320x200x4 and 640x200x2, VGA 320x200x256 (mode 13h) with the VGA palette, the same in four planes ("mode X": 320 by 200, 240, 400 or 480 in 256 colours, with page flipping, split screen and latch copies), EGA/VGA 16 colours in four planes (modes 0Dh, 0Eh, 10h, 12h: write modes 0-3, set/reset, bit mask, functions, both read modes, start address, line length, pixel panning, split screen, palette registers; `rtl/ega_planes.sv`); 640x480 at 60 Hz on HDMI, or 640x400 at 70 Hz as a VGA card sends it (`make bitstream LINES=449`) (`rtl/video.sv`) |
+| Video | text 40x25 and 80x25, CGA 320x200x4 and 640x200x2, VGA 320x200x256 (mode 13h) with the VGA palette, the same in four planes ("mode X": 320 by 200, 240, 400 or 480 in 256 colours, with page flipping, split screen and latch copies), EGA/VGA 16 colours in four planes (modes 0Dh, 0Eh, 10h, 12h: write modes 0-3, data rotate, set/reset, bit mask, functions, both read modes, start address, line length, pixel panning, split screen, palette registers; `rtl/ega_planes.sv`), SVGA 640x480 in 256 colours (VESA mode 101h); 640x480 at 60 Hz on HDMI, or 640x400 at 70 Hz as a VGA card sends it (`make bitstream LINES=449`) (`rtl/video.sv`) |
 | Keyboard | CH9350 (or a Pico acting as one) on pin 53, as on the Atari816; turned into set 1 scancodes at ports 60h/64h |
 | Mouse | the same CH9350; the driver (INT 33h) is in the BIOS, and so is the interface of a PS/2 mouse (INT 15h AH=C2h), which Windows uses |
 | Disk | SD card on an SPI port (E0h/E1h); the BIOS reads and writes sectors itself. Drive B: is served by another computer over the PC link |
@@ -64,9 +88,9 @@ below), and the machine boots FreeDOS.
 | Sound Blaster | version 2.0 at 220h, IRQ 7, DMA 1: 8-bit sound, direct or through DMA (`rtl/sblaster.sv`, with the one DMA channel it needs); no recording, MIDI or compressed sound |
 | Timer, interrupts, speaker | 8254 (channels 0 and 2), two 8259s, port 61h; the speaker is heard over HDMI |
 | PC link | a monitor on the USB serial port types keys, moves the mouse, reads and writes RAM, resets the machine and copies files to and from its disk (`rtl/monitor.sv`, `tools/pc286ctl.py`; see below and [docs/pc-link.md](docs/pc-link.md)) |
-| Memory window | D0000-DFFFF can show any four 16 KB pages of the 8 MB (ports ECh-EEh): the BIOS copies to and from extended memory with it (INT 15h AH=87h), expanded memory will use it |
+| Memory window | D0000-DFFFF can show any four 16 KB pages of the 8 MB (ports ECh-EEh): the BIOS copies to and from extended memory with it (INT 15h AH=87h), expanded memory (`EMS.SYS`) uses it |
 
-There is no second processor: everything the machine needs is logic or x86 code in the BIOS.
+Everything the machine needs is logic or x86 code in the BIOS.
 
 A program can come back from protected mode by a CPU reset, as on the AT: CMOS byte 0Fh
 (ports 70h/71h, without the clock) with methods 05h, 09h and 0Ah (`tests/pmtest.asm`).
@@ -192,7 +216,7 @@ This machine stands on the work of others. The hard parts were theirs; thank you
 
 - **Aitor Gómez García**, for [SPK286](https://github.com/aitorgomez-net/SPK286): a complete
   80286 with its own microcode, checked against captures from real chips. It is the heart of
-  this machine, used with a few small changes for speed, and the reason it can run protected mode and Windows.
+  this machine, used with changes for speed, and the reason it can run protected mode and Windows.
 - **Jose Tejada** (jotego), for [JTOPL](https://github.com/jotego/jtopl): the OPL2 behind the
   AdLib and Sound Blaster music.
 - **nand2mario**, for the SDRAM controller of [NESTang](https://github.com/nand2mario/nestang),

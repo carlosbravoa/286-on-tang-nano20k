@@ -50,13 +50,13 @@ a reset.
 | 20. Shorter test for the overlapped start | main | none: same clocks | same clocks | no |
 | 21. Two quotient bits per clock | main | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
 | 22. Shorter test for events at a start | main | none: same clocks | same clocks | no |
-| 23. One-bit shifts and constants | `fast-reads` | TIMING, **OUT OF SPEC** | `shl r,1` 8 -> 2 clocks | `shl m,1` takes 5 clocks, 7 on the chip |
-| 24. Operands read during the decode | `fast-reads` | TIMING, **OUT OF SPEC** | `mov sreg,r` 6 -> 4 clocks, `mov m,imm` 4 -> 3 | `inc m` takes 6 clocks, 7 on the chip |
-| 25. Fewer steps in string instructions | `fast-reads` | TIMING, **OUT OF SPEC** | `rep movsw` 5 -> 4 clocks per word, `rep stosw` 3 -> 2 | `rep stosw` takes 2 clocks per word, 3 on the chip |
-| 26. Writes to the 16-colour planes do not wait | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | sprites in mode 0Dh 1.6 times as fast | a write waits in a buffer in front of the planes |
-| 27. Memory read in order is read ahead | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | reading more than the cache holds: 6.3 -> 5.0 clocks per word | an AT has no cache and reads nothing ahead |
-| 28. The SDRAM is written 64 bits at a time | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | large copies 6.0 -> 5.4 clocks per word, 16-colour fills 1.3 times as fast | up to four words wait in the write buffer |
-| 29. What a register write writes is chosen early | `fast-reads` | PATH | no clocks: a shorter path | no |
+| 23. One-bit shifts and constants | main | TIMING, **OUT OF SPEC** | `shl r,1` 8 -> 2 clocks | `shl m,1` takes 5 clocks, 7 on the chip |
+| 24. Operands read during the decode | main | TIMING, **OUT OF SPEC** | `mov sreg,r` 6 -> 4 clocks, `mov m,imm` 4 -> 3 | `inc m` takes 6 clocks, 7 on the chip |
+| 25. Fewer steps in string instructions | main | TIMING, **OUT OF SPEC** | `rep movsw` 5 -> 4 clocks per word, `rep stosw` 3 -> 2 | `rep stosw` takes 2 clocks per word, 3 on the chip |
+| 26. Writes to the 16-colour planes do not wait | main | NOT THE CPU, **OUT OF SPEC** | sprites in mode 0Dh 1.6 times as fast | a write waits in a buffer in front of the planes |
+| 27. Memory read in order is read ahead | main | NOT THE CPU, **OUT OF SPEC** | reading more than the cache holds: 6.3 -> 5.0 clocks per word | an AT has no cache and reads nothing ahead |
+| 28. The SDRAM is written 64 bits at a time | main | NOT THE CPU, **OUT OF SPEC** | large copies 6.0 -> 5.4 clocks per word, 16-colour fills 1.3 times as fast | up to four words wait in the write buffer |
+| 29. What a register write writes is chosen early | main | PATH | no clocks: a shorter path | no |
 | 30. Planes: two addresses read at once | main | NOT THE CPU, **OUT OF SPEC** | copies through the latches 1.4 times as fast | a byte is read before a program asks for it |
 | 31. Shorter far pointers, segment loads and pushes from memory | main | TIMING | `les` 13 -> 10 clocks, `push m` 11 -> 9 | no |
 
