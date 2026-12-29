@@ -58,7 +58,7 @@ a reset.
 | 28. The SDRAM is written 64 bits at a time | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | large copies 6.0 -> 5.4 clocks per word, 16-colour fills 1.3 times as fast | up to four words wait in the write buffer |
 | 29. What a register write writes is chosen early | `fast-reads` | PATH | no clocks: a shorter path | no |
 | 30. Planes: two addresses read at once | main | NOT THE CPU, **OUT OF SPEC** | copies through the latches 1.4 times as fast | a byte is read before a program asks for it |
-| 31. Shorter far pointers, segment loads and pushes from memory | `far-pointers` | TIMING | `les` 13 -> 10 clocks, `push m` 11 -> 9 | no |
+| 31. Shorter far pointers, segment loads and pushes from memory | main | TIMING | `les` 13 -> 10 clocks, `push m` 11 -> 9 | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -656,7 +656,7 @@ the CPU reads.
 
 ## 31. Far pointers, segment loads and pushes from memory: `far-pointers.patch`
 
-**TIMING.** In the branch `far-pointers`. On the board `les` takes 3 clocks less (MBENCH).
+**TIMING.** On the board `les` takes 3 clocks less (MBENCH).
 
 `les` and `lds` put the offset away and fetched it back; it now waits in the second temporary. The step that went on to
 the second word is part of the first read (also in `bound` and in far calls and jumps through memory). `push` of a word
@@ -685,7 +685,7 @@ segment, in real and in protected mode, also with an interrupt always due.
 | Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | with 27 | yes, 0.1 ns to spare | with 29 | yes, 0.4 ns to spare | yes | yes, 0.4 ns to spare |
 | FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | with 29 | yes | yes | yes |
 | `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | with 25 | with 25 | pass | with 27 | pass | with 29 | pass | pass | pass |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | not yet | not yet | not yet |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | with 25 | with 25 | yes | with 27 | yes | not yet | with 30 | yes | Windows and one game |
 
 Open: the two clock dividers in `rtl/board/tang_top.sv` (CPU and SDRAM clock) must leave reset on the same edge of the fast
 clock. One register releases both, but Gowin's timing analysis does not cover the way to their RESETN pins, so nothing proves it.
@@ -694,7 +694,8 @@ No fault has been seen.
 *Civilization* hung after its intro on the board with step 25 (timer interrupts running, picture still). No step was the
 cause: the game writes 1 to the BIOS's byte 0040:0040, which counts down to the stop of the floppy motor, and waits until it changes
 (https://forums.civfanatics.com/threads/civ-1-dos-freezes-after-intro.625227/), and this project's BIOS did not count it. Now INT 08h
-does, on every tick and also from 0, as on an AT (`tests/motortest.asm`). The game itself has not been tried again yet.
+does, on every tick and also from 0, as on an AT (`tests/motortest.asm`). On the board the
+game now goes on to its menu and starts a new game.
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
