@@ -419,7 +419,7 @@ and the address is not used.
 | This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 | Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes |
 | FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no |
 | `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no | no |
 | Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | no | no | no | no | no | no | no | no |
