@@ -37,6 +37,7 @@ a reset.
 | 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | 76, with step 8 | no |
 | 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
 | 9. Rare checks in two clocks | branch `fast-reads` | TIMING | not measured yet | no |
+| 10. Overlapped start | branch `fast-reads` | TIMING, AS THE CHIP, **OUT OF SPEC** | not measured yet | `push` + `pop` takes half the chip's clocks |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
@@ -270,18 +271,50 @@ order are the same.
 
 **Out of spec:** nothing beyond what is common to every step.
 
+## 10. Overlapped start: `overlapped-start.patch`
+
+**TIMING, AS THE CHIP, OUT OF SPEC.** Branch `fast-reads`.
+
+The opcode of the next instruction is taken in the clock in which the last operation of the one
+before completes; a real 80286 also decodes ahead. Only after operations that write registers,
+arithmetic flags or memory and cannot raise an event as they complete (flag `EARLY` in the
+microcode ROM). When a trap or an interrupt could be due between the two instructions, the next
+one starts as before, so events are taken at the same places. Prefixes, the instructions after
+`LOCK` or an `0F` opcode, and jumps are not overlapped.
+
+Clocks in the simulator, every access a hit in the cache:
+
+| | Step 8 | Step 10 | Intel 80286 |
+|---|---|---|---|
+| `nop` | 5 | 4 | 3 |
+| `mov`, `add` reg,reg | 3 | 2 | 2 |
+| `add` reg,imm16 | 6 | 5 | 3 |
+| `mov` reg,[si] | 5 | 4 | 5 |
+| `mov` [si],reg | 5 | 4 | 3 |
+| `add` reg,[si] | 6 | 5 | 7 |
+| `add` [si],reg | 7 | 6 | 7 |
+| `push` + `pop` | 6 | 4 | 8 |
+| `lea` | 5 | 4 | 3 |
+| `shl` reg,8 | 16 | 15 | 13 |
+
+**Out of spec:** loads, ALU operations with memory, `push` and `pop` take fewer clocks than on the
+chip when the cache has the data. SPK286's unit tests look at IP when an instruction is reported
+retired; with this step it is already one byte ahead there, so they run with
+`OVERLAPPED_START` at 0. The step itself is checked by the comparison of bus cycles and by this
+project's tests.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 |
-|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | no |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | no |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | no | no |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | no | no |
+| Windows 3.1 and games on the board | yes | no | no | no | no | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

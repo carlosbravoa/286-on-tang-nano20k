@@ -90,6 +90,15 @@ Clocks per instruction before and after are in `docs/optimizations.md`.
 check of a selector against its table are taken from registers, a clock after the operation has its
 operand; nothing of the operation starts before.
 
+## Overlapped start: `overlapped-start.patch`
+
+- `compile_microcode.py`: `EARLY_OPERATIONS`, one more flag in the microcode ROM: the last operations
+  that let the next opcode in as they complete.
+- `spk286.sv`: `chain_start` says when; the parameter `OVERLAPPED_START` turns it off.
+- `spk286_microsequencer.sv`: goes from the last operation to the next instruction's first with no
+  clock between. The instruction context, the operand decoder and the executor start again at
+  that edge.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

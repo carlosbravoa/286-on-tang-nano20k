@@ -1,0 +1,288 @@
+--- a/rtl/spk286_instruction_context.sv
++++ b/rtl/spk286_instruction_context.sv
+@@ -6,6 +6,7 @@
+ module spk286_instruction_context (
+     input logic clk, reset, cancel, complete,
+     input logic consume, prefix_accept,
++    input logic chain,  // the byte is the opcode after an instruction that still completes
+     input logic [7:0] byte_data,
+     output logic is_prefix, active, segment_override, lock_prefix,
+     output logic extended_opcode,
+@@ -22,13 +23,14 @@
+                        byte_data == 8'hF0 || byte_data == 8'hF2 || byte_data == 8'hF3 ||
+                        (byte_data == 8'h0F && !extended_opcode);
+     always_ff @(posedge clk) begin
+-        if (reset || cancel || complete) begin
++        if (reset || cancel || complete || chain) begin
+             active_q <= 0; segment_override <= 0; lock_q <= 0; extended_q <= 0;
+             segment_index <= 0; repeat_kind <= 0; count_q <= 0;
+         end
+         if (!reset && !cancel && consume) begin
+             active_q <= 1;
+-            if (byte_count < 10) count_q <= byte_count + 4'd1;
++            if (chain) count_q <= 4'd1;
++            else if (byte_count < 10) count_q <= byte_count + 4'd1;
+             if (prefix_accept) begin
+                 case (byte_data)
+                     8'h26, 8'h2E, 8'h36, 8'h3E: begin
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -7,6 +7,7 @@
+     input  logic reset,
+     input  logic cancel,
+     input  logic start,
++    input  logic chain,  // the next instruction starts as this operation completes
+     input  logic operation_valid,
+     input  logic [spk286_microcode_pkg::MC_WORD_WIDTH-1:0] operation,
+     output logic operation_done, operation_retire, dispatch_request,
+@@ -1317,7 +1318,7 @@
+     assign real_push_wrap = push_transfer && !protected_msw[0] && !stack_cursor_valid_q && !event_active &&
+                             stack_native_offset == 16'hFFFF && !real_push_wrap_q;
+     always_ff @(posedge clk) begin
+-        if (reset || cancel || start || !push_operation) real_push_wrap_q <= 1'b0;
++        if (reset || cancel || start || chain || !push_operation) real_push_wrap_q <= 1'b0;
+         else if (real_push_wrap) real_push_wrap_q <= 1'b1;
+     end
+     assign push_event_error_transfer = push_event_error && push_enabled && event_error_valid;
+@@ -1813,7 +1814,7 @@
+                                event_gate_class_q == spk286_protected_pkg::DESC_INT_GATE ? 16'h4300 : 16'h4100) : (alu_direct ? decoded_flags_mask : flags_mask_q))));
+ 
+     always_ff @(posedge clk) begin
+-        if (reset || cancel || start) begin
++        if (reset || cancel || start || chain) begin
+             register_pending_q <= 1'b0;
+             register_destination_q <= 3'd0;
+             string_destination <= 1'b0; string_counted_q <= 1'b0;
+--- a/rtl/spk286_microsequencer.sv
++++ b/rtl/spk286_microsequencer.sv
+@@ -14,6 +14,10 @@
+     input  logic                     start,
+     input  logic [ADDRESS_WIDTH-1:0] start_entry,
+     output logic                     start_ready,
++    // completing: the last operation completes in this clock. With chain,
++    // which may depend on it, start_entry follows without an idle clock.
++    output logic                     completing,
++    input  logic                     chain,
+     input  logic                     rom_valid,
+     input  logic                     rom_end,
+     input  logic                     operation_done,
+@@ -33,6 +37,8 @@
+     assign operation_valid = enable && !reset && !cancel && active && !fault &&
+                              rom_valid && !rom_end && ({1'b0, micro_pc} < DEPTH);
+ 
++    assign completing = operation_valid && operation_done && operation_retire;
++
+     // The synchronous ROM samples the same address that micro_pc takes at
+     // this edge. Stalls, terminal operations and invalid branches hold it;
+     // no speculative micro-operation or extra execution cycle is introduced.
+@@ -50,6 +56,7 @@
+                     end else if ({1'b0, micro_pc} + 1'b1 < DEPTH)
+                         next_micro_pc = micro_pc + 1'b1;
+                 end
++                if (chain) next_micro_pc = start_entry;
+             end else if (start && start_ready)
+                 next_micro_pc = start_entry;
+         end
+@@ -72,8 +79,11 @@
+                         fault <= 1'b1;
+                     end else if (operation_done) begin
+                         if (rom_end || operation_retire) begin
+-                            active <= 1'b0;
+                             retired <= 1'b1;
++                            if (chain) begin
++                                micro_pc <= start_entry;
++                                micro_entry <= start_entry;
++                            end else active <= 1'b0;
+                         end else if (branch_request) begin
+                             if (!branch_target_valid || {1'b0, branch_target} >= DEPTH) begin
+                                 active <= 1'b0;
+--- a/rtl/spk286_operand_decode.sv
++++ b/rtl/spk286_operand_decode.sv
+@@ -3,7 +3,7 @@
+ // The decoder and EA table are reusable; no opcode or bus sequencing lives here.
+ `timescale 1ns/1ps
+ module spk286_operand_decode (
+-    input  logic clk, reset, cancel, start,
++    input  logic clk, reset, cancel, start, chain,  // chain: start, but this clock's done stands
+     input  logic enable, rearm,
+     input  logic byte_valid,
+     input  logic [7:0] byte_data,
+@@ -43,7 +43,7 @@
+     assign done = allowed && (state_q == RESOLVE || (state_q == COMPLETE && reuse_q));
+     assign modrm_valid = state_q != MODRM;
+     always_ff @(posedge clk) begin
+-        if (reset || cancel || start) begin
++        if (reset || cancel || start || chain) begin
+             reuse_q <= 1'b0;
+             state_q <= MODRM;
+             mode <= 2'b00; reg_index <= 3'd0; rm_index <= 3'd0;
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -7,7 +7,10 @@
+     // 1: execution goes on once the BIU has accepted a memory write (a posted
+     // write) instead of waiting for its bus cycles to end.
+     parameter bit POSTED_WRITES = 1'b1,
+-    parameter bit FAST_READS = 1'b1
++    parameter bit FAST_READS = 1'b1,
++    // 1: the next opcode is taken in the clock in which an instruction completes.
++    // The instruction pointer is then one byte ahead when it is reported retired.
++    parameter bit OVERLAPPED_START = 1'b1
+ ) (
+     input  logic         clk,
+     input  logic         reset,
+@@ -283,7 +286,8 @@
+     logic [15:0] event_ip, event_cs, event_flags;
+     logic event_error_valid;
+     logic [15:0] event_error_code;
+-    logic opcode_start, service_start, raw_retired, context_commit, vector_request, halt_request;
++    logic opcode_start /*verilator public_flat_rd*/;   // the first opcode byte of an instruction, this clock
++    logic idle_start, service_start, raw_retired, context_commit, vector_request, halt_request;
+     logic software_request, software_taken, fault_request, invalid_form, demanded_code_fault;
+     logic opcode_invalid, invalid_opcode_fault;
+     logic [7:0] software_vector, selected_software_vector, fault_vector;
+@@ -899,8 +903,20 @@
+     assign operation_done = micro_end || executor_done || loadall_complete;
+     // The next instruction can start in the clock that reports the last one
+     // retired, unless an event is taken there.
+-    assign opcode_start = decode_ready && !event_active && !event_request && !event_completed &&
++    assign idle_start = decode_ready && !event_active && !event_request && !event_completed &&
+                           !unsupported_q && queue_consume_valid && decode_supported && !is_prefix && !prefix_fault;
++    // The overlapped start: the opcode is taken in the clock in which the last
++    // operation of the instruction before completes. Not if an event could be
++    // due at that boundary: then the boundary must be seen. Nor after LOCK or
++    // an 0F opcode, whose marks last to the end of the instruction. A prefix,
++    // or an opcode that is not valid, waits for the next clock.
++    logic completing, chain_start, chained_q;
++    assign chain_start = OVERLAPPED_START && completing && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY]) &&
++                         !event_active && !event_request && !event_completed && !debug_flags[8] &&
++                         !nmi && !debug_nmi_pending && !(intr && debug_flags[9]) &&
++                         !extended_opcode_active && !lock_prefix && !protected_fetch_invalid &&
++                         queue_consume_valid && decode_supported && !is_prefix && !length_fault;
++    always_ff @(posedge clk) chained_q <= chain_start && !reset && !semantic_cancel;
+     assign prefix_accept = decode_ready && !event_active && !event_request && !event_completed &&
+                            !unsupported_q && queue_consume_valid && is_prefix && !prefix_fault;
+     assign length_fault = !event_active && !raw_retired && !event_completed && instruction_bytes == 10 &&
+@@ -925,13 +941,14 @@
+                                   !(extended_opcode_active ? queue_consume_data == 8'h06 : queue_consume_data == 8'h63);
+     assign prefix_fault = length_fault || lock_privilege_fault;
+     spk286_instruction_context instruction_context (
+-        .clk(clk), .reset(reset), .cancel(semantic_cancel), .complete(raw_retired || event_completed),
++        .clk(clk), .reset(reset), .cancel(semantic_cancel), .complete((raw_retired && !chained_q) || event_completed), .chain(chain_start),
+         .consume(queue_consume_valid && queue_consume_ready && !event_active), .prefix_accept(prefix_accept),
+         .byte_data(queue_consume_data), .is_prefix(is_prefix), .extended_opcode(extended_opcode_active), .active(context_active),
+         .segment_override(segment_override), .segment_index(override_segment),
+         .lock_prefix(lock_prefix), .repeat_kind(repeat_kind), .byte_count(instruction_bytes)
+     );
+-    assign micro_start = opcode_start || event_dispatch;
++    assign opcode_start = idle_start || chain_start;
++    assign micro_start = idle_start || event_dispatch;
+     // Clear transient services at a candidate dispatch without feeding their
+     // combinational fault/request outputs back into their own start gating.
+     assign service_start = event_dispatch || (decode_ready && !event_active &&
+@@ -945,7 +962,7 @@
+         .start(micro_start), .start_entry(event_dispatch ?
+                                           (protected_msw[0] ? spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY_PROTECTED :
+                                                                spk286_microcode_pkg::MC_ENTRY_EVENT_ENTRY) :
+-                                          decode_entry), .start_ready(decode_ready),
++                                          decode_entry), .start_ready(decode_ready), .completing(completing), .chain(chain_start),
+         .rom_valid(micro_valid), .rom_end(micro_end), .operation_done(operation_done), .operation_retire(sequencer_retire),
+         .branch_request(dispatch_request || counter_branch_request),
+         .branch_target(counter_branch_request ? counter_branch_target[spk286_microcode_pkg::MC_ADDR_WIDTH-1:0] : dispatch_entry),
+@@ -969,6 +986,7 @@
+     spk286_micro_executor #(
+         .USE_PARALLEL_SYSTEM_LIMIT(1'b1)
+     ) micro_executor (
++        .chain(chain_start),
+         .parallel_system_word_fault(parallel_system_cache_fault),
+         .protected_store_limit_fault(protected_store_limit_fault),
+         .stack_limit_fault(stack_limit_fault),
+@@ -1109,6 +1127,7 @@
+     );
+ 
+     spk286_operand_decode operand_decode (
++        .chain(chain_start),
+         .clk(clk), .reset(reset), .cancel(semantic_cancel), .start(service_start), .enable(operand_decode_enable && !invalid_form),
+         .rearm(dispatch_request && dispatch_valid && execution_allowed),
+         .byte_valid(consumer_byte_valid), .byte_data(queue_consume_data),
+@@ -1160,7 +1179,7 @@
+ 
+     // Decode and the executor share one byte-consumption interface. Unsupported
+     // opcodes stay at its head. Redirect/control errors suppress both consumers.
+-    assign queue_consume_ready = !prefix_fault && (prefix_accept || opcode_start || executor_byte_ready);
++    assign queue_consume_ready = !prefix_fault && (prefix_accept || idle_start || chain_start || executor_byte_ready);
+ 
+     assign internal_ip_write_en = internal_redirect || (queue_consume_valid && queue_consume_ready);
+     assign internal_ip_write_data = internal_redirect ? internal_target : debug_ip + 16'h0001;
+@@ -1176,9 +1195,17 @@
+             opcode_q <= queue_consume_data;
+             if (decode_supported) begin destination_q <= decode_destination; source_index_q <= decode_source_index; end
+             else if (!raw_retired) unsupported_q <= 1'b1;
++        end else if (chain_start) begin
++            opcode_q <= queue_consume_data;
++            destination_q <= decode_destination; source_index_q <= decode_source_index;
+         end
+     end
+ 
++`ifdef VERILATOR
++    // No operation that lets the next opcode in takes a byte itself.
++    always_ff @(posedge clk)
++        if (!reset && chain_start && (executor_byte_ready || internal_redirect)) $fatal(1, "chained start: two consumers");
++`endif
+     assign debug_cs = debug_segment_selectors[16 +: 16];
+     assign debug_gpr = register_state;
+     assign debug_modrm = {operand_mode, operand_reg, operand_rm};
+@@ -1279,7 +1306,7 @@
+         .ss_load((internal_segment_write && decoded_segment_index == 2'd2) ||
+                  (protected_segment_commit_en && protected_segment_commit_index == 2'd2) ||
+                  (protected_segment_commit_en2 && protected_segment_commit_index2 == 2'd2)),
+-        .ss_shadow(unused_ss_shadow), .instruction_start((prefix_accept || opcode_start) && !context_active), .opcode_dispatch(opcode_start), .instruction_active(micro_active || context_active),
++        .ss_shadow(unused_ss_shadow), .instruction_start(((prefix_accept || idle_start) && !context_active) || chain_start), .opcode_dispatch(opcode_start), .instruction_active(micro_active || context_active),
+         .repeat_boundary(repeat_boundary), .repeat_stepped(repeat_stepped),
+         .retired(raw_retired), .opcode(queue_consume_data), .ip(debug_ip), .cs(debug_cs), .flags(debug_flags),
+         .fault_request(fault_request), .fault_vector(fault_vector),
+--- a/tools/microcode/compile_microcode.py
++++ b/tools/microcode/compile_microcode.py
+@@ -36,6 +36,16 @@
+                    "LOAD_REG16", "LOAD_REG8", "LOAD_DST16", "LOAD_DST8", "LOAD_EA16",
+                    "ALU_REG16", "ALU_RM16", "ALU_REG8", "ALU_RM8", "ALU_DST",
+                    "PUSH_DST16", "POP_DST16", "REDIRECT_REL", "REDIRECT_ABS")
++# And EARLY: of these, the ones that only write registers, arithmetic flags or
++# memory, and take no instruction byte. The next instruction's opcode can be
++# taken in the clock in which they complete.
++EARLY_OPERATIONS = ("MOVE", "MOVE8", "WRITE_RM16", "WRITE_RM8", "WRITE_REG16", "WRITE_REG8",
++                    "WRITE_REG16_TMP1", "WRITE_REG8_TMP1", "PUSH16", "FLAGS_DECODED",
++                    "WRITE_RESULT_REG16", "WRITE_RESULT_RM16", "WRITE_RESULT_DST",
++                    "WRITE_RESULT_REG8", "WRITE_RESULT_RM8", "WRITE_RESULT_DST8",
++                    "LOAD_REG16", "LOAD_REG8", "LOAD_DST16", "LOAD_DST8", "LOAD_EA16",
++                    "ALU_REG16", "ALU_RM16", "ALU_REG8", "ALU_RM8", "ALU_DST",
++                    "PUSH_DST16", "POP_DST16")
+ OPERATIONS = {"INVALID": 0, "FETCH_IMM16": 1, "MOVE": 2, "END": 3,
+               "DECODE_MODRM": 4, "READ_REG16": 5, "READ_RM16": 6,
+               "WRITE_REG16": 7, "WRITE_RM16": 8,
+@@ -1243,8 +1253,9 @@
+     package += ("    // Word flags stored beside each ROM word: whether the word is the named\n"
+                 "    // operation. They decode in the ROM what gates every micro-operation.\n"
+                 "    // LAST: the next word is END, which this one makes unnecessary.\n")
+-    package += f"    localparam integer MC_FLAG_WIDTH = {len(FLAG_OPERATIONS) + 1};\n"
++    package += f"    localparam integer MC_FLAG_WIDTH = {len(FLAG_OPERATIONS) + 2};\n"
+     package += f"    localparam integer MC_FLAG_LAST = {len(FLAG_OPERATIONS)};\n"
++    package += f"    localparam integer MC_FLAG_EARLY = {len(FLAG_OPERATIONS) + 1};\n"
+     for index, name in enumerate(FLAG_OPERATIONS):
+         package += f"    localparam integer MC_FLAG_{name} = {index};\n"
+     for name, value in operations.items():
+@@ -1315,12 +1326,14 @@
+         for (integer index = 0; index < STORAGE_DEPTH; index = index + 1)
+             contents[index] = {1'b0, {spk286_microcode_pkg::MC_FLAG_WIDTH{1'b0}}, spk286_microcode_pkg::MC_INVALID};
+ """
+-    flag_width = len(FLAG_OPERATIONS) + 1
++    flag_width = len(FLAG_OPERATIONS) + 2
+     ends = {op.address for op in program.operations if op.operation == "END"}
+     for op in program.operations:
+         flags = sum(1 << index for index, name in enumerate(FLAG_OPERATIONS) if op.operation == name)
+         if op.address + 1 in ends and op.operation in LAST_OPERATIONS:
+             flags |= 1 << len(FLAG_OPERATIONS)
++            if op.operation in EARLY_OPERATIONS:
++                flags |= 2 << len(FLAG_OPERATIONS)
+         sync_rom += (f"        contents[{width}'d{op.address}] = "
+                 f"{{1'b1, {flag_width}'b{flags:0{flag_width}b}, spk286_microcode_pkg::MC_{op.operation}}};\n")
+     sync_rom += """    end
