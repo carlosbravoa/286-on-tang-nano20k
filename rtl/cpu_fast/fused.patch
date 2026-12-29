@@ -283,7 +283,7 @@
                      gpr_q[{write_index[1:0], write_index[2]} * 8 +: 8] <= write_data[7:0];
 --- a/rtl/spk286.sv
 +++ b/rtl/spk286.sv
-@@ -296,6 +296,8 @@
+@@ -298,6 +298,8 @@
      logic [23:0] biu_address, fetch_coming_address;
      logic fetch_bus_expect;
      logic operand_memory_try;
@@ -292,7 +292,7 @@
      logic timing_prefetch_response_accept, timing_queue_consume;
      logic [15:0] protected_msw, protected_gdtr_limit, protected_idtr_limit;
      logic [23:0] protected_gdtr_base, protected_idtr_base;
-@@ -605,6 +607,7 @@
+@@ -607,6 +609,7 @@
          .write_en(effective_gpr_write_en && commit_allowed),
          .write_byte(execute_enable ? internal_gpr_write_byte : gpr_write_byte),
          .write_index(effective_gpr_write_index), .write_data(effective_gpr_write_data),
@@ -300,7 +300,7 @@
          .ip_write_en(effective_ip_write_en && commit_allowed), .ip_write_data(effective_ip_write_data),
          .flags_write_en(effective_flags_write_en && commit_allowed),
          .flags_write_data(execute_enable ? internal_flags_write_data : flags_write_data),
-@@ -964,6 +967,7 @@
+@@ -969,6 +972,7 @@
          .parallel_system_word_fault(parallel_system_cache_fault),
          .protected_store_limit_fault(protected_store_limit_fault),
          .stack_limit_fault(stack_limit_fault),

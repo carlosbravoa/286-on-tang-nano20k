@@ -1,3 +1,13 @@
+--- a/rtl/native/spk286_native.sv
++++ b/rtl/native/spk286_native.sv
+@@ -155,6 +155,7 @@
+     // It keeps the offered transaction unchanged until then.
+     /* verilator lint_off PINCONNECTEMPTY */
+     spk286 cpu (
++        .expect_ready(1'b0), .data_in_memory(core_data_q), .next_address(), .next_known(),
+         .clk(clk), .reset(reset_q), .ready(notify_q), .data_in(core_data_q),
+         .execute_enable(1'b1), .timing_policy_request(timing_policy),
+         .intr(intr_q), .nmi(nmi_q), .hold_request(hold_q),
 --- a/rtl/spk286_biu.sv
 +++ b/rtl/spk286_biu.sv
 @@ -5,7 +5,13 @@
@@ -15,7 +25,7 @@
      input  logic clk, reset, cancel_data,
      input  logic ready,
      input  logic hold_request, lock_request,
-@@ -18,7 +24,12 @@
+@@ -18,7 +24,16 @@
      input  logic [15:0] data_in,
      input  logic code_valid, code_bhe_n,
      input  logic [23:0] code_address,
@@ -23,23 +33,27 @@
 +    output logic code_ready, code_expect,
 +    input  logic expect_ready,
 +    input  logic [23:0] code_next_address,
-+    input  logic data_try, data_fast,
++    // data_ahead is data_address without the slow choices (tables, vectors, I/O),
++    // right only if data_plain; data_in_memory is data_in for a memory cycle.
++    input  logic data_try, data_fast, data_plain,
++    input  logic [23:0] data_ahead,
++    input  logic [15:0] data_in_memory,
 +    output logic [23:0] next_address,
 +    output logic next_known,
      input  logic data_request, data_write, data_byte, data_io, data_posted,
      input  logic [23:0] data_address,
      input  logic [15:0] data_write_data,
-@@ -32,6 +43,9 @@
+@@ -32,6 +47,9 @@
      output logic [3:0] bus_status
  );
      logic posted_q;
 +    logic waits, expect_complete, expect_last;
 +    logic response_q, response_now, data_last;
-+    logic [15:0] read_data_q, read_data_now;
++    logic [15:0] read_data_q, read_data_now, read_data_fast;
      logic data_active_q, write_q, second_q, canceled_q, byte_q, io_q;
      logic [23:0] address_q;
      logic [15:0] write_data_q;
-@@ -39,8 +53,8 @@
+@@ -39,8 +57,8 @@
      logic owner_valid_q, select_data, select_ack, data_complete;
      logic [1:0] owner_q, selected_owner;
      logic ack_active_q, ack_second_q, lock_chain_q, ack_canceled_q;
@@ -50,16 +64,18 @@
      // Data has priority at a free boundary. Once a cycle is visible and waiting,
      // its owner cannot change even if a higher-priority request appears.
      assign selected_owner = owner_valid_q ? owner_q : (ack_active_q ? 2'd2 : (data_active_q ? 2'd1 : 2'd0));
-@@ -57,6 +71,24 @@
+@@ -57,6 +75,26 @@
      assign bus_status = !bus_valid ? 4'hF : (select_ack ? 4'h0 : (!select_data ? 4'hD : (io_q ? (write_q ? 4'hA : 4'h9) : (write_q ? 4'h6 : 4'h5))));
      assign code_ready = bus_valid && !select_data && !select_ack && ready;
      assign data_complete = bus_valid && select_data && ready;
 +    assign data_last = data_complete && (!address_q[0] || byte_q);
 +    assign read_data_now = byte_q ? {8'd0, (address_q[0] ? data_in[15:8] : data_in[7:0])} :
 +                           (second_q ? {data_in[7:0], low_byte_q} : data_in);
++    assign read_data_fast = byte_q ? {8'd0, (address_q[0] ? data_in_memory[15:8] : data_in_memory[7:0])} :
++                            (second_q ? {data_in_memory[7:0], low_byte_q} : data_in_memory);
 +    assign response_now = FAST_READS && data_fast && data_last && !write_q && !io_q && !canceled_q;
 +    assign data_response_valid = response_q || response_now;
-+    assign data_read_data = response_now ? read_data_now : read_data_q;
++    assign data_read_data = response_now ? read_data_fast : read_data_q;
 +    // A cycle that waits stays; then comes the data access in progress, a new
 +    // one, or else the prefetch. data_try comes before the checks of the
 +    // access: if they refuse it, the address is not known.
@@ -69,13 +85,13 @@
 +    assign code_expect = bus_valid && !select_data && !select_ack && expect_ready;
 +    assign next_address = waits ? address :
 +                          (data_active_q && !expect_last) ? (expect_complete ? address_q + 24'd1 : address_q) :
-+                          (data_try && data_request_ready) ? data_address : code_next_address;
++                          (data_try && data_request_ready) ? data_ahead : code_next_address;
 +    assign next_known = (!bus_valid || ready == expect_ready) &&
-+                        (waits || !data_try || !data_request_ready || data_request);
++                        (waits || !data_try || !data_request_ready || (data_request && data_plain));
      assign bus_lock = !reset && (lock_request || lock_chain_q || (bus_valid && select_ack));
  
      always_ff @(posedge clk) begin
-@@ -116,11 +148,11 @@
+@@ -116,11 +154,11 @@
              data_active_q <= 1'b0; write_q <= 1'b0; second_q <= 1'b0; canceled_q <= 1'b0;
              byte_q <= 1'b0; io_q <= 1'b0; posted_q <= 1'b0;
              address_q <= 24'h000000; write_data_q <= 16'h0000; low_byte_q <= 8'h00;
@@ -90,7 +106,7 @@
                  if (data_active_q) canceled_q <= 1'b1;
              end
              if (data_request && data_request_ready) begin
-@@ -135,9 +167,8 @@
+@@ -135,9 +173,8 @@
                      second_q <= 1'b1;
                  end else begin
                      data_active_q <= 1'b0;
@@ -155,19 +171,21 @@
  ) (
      input  logic         clk,
      input  logic         reset,
-@@ -72,6 +73,11 @@
+@@ -72,6 +73,13 @@
      output logic         fetch_blocked,
  
      output logic [23:0]  address,
 +    // The address of the next clock's bus cycle, if there is one and it is of memory.
 +    // expect_ready: whether ready is likely in this clock (from a register).
 +    input  logic         expect_ready,
++    // data_in as it is in a memory cycle, if that is ready sooner.
++    input  logic [15:0]  data_in_memory,
 +    output logic [23:0]  next_address,
 +    output logic         next_known,
      output logic [15:0]  data_out,
      output logic         data_oe,
      output logic         bus_valid,
-@@ -287,7 +293,9 @@
+@@ -287,7 +295,9 @@
      logic [15:0] internal_segment_data;
      logic semantic_cancel;
      logic [3:0] biu_status;
@@ -178,7 +196,7 @@
      logic timing_prefetch_response_accept, timing_queue_consume;
      logic [15:0] protected_msw, protected_gdtr_limit, protected_idtr_limit;
      logic [23:0] protected_gdtr_base, protected_idtr_base;
-@@ -769,7 +777,8 @@
+@@ -769,7 +779,8 @@
          .response_data(fetch_response_data), .response_ip(fetch_response_ip),
          .response_count(fetch_response_count),
          .cursor(debug_fetch_cursor), .blocked(fetch_blocked),
@@ -188,20 +206,23 @@
      );
  
      spk286_prefetch_queue prefetch_queue (
-@@ -785,7 +794,11 @@
+@@ -785,7 +796,14 @@
      assign fetch_data = fetch_response_data;
      assign fetch_ip = fetch_response_ip;
      assign fetch_count = fetch_response_count;
 -    spk286_biu biu (
 +    spk286_biu #(.FAST_READS(FAST_READS)) biu (
 +        .expect_ready(expect_ready), .code_expect(fetch_bus_expect), .code_next_address(fetch_coming_address), .next_address(next_address), .next_known(next_known),
++        .data_ahead(segment_address), .data_in_memory(data_in_memory),
++        .data_plain(!loadall_memory_request && !task_memory_request && !vector_request && !io_transfer && !protected_call_stack_access &&
++                    !protected_tss_access && !protected_descriptor_access && !protected_event_access),
 +        .data_try(loadall_memory_request || task_memory_request || operand_memory_try),
 +        .data_fast(!loadall_memory_request && !task_memory_request && !protected_descriptor_access &&
 +                   !protected_tss_access && !protected_event_access && !protected_call_stack_access),
          .clk(clk), .reset(reset), .cancel_data(semantic_cancel), .ready(ready), .data_in(data_in),
          .hold_request(hold_request), .lock_request(lock_prefix || implicit_lock || task_memory_lock), .hlda(hlda), .bus_lock(bus_lock),
          .ack_request(ack_request && !ack_pending_q), .ack_request_ready(ack_request_ready),
-@@ -1129,7 +1142,7 @@
+@@ -1129,7 +1147,7 @@
          .segment_expand_down(protected_msw[0] && protected_segment_is_expand_down && !protected_call_stack_access && !protected_event_access && !protected_descriptor_access && !protected_tss_access),
          .gpr_write_byte(operand_gpr_write_byte), .blocked(operand_blocked), .gpr_write_en(operand_gpr_write_en),
          .gpr_write_index(operand_gpr_write_index), .gpr_write_data(operand_gpr_write_data),

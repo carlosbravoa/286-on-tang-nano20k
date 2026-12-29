@@ -34,8 +34,8 @@ a reset.
 | 4. Between instructions | branch `fast-overlap` | TIMING | 54 | no |
 | 5. Write buffer | branch `fast-fill` | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
 | 6. Shorter limit checks | branch `fast-timing` | none: same clocks | 55 | no |
-| 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | not measured yet | no |
-| 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | `push` + `pop` is faster than the chip |
+| 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | 76, with step 8 | no |
+| 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
@@ -210,7 +210,10 @@ Two things keep this from making the clock longer:
   looked up, it is taken to end now; if it does not (a miss), what was looked up is not used, and
   the next clock looks again.
 
-The first build of this step, without them, reached only 21.8 MHz.
+The first build of this step, without them, reached only 21.8 MHz. With them it met the timing by
+0.008 ns only, so the accesses with the slowest addresses (descriptor tables, TSS, interrupt
+vectors, the stack of a call gate, task switches and `LOADALL`) are not given ahead: they take
+two clocks in the cache, as before.
 
 The word read also goes to the instruction as it arrives, not through a register first.
 
@@ -231,20 +234,24 @@ own checks of the sources, which are not changed:
 - the register operand, or the constant, of a memory form is read while its ModR/M byte is decoded;
 - `push` reads its register itself, and a near jump works out its target as it jumps.
 
-Clocks in the simulator, every access a hit in the cache:
+Every access a hit in the cache. Step 7 alone is from the simulator; step 8 was measured on the
+board (df85982) as well, with the same numbers:
 
 | | Step 6 | Step 7 | Step 8 | Intel 80286 |
 |---|---|---|---|---|
 | `mov` reg,[si] | 9 | 6 | 5 | 5 |
 | `mov` [si],reg | 6 | 6 | 5 | 3 |
-| `add` reg,[si] | | 9 | 6 | 7 |
-| `add` [si],reg | | 10 | 7 | 7 |
+| `add` reg,[si] | 11 | 9 | 6 | 7 |
+| `add` [si],reg | 13 | 10 | 7 | 7 |
 | `push` + `pop` | 11 | 8 | 6 | 8 |
 | `lea` | | 6 | 5 | 3 |
 | `call` + `ret` | 21.5 | 17 | 14 | 18 to 24 |
 | short `jmp` | 7 | 6 | 5 | 7 to 10 |
-| `jz`, not taken | | 4 | 3 | 3 |
+| `jz`, not taken | 4 | 4 | 3 | 3 |
 | `rep movsw`, per word | 8 | 6 | 6 | 4 |
+
+TOPBENCH on the board, steps 7 and 8 together: 76 (it was 55); memory 238 µs (360), addressing
+147 (180), opcodes 139 (170), video 85 (111), 3D 124 (148).
 
 **Out of spec:** `add` reg,[mem], `push` with `pop`, `call` with `ret` and a short `jmp` take fewer
 clocks than on the chip, when the cache has what they need.

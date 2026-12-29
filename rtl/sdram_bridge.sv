@@ -93,6 +93,9 @@ module sdram_bridge (
     // ── the cache ──
     logic [127:0] line;                 // the line at mem_addr[14:4]
     logic [8:0]   tag;                  // which line that is: {kept, address 22:15}
+    logic         upd_q;                // the CPU wrote into the line upd_at_q in the clock before:
+    logic [10:0]  upd_at_q;             // what was looked up of that line then is old
+    wire old   = upd_q && upd_at_q == at_q[14:4];
     wire hit   = tag[8] && tag[7:0] == at_q[22:15];
     wire take  = cpu_new && lk_q && !above;
     wire free   = st_q == IDLE || st_q == DONE;       // sd_req is low: the next access can start
@@ -114,7 +117,7 @@ module sdram_bridge (
     wire forget = st_q == BUSY && sd_complete && owner_dma_q && sd_write;   // a byte was written behind the cache
     // The answer goes to the CPU in the same clock: a kept read takes one clock, if the
     // CPU told its address in the clock before (it nearly always does), and two if not.
-    assign mem_ack   = lk_q && (above || (mem_we ? room || join_ok : hit));
+    assign mem_ack   = lk_q && (above || (mem_we ? room || join_ok : hit && !old));
     assign mem_rdata = above ? 16'hFFFF : line[{at_q[3:1], 4'b0} +: 16];
 
     cache_ram #(.W(9)) tags (.clk, .we(fill || clear || forget), .wa(clear ? clr_q : sd_addr[14:4]),
@@ -134,9 +137,10 @@ module sdram_bridge (
     always_ff @(posedge clk) begin
         vf_ack <= 1'b0; dm_ack <= 1'b0; px_ack <= 1'b0;
         ref_q <= ref_q + 9'd1;
-        // the cache is looked up in the clock before; not if the place was written in that clock
-        lk_q <= mem_next_ok && !fill && !clear && !forget && !(wr_go && hit && mem_next[14:4] == at_q[14:4]);
+        // the cache is looked up in the clock before; not if a line was written in that clock
+        lk_q <= mem_next_ok && !fill && !clear && !forget;
         at_q <= mem_next;
+        upd_q <= wr_go && hit; upd_at_q <= at_q[14:4];
         case (st_q)
             IDLE, DONE: begin
                 st_q <= IDLE;
@@ -184,7 +188,7 @@ module sdram_bridge (
         end
         if (reset) begin
             wb_q <= 1'b0; wb_mask_q <= 4'b0;
-            st_q <= CLEAR; clr_q <= '0; lk_q <= 1'b0;
+            st_q <= CLEAR; clr_q <= '0; lk_q <= 1'b0; upd_q <= 1'b0;
             sd_req <= 1'b0; sd_read <= 1'b0; sd_write <= 1'b0; owner_dma_q <= 1'b0; dm_ack <= 1'b0; owner_px_q <= 1'b0; px_ack <= 1'b0;
             vf_ack <= 1'b0;
         end

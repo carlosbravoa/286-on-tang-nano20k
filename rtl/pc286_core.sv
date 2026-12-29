@@ -83,7 +83,7 @@ module pc286_core #(
 
     logic [23:0] address, next_address;
     logic        next_known, known_q;
-    logic [15:0] cpu_dout, cpu_din;
+    logic [15:0] cpu_dout, cpu_din, mem_din;
     logic [3:0]  status;
     logic bus_valid, bus_write, bhe_n, ready, intr, shutdown, cpu_reset;
 
@@ -100,7 +100,7 @@ module pc286_core #(
         .segment_load_en(1'b0), .segment_load_index('0), .segment_load_selector('0),
         .segment_read_index('0), .segment_offset('0),
         .redirect(1'b0), .fetch_request(1'b0), .fetch_ready(1'b0),
-        .next_address, .next_known, .expect_ready(known_q),
+        .next_address, .next_known, .expect_ready(known_q), .data_in_memory(mem_din),
         .address(address), .data_out(cpu_dout), .bus_valid(bus_valid), .bus_write(bus_write),
         .bus_bhe_n(bhe_n), .bus_status(status)
     );
@@ -415,12 +415,11 @@ module pc286_core #(
     // address or for bus_valid: that path is the longest of the machine.
     wire rom_ok = known_q && rom_sel_q;
     wire ram_ok = mem_ack && !(known_q && (rom_sel_q || pl_sel_q));
+    assign mem_din = pl_ack ? pl_rdata : rom_ok ? rom_q : mem_rdata;
     assign ready = is_io ? io_done : is_inta ? 1'b1 : rom_ok || ram_ok || pl_ack;
     always_comb begin
         if (is_inta)      cpu_din = {8'h00, inta_second_q ? inta_vec_q : 8'hFF};
         else if (is_io)   cpu_din = io_word ? {io_rdata, io_lo_q} : {io_rdata, io_rdata};
-        else if (pl_ack)  cpu_din = pl_rdata;
-        else if (rom_ok)  cpu_din = rom_q;
-        else              cpu_din = mem_rdata;
+        else              cpu_din = mem_din;
     end
 endmodule

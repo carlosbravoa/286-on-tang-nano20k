@@ -8,7 +8,7 @@
 template<class T> auto announced(T*d,unsigned&a,int)->decltype(d->next_known,true){ a=d->next_address; return d->next_known; }
 template<class T> bool announced(T*,unsigned&,long){ return false; }
 // ... and what it expects of ready: right or not, only next_known may depend on it.
-template<class T> auto expect(T*d,bool x,int)->decltype(d->expect_ready,void()){ d->expect_ready=x; }
+template<class T> auto expect(T*d,bool x,int)->decltype(d->expect_ready,void()){ d->expect_ready=x; d->data_in_memory=d->data_in; }
 template<class T> void expect(T*,bool,long){}
 // tbt BIN WAITS IRQPERIOD TRACEFILE : every non-prefetch bus cycle goes to the trace. WAITS: 0,1,.. fixed; 9 = pseudo random 0-6
 int main(int c,char**v){ int mode=atoi(v[2]), irq=atoi(v[3]); FILE*t=fopen(v[4],"w"); std::vector<unsigned char> m(1<<24,0xF4);
