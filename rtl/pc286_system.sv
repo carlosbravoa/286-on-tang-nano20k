@@ -44,7 +44,7 @@ module pc286_system #(
     logic [127:0] vf_rdata;
     logic [5:0]  cursor_start;
     logic [4:0]  cursor_end;
-    logic        vid_modex, vid_x480, vid_x1;
+    logic        vid_modex, vid_x480, vid_x1, vid_mode_wr;
     logic [7:0]  vid_mode, vid_color, vid_ctrl, dbg_char, vio_wdata, vio_rdata;
     logic [3:0]  vio_addr;
     logic        vio_wr, vio_rd;
@@ -67,7 +67,7 @@ module pc286_system #(
 
     video #(.FONT_HEX(FONT_HEX), .LINES(LINES)) video (.clk_pix, .cx, .cy, .rgb, .hsync, .vsync,
         .blank(vid_blank), .vretrace(vid_vsync), .clk, .reset(rst), .crtc_start, .crtc_lc, .crtc_off, .crtc_cursor,
-        .cursor_start, .cursor_end, .vid_mode, .vid_color, .vid_ctrl, .vid_modex, .vid_x480, .vid_x1, .attr_reset,
+        .cursor_start, .cursor_end, .vid_mode, .vid_mode_wr, .vid_color, .vid_ctrl, .vid_modex, .vid_x480, .vid_x1, .attr_reset,
         .vio_wr, .vio_rd, .vio_addr, .vio_wdata, .vio_rdata, .vf_req, .vf_addr, .vf_rdata, .vf_ack);
 
     sdram_bridge bridge (.reset(rst), .*);

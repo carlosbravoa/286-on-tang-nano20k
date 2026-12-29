@@ -50,6 +50,7 @@ module pc286_core #(
     output logic [5:0]  cursor_start,   // bit 5 = cursor off
     output logic [4:0]  cursor_end,
     output logic [7:0]  vid_mode,       // port 3D8h
+    output logic        vid_mode_wr,    // it is written
     output logic [7:0]  vid_color,      // port 3D9h
     output logic        vid_modex,      // mode 13h without chain 4: 256 colours from the planes;
     output logic        vid_x480, vid_x1,   // ... of 480 raster lines, not 400; each line once, not twice
@@ -350,6 +351,7 @@ module pc286_core #(
     end
 
     assign vio_wr = io_wr && sel_vga;
+    assign vid_mode_wr = io_wr && sel_3d8;
     assign vio_rd = io_rd && sel_vga;
     assign vio_addr = io_addr[3:0];
     assign vio_wdata = io_wdata;

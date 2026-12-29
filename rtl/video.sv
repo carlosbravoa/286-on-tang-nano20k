@@ -38,6 +38,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     input  logic [7:0]  vid_color,      // 3D9h: 3-0 background/border, 4 bright, 5 palette
     input  logic        vid_modex, vid_x480, vid_x1,
     input  logic [7:0]  vid_ctrl,       // bit 0: mode 13h; 1: planes, 2: 640 wide, 4-3: lines
+    input  logic        vid_mode_wr,    // 3D8h is written
     input  logic        attr_reset,     // 3DAh was read: 3C0h takes an index next
     input  logic        vio_wr, vio_rd, // ports 3C0h-3CFh
     input  logic [3:0]  vio_addr,
@@ -205,19 +206,23 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     logic [5:0] attr [0:15];
     logic [4:0] attr_idx_q;
     logic       attr_ff_q;
+    logic       blink_q;                // bit 7 of an attribute blinks, or makes the background bright:
+                                        // bit 5 of 3D8h or bit 3 of register 10h, the last one written
     always_ff @(posedge clk) begin
         if (vio_wr && vio_addr == 4'h0) begin
             attr_ff_q <= !attr_ff_q;
             if (!attr_ff_q) attr_idx_q <= vio_wdata[4:0];
             else if (!attr_idx_q[4]) attr[attr_idx_q[3:0]] <= vio_wdata[5:0];
             else if (attr_idx_q == 5'h13) pan_q <= vio_wdata[2:0];
+            else if (attr_idx_q == 5'h10) blink_q <= vio_wdata[3];
         end
+        if (vid_mode_wr) blink_q <= vio_wdata[5];
         if (attr_reset || reset) attr_ff_q <= 1'b0;
-        if (reset) pan_q <= '0;
+        if (reset) begin pan_q <= '0; blink_q <= 1'b1; end
     end
     always_comb case (vio_addr)
         4'h0: vio_rdata = {3'b001, attr_idx_q};
-        4'h1: vio_rdata = {2'b00, attr[attr_idx_q[3:0]]};
+        4'h1: vio_rdata = attr_idx_q[4] ? {4'b0, blink_q, !gfx, 1'b0, gfx} : {2'b00, attr[attr_idx_q[3:0]]};   // (all as register 10h)
         4'h6: vio_rdata = 8'hFF;
         4'h7: vio_rdata = 8'h03;
         4'h8: vio_rdata = dac_widx_q;
@@ -257,8 +262,8 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
         logic fg;
         logic [3:0] bgc;
         fg  = font_q[3'd7 - sub2_q];
-        bgc = vid_mode[5] ? {1'b0, attr2_q[6:4]} : attr2_q[7:4];
-        if (vid_mode[5] && attr2_q[7] && blink_on) fg = 1'b0;
+        bgc = blink_q ? {1'b0, attr2_q[6:4]} : attr2_q[7:4];
+        if (blink_q && attr2_q[7] && blink_on) fg = 1'b0;
         if (cur2_q) fg = 1'b1;
         pal_index = gfx ? gidx2_q : {4'b0, fg ? attr2_q[3:0] : bgc};
     end
