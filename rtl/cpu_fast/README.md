@@ -63,6 +63,42 @@ waits, and the checks of the table operands (`LGDT` and the like) do not wait at
 `execute_enable` at 0, which this machine never does, these checks look at the segment of the
 instruction and not at the one that the debug port reads.
 
+## Faster reads: `fast-reads.patch`
+
+- `spk286_biu.sv`: gives the address of the next bus cycle a clock ahead (`next_address`, and
+  `next_known` when it is sure), and passes the word read straight to the operand (`FAST_READS`).
+  `expect_ready` comes from a register and tells whether the present cycle is likely to end now:
+  the address given ahead goes by it, and not by `ready`, which comes late in the clock.
+- `spk286_fetch.sv`, `spk286_operand.sv`: tell the bus unit what comes next.
+
+`plain.patch` adds only the two outputs to SPK286 as it is, for `PLAINCPU=1`: they give the
+address of the cycle that is waiting.
+
+## Merged micro-operations: `fused.patch`
+
+- `compile_microcode.py`: `FUSIONS` lists the sequences that become one operation. They are replaced
+  after the checks of the sources, and never across a branch target.
+- `spk286_micro_executor.sv`: the new operations. A merged operation has its effects only as it
+  completes, so a fault leaves the registers and flags as before.
+- `spk286_registers.sv`: a second write port for SP alone, for `pop`.
+
+Clocks per instruction before and after are in `docs/optimizations.md`.
+
+## Rare checks in two clocks: `rare-checks.patch`
+
+`spk286_micro_executor.sv` only. The limit check of the table operands (`LGDT` and the like) and the
+check of a selector against its table are taken from registers, a clock after the operation has its
+operand; nothing of the operation starts before.
+
+## Overlapped start: `overlapped-start.patch`
+
+- `compile_microcode.py`: `EARLY_OPERATIONS`, one more flag in the microcode ROM: the last operations
+  that let the next opcode in as they complete.
+- `spk286.sv`: `chain_start` says when; the parameter `OVERLAPPED_START` turns it off.
+- `spk286_microsequencer.sv`: goes from the last operation to the next instruction's first with no
+  clock between. The instruction context, the operand decoder and the executor start again at
+  that edge.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

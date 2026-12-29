@@ -34,13 +34,17 @@ a reset.
 | 4. Between instructions | main | TIMING | 54 | no |
 | 5. Write buffer | main | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
 | 6. Shorter limit checks | main | none: same clocks | 55 | no |
+| 7. Faster reads | main | TIMING, NOT THE CPU | 76, with step 8 | no |
+| 8. Merged micro-operations | main | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
+| 9. Rare checks in two clocks | main | TIMING | 80, with step 10 | no |
+| 10. Overlapped start | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 80 | `push` + `pop` takes half the chip's clocks |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
-- **No instruction takes Intel's number of clocks.** Most still take more, one takes fewer
-  (step 2). A program that measures time by counting instruction loops runs differently from any
+- **The clocks are not Intel's.** Some instructions take Intel's number, most still take more, and
+  a few take fewer (steps 2, 8 and 10). A program that measures time by counting instruction loops runs differently from any
   real 286. This was already so with SPK286 as it is in this machine.
 - **SPK286's own checks do not apply unchanged.** Its unit tests pass only with
   `rtl/cpu_fast/unit-tests.patch`, which makes them wait for a write to end and gives them the
@@ -97,8 +101,7 @@ undefined.
 
 With step 4 as well: `mul` 14.0, `div` 29.0.
 
-**Out of spec:** `mul` and `imul` take fewer clocks than on the chip. Nothing else here is faster
-than a real 286 at the same clock.
+**Out of spec:** `mul` and `imul` take fewer clocks than on the chip.
 
 The Intel figures in this file are the 80286 column of appendix D of Randall Hyde's *The Art of
 Assembly Language*, not Intel's own manual. "+n" figures there are per word, after a start of 4 or
@@ -192,21 +195,130 @@ comes from a register of its own.
 
 **Out of spec:** nothing.
 
+## 7. Faster reads: `fast-reads.patch`, and in `rtl/sdram_bridge.sv`
+
+**TIMING, NOT THE CPU.** In main.
+
+The cache answered two clocks after the address: one to read its memory, one to compare. The CPU
+now gives the address of its next bus cycle a clock ahead, when it knows it (`next_address`,
+`next_known`), and the cache starts reading then: a hit answers in the first clock. When the
+address was not known ahead, the hit takes the two clocks it took before.
+
+Two things keep this from making the clock longer:
+
+- The address given ahead is kept in a register, after the window map, and the cache compares its
+  tag with that. The answer does not wait for the address of the cycle itself.
+- The address given ahead does not wait for the answer to the present cycle. If that cycle was
+  looked up, it is taken to end now; if it does not (a miss), what was looked up is not used, and
+  the next clock looks again.
+
+The first build of this step, without them, reached only 21.8 MHz. With them it met the timing by
+0.008 ns only, so the accesses with the slowest addresses (descriptor tables, TSS, interrupt
+vectors, the stack of a call gate, task switches and `LOADALL`) are not given ahead: they take
+two clocks in the cache, as before.
+
+The word read also goes to the instruction as it arrives, not through a register first.
+
+The simulator stops if the address given ahead is not the one that comes.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 8. Merged micro-operations: `fused.patch`
+
+**TIMING, OUT OF SPEC.** In main.
+
+SPK286's microcode moves a value in small steps: read into a temporary, write the temporary to the
+register, commit the flags. The microcode compiler now joins such steps (`FUSIONS`), after SPK286's
+own checks of the sources, which are not changed:
+
+- what is read from memory goes to its register at once (`mov`, `pop`, `lea`);
+- the result of an ALU operation and its flags are written in the clock that computes them;
+- the register operand, or the constant, of a memory form is read while its ModR/M byte is decoded;
+- `push` reads its register itself, and a near jump works out its target as it jumps.
+
+Every access a hit in the cache. Step 7 alone is from the simulator; step 8 was measured on the
+board (df85982) as well, with the same numbers:
+
+| | Step 6 | Step 7 | Step 8 | Intel 80286 |
+|---|---|---|---|---|
+| `mov` reg,[si] | 9 | 6 | 5 | 5 |
+| `mov` [si],reg | 6 | 6 | 5 | 3 |
+| `add` reg,[si] | 11 | 9 | 6 | 7 |
+| `add` [si],reg | 13 | 10 | 7 | 7 |
+| `push` + `pop` | 11 | 8 | 6 | 8 |
+| `lea` | | 6 | 5 | 3 |
+| `call` + `ret` | 21.5 | 17 | 14 | 18 to 24 |
+| short `jmp` | 7 | 6 | 5 | 7 to 10 |
+| `jz`, not taken | 4 | 4 | 3 | 3 |
+| `rep movsw`, per word | 8 | 6 | 6 | 4 |
+
+TOPBENCH on the board, steps 7 and 8 together: 76 (it was 55); memory 238 µs (360), addressing
+147 (180), opcodes 139 (170), video 85 (111), 3D 124 (148).
+
+**Out of spec:** `add` reg,[mem], `push` with `pop`, `call` with `ret` and a short `jmp` take fewer
+clocks than on the chip, when the cache has what they need.
+
+## 9. Rare checks in two clocks: `rare-checks.patch`
+
+**TIMING.** In main.
+
+Like step 6, this is for the FPGA tools, but it costs clocks where they matter little. Two checks
+of rare instructions were in the path that every instruction ends through: the operand of `LGDT`,
+`LIDT`, `SGDT` and `SIDT` against its segment's limit, and a selector against its descriptor
+table. Their results now come from registers, and the operation begins a clock later: one clock
+more for those instructions and for each selector loaded in protected mode. The checks and their
+order are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
+
+## 10. Overlapped start: `overlapped-start.patch`
+
+**TIMING, AS THE CHIP, OUT OF SPEC.** In main.
+
+The opcode of the next instruction is taken in the clock in which the last operation of the one
+before completes; a real 80286 also decodes ahead. Only after operations that write registers,
+arithmetic flags or memory and cannot raise an event as they complete (flag `EARLY` in the
+microcode ROM). When a trap or an interrupt could be due between the two instructions, the next
+one starts as before, so events are taken at the same places. Prefixes, the instructions after
+`LOCK` or an `0F` opcode, and jumps are not overlapped.
+
+Clocks, the same on the board (`tests/mbench.asm`) and in the simulator, every access a hit in
+the cache:
+
+| | Step 8 | Step 10 | Intel 80286 |
+|---|---|---|---|
+| `nop` | 5 | 4 | 3 |
+| `mov`, `add` reg,reg | 3 | 2 | 2 |
+| `add` reg,imm16 | 6 | 5 | 3 |
+| `mov` reg,[si] | 5 | 4 | 5 |
+| `mov` [si],reg | 5 | 4 | 3 |
+| `add` reg,[si] | 6 | 5 | 7 |
+| `add` [si],reg | 7 | 6 | 7 |
+| `push` + `pop` | 6 | 4 | 8 |
+| `lea` | 5 | 4 | 3 |
+| `shl` reg,8 | 16 | 15 | 13 |
+
+**Out of spec:** loads, ALU operations with memory, `push` and `pop` take fewer clocks than on the
+chip when the cache has the data. SPK286's unit tests look at IP when an instruction is reported
+retired; with this step it is already one byte ahead there, so they run with
+`OVERLAPPED_START` at 0. The step itself is checked by the comparison of bus cycles and by this
+project's tests.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 |
-|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass |
-| Windows 3.1 and games on the board | yes | no | no | no | no | no |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
-the author of the changes in the simulator; the rest on the
-build machine and the board. "-" is not run, or does not apply.
+the author of the changes in the simulator; the rest on the build
+machine and the board. "-" is not run, or does not apply.
 
 A step that is added goes in this file, with its tags, before it is merged.

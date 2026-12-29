@@ -1,14 +1,14 @@
 # How fast is it?
 
 Measured on the board on 2026-12-28, CPU clock 25.3125 MHz. In short: its TOPBENCH score is
-55, above a real 286 at 20 MHz (50) and below an overclocked one at 27.2 MHz (64), with faster video
-than any of them.
+80, above every real 286 in the table: 50 at 20 MHz, 64 overclocked to 27.2 MHz. Much of that is the
+video; in opcodes, memory and the 3D test the overclocked one is still ahead.
 
 "Before" is the CPU as it is in SPK286 (`PLAINCPU=1`); "now" is with posted writes
 (`rtl/cpu_fast`): a memory write no longer holds the CPU.
 
-"Main with steps 1 to 6" is the machine as it is built today, with the later steps of
-[optimizations.md](optimizations.md) too; their clocks per instruction are in that file. The other
+"Steps 1 to 10" is the machine as it is built today, with all the steps of
+[optimizations.md](optimizations.md); "steps 1 to 6" is it before the faster reads. Their clocks per instruction are in that file. The other
 tables here still show only "before" and "now".
 
 ## TOPBENCH, against real machines
@@ -27,8 +27,9 @@ are from the database in its repository. Times are in µs: less is better.
 | This machine, before | 43 | 412 | 204 | 237 | 163 | 191 |
 | **This machine, now** | **46** | **396** | **196** | **207** | **138** | **186** |
 | M216, 20 MHz | 50 | 316 | 165 | 204 | 171 | 134 |
-| **This machine, main with steps 1 to 6** | **55** | **360** | **170** | **180** | **111** | **148** |
+| **This machine, steps 1 to 6** | **55** | **360** | **170** | **180** | **111** | **148** |
 | Overclocked 286, 27.2 MHz | 64 | 226 | 115 | 148 | 184 | 96 |
+| **This machine, steps 1 to 10** | **80** | **238** | **129** | **140** | **86** | **115** |
 
 ## Clocks per instruction
 

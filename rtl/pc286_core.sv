@@ -28,6 +28,8 @@ module pc286_core #(
     output logic [15:0] mem_wdata,
     input  logic [15:0] mem_rdata,
     input  logic        mem_ack,
+    output logic [23:1] mem_next,       // the next clock's mem_addr, so that the cache looks
+    output logic        mem_next_ok,    // it up a clock ahead; ok: if there is an access, it is that one
     // keyboard and mouse (CH9350 UART)
     input  logic        kbd_rx,
     // the same from the monitor (remote control)
@@ -79,8 +81,9 @@ module pc286_core #(
     localparam logic [3:0] C_INTA = 4'h0, C_MEMR = 4'h5, C_MEMW = 4'h6,
                            C_IOR = 4'h9, C_IOW = 4'hA, C_FETCH = 4'hD;
 
-    logic [23:0] address;
-    logic [15:0] cpu_dout, cpu_din;
+    logic [23:0] address, next_address;
+    logic        next_known, known_q;
+    logic [15:0] cpu_dout, cpu_din, mem_din;
     logic [3:0]  status;
     logic bus_valid, bus_write, bhe_n, ready, intr, shutdown, cpu_reset;
 
@@ -97,6 +100,7 @@ module pc286_core #(
         .segment_load_en(1'b0), .segment_load_index('0), .segment_load_selector('0),
         .segment_read_index('0), .segment_offset('0),
         .redirect(1'b0), .fetch_request(1'b0), .fetch_ready(1'b0),
+        .next_address, .next_known, .expect_ready(known_q), .data_in_memory(mem_din),
         .address(address), .data_out(cpu_dout), .bus_valid(bus_valid), .bus_write(bus_write),
         .bus_bhe_n(bhe_n), .bus_status(status)
     );
@@ -117,15 +121,27 @@ module pc286_core #(
     logic [9:0] map_q [4];
     wire  [9:0] map_e = map_q[lin[15:14]];
     wire [23:0] phys = lin[23:16] == 8'h0D && map_e[9] ? {1'b0, map_e[8:0], lin[13:0]} : lin;
-    wire is_rom = is_mem && phys[23:20] == 4'h0 && &phys[19:ROM_AW+1];   // top of the first megabyte
+    wire is_rom /*verilator public_flat_rd*/ = is_mem && phys[23:20] == 4'h0 && &phys[19:ROM_AW+1];   // top of the first megabyte
 
     logic [15:0] rom [0:(1<<ROM_AW)-1];
     initial $readmemh(BIOS_HEX, rom);
+    logic a20_set;   // the keyboard controller moves A20 in this clock
+    // The next access, in the clock before it. Its address goes through the window here, so that
+    // the memories answer from registers. An I/O write in this clock, or a new A20, could move the window itself.
+    wire [9:0] map_n = map_q[next_address[15:14]];
+    wire [23:0] lin_n = next_address[23:16] == 8'hFF ? {8'h0F, next_address[15:0]}
+                                 : {next_address[23:21], next_address[20] & a20_q, next_address[19:0]};
+    wire [23:0] phys_n = lin_n[23:16] == 8'h0D && map_n[9] ? {1'b0, map_n[8:0], lin_n[13:0]} : lin_n;
+    assign mem_next    = phys_n[23:1];
+    assign mem_next_ok = next_known && !is_io && !a20_set;
+
     logic [15:0] rom_q;
-    logic        rom_ack_q;
+    logic        rom_sel_q, pl_sel_q;   // the cycle now on the bus, if known_q and it is of memory
     always_ff @(posedge clk) begin
-        rom_q <= rom[phys[ROM_AW:1]];
-        rom_ack_q <= is_rom && !rom_ack_q;
+        rom_q <= rom[mem_next[ROM_AW:1]];
+        known_q <= mem_next_ok && !cpu_reset;
+        rom_sel_q <= phys_n[23:20] == 4'h0 && &phys_n[19:ROM_AW+1];
+        pl_sel_q <= vid_ctrl[1] && phys_n[23:16] == 8'h0A;
     end
 
     // with the 16-colour planes on, A0000-AFFFF is the planes, not RAM
@@ -133,6 +149,10 @@ module pc286_core #(
     logic [15:0] pl_rdata;
     logic [7:0]  pl_r;
     logic        pl_ack;
+`ifdef VERILATOR
+    always_ff @(posedge clk)
+        if (!cpu_reset && is_mem && known_q && (rom_sel_q != is_rom || pl_sel_q != is_pl)) $fatal(1, "wrong memory at %h", phys);
+`endif
     assign mem_req   = is_mem && !is_rom && !is_pl;
     assign mem_fetch = status == C_FETCH;
     assign mem_we    = bus_write;
@@ -239,7 +259,7 @@ module pc286_core #(
     // keyboard
     logic [7:0] kbd_r, sc_data, mouse_dx, mouse_dy, hid_sc_data, hid_dx, hid_dy;
     logic [2:0] mouse_btn, hid_btn;
-    logic sc_valid, sc_ready, a20_set, a20_value, kbd_reset_req, mouse_valid, hid_sc_valid, hid_mouse_valid;
+    logic sc_valid, sc_ready, a20_value, kbd_reset_req, mouse_valid, hid_sc_valid, hid_mouse_valid;
     kbd_ch9350 #(.CLK_HZ(CLK_HZ), .HID_TABLE(HID_TABLE)) hid (.clk, .reset, .rx(kbd_rx),
         .sc_valid(hid_sc_valid), .sc_data(hid_sc_data), .sc_ready(sc_ready && !mon_sc_valid),
         .mouse_valid(hid_mouse_valid), .mouse_btn(hid_btn), .mouse_dx(hid_dx), .mouse_dy(hid_dy));
@@ -391,12 +411,15 @@ module pc286_core #(
     end
 
     // ── CPU ready and data in ──
-    assign ready = is_rom ? rom_ack_q : is_pl ? pl_ack : is_mem ? mem_ack : is_io ? io_done : 1'b1;
+    // The CPU looks at ready only while it shows a cycle. For memory nothing here waits for the
+    // address or for bus_valid: that path is the longest of the machine.
+    wire rom_ok = known_q && rom_sel_q;
+    wire ram_ok = mem_ack && !(known_q && (rom_sel_q || pl_sel_q));
+    assign mem_din = pl_ack ? pl_rdata : rom_ok ? rom_q : mem_rdata;
+    assign ready = is_io ? io_done : is_inta ? 1'b1 : rom_ok || ram_ok || pl_ack;
     always_comb begin
-        if (is_rom)       cpu_din = rom_q;
-        else if (is_pl)   cpu_din = pl_rdata;
-        else if (is_mem)  cpu_din = mem_rdata;
-        else if (is_inta) cpu_din = {8'h00, inta_second_q ? inta_vec_q : 8'hFF};
-        else              cpu_din = io_word ? {io_rdata, io_lo_q} : {io_rdata, io_rdata};
+        if (is_inta)      cpu_din = {8'h00, inta_second_q ? inta_vec_q : 8'hFF};
+        else if (is_io)   cpu_din = io_word ? {io_rdata, io_lo_q} : {io_rdata, io_rdata};
+        else              cpu_din = mem_din;
     end
 endmodule

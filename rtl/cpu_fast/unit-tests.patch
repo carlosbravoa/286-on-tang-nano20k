@@ -1,16 +1,70 @@
+--- a/sim/unit/spk286_adjust_instructions_tb.sv
++++ b/sim/unit/spk286_adjust_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 --- a/sim/unit/spk286_adjust_lifecycle_tb.sv
 +++ b/sim/unit/spk286_adjust_lifecycle_tb.sv
-@@ -121,7 +121,7 @@
+@@ -7,7 +7,7 @@
+     integer timeout_count, waits=0, delay_length=0;
+     logic [11:0] saved_pc;
+     logic [15:0] expected_flags, initial_ax, initial_flags, initial_sp;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition !== 1'b1) $fatal(1,"%s case=%0d IP=%h pc=%h AX=%h flags=%h SP=%h bus=%h/%h retired=%0d events=%0d",
+@@ -96,9 +96,8 @@
+                 check(stage==4 ? dut.micro_executor.adjust_valid : dut.micro_executor.adjust_service.busy_q,"iteration/response boundary reached");
+             end
+             if(stage>=5) wait_operation(spk286_microcode_pkg::MC_WRITE_RESULT_DST);
+-            if(stage>=6) begin tick(); check(debug_micro_instruction==spk286_microcode_pkg::MC_COMMIT_FLAGS,"result precedes status commit"); end
+-            if(stage>=7) begin tick(); check(debug_micro_instruction==spk286_microcode_pkg::MC_CHECK_ARITHMETIC,"status precedes fault check"); end
+-            if(stage>=8) begin tick(); check(debug_micro_instruction==spk286_microcode_pkg::MC_END,"nonfault arithmetic reaches END"); end
++                        if(stage>=6) begin tick(); check(debug_micro_instruction==spk286_microcode_pkg::MC_CHECK_ARITHMETIC,"result and status precede fault check"); end
++            if(stage>=7) begin tick(); check(debug_micro_instruction==spk286_microcode_pkg::MC_END,"nonfault arithmetic reaches END"); end
+         end
+     endtask
+     task automatic finish_normal(input logic redirected,input integer stage);
+@@ -106,7 +105,7 @@
+         while(retired_count==0 && timeout_count<200) begin service(); timeout_count++; check(!unsupported_opcode && !operand_blocked,"normal adjusted stream executable"); end
+         check(retired_count==1 && deliveries==0 && data_count==0,"one retirement without a data bus request or event");
+         if(redirected) check(debug_ip==16'h0202 && debug_gpr[15:0]==(stage>=6?16'hE809:16'h41EF) &&
+-                             debug_flags==(stage>=7?16'h0C17:16'h0CD7),"restart discards only uncommitted result/status and all fault state");
++                             debug_flags==(stage>=6?16'h0C17:16'h0CD7),"restart discards only uncommitted result/status and all fault state");
+         else check(debug_ip==16'h0103 && debug_gpr[15:0]==16'h1709 && debug_flags==16'h0C17,"resumed adjust commits result and FLAGS once");
+     endtask
+     task automatic finish_event(input integer vector_value);
+@@ -121,10 +120,10 @@
      endtask
      initial begin
          for(integer i=0;i<65536;i++) memory[i]=8'h0F;
 -        for(integer stage=0;stage<9;stage++) begin
-+        for(integer stage=0;stage<8;stage++) begin
++        for(integer stage=0;stage<7;stage++) begin
              reach(stage); saved_pc=debug_micro_pc; execute_enable=0;
              repeat(7) begin service(); check(debug_micro_pc==saved_pc && retired_count==0 && deliveries==0 &&
-                 debug_gpr[15:0]==(stage>=6?16'h1709:16'hBEEF) && debug_flags==(stage>=7?16'h0C17:16'h0CD7),"pause holds arithmetic, conditional write, status and END boundaries"); end
+-                debug_gpr[15:0]==(stage>=6?16'h1709:16'hBEEF) && debug_flags==(stage>=7?16'h0C17:16'h0CD7),"pause holds arithmetic, conditional write, status and END boundaries"); end
++                debug_gpr[15:0]==(stage>=6?16'h1709:16'hBEEF) && debug_flags==(stage>=6?16'h0C17:16'h0CD7),"pause holds arithmetic, conditional write, status and END boundaries"); end
+             execute_enable=1; finish_normal(0,stage); cases++;
+             reach(stage); redirect_to(16'h0200); finish_normal(1,stage); cases++;
+             reach(stage); reset=1; ready=1; tick();
 --- a/sim/unit/spk286_alu_instructions_tb.sv
 +++ b/sim/unit/spk286_alu_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 @@ -58,7 +58,7 @@
              check(reads <= expected_reads && writes <= expected_writes, "no duplicate or CMP data write");
          end
@@ -31,6 +85,24 @@
              check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
 --- a/sim/unit/spk286_alu_lifecycle_tb.sv
 +++ b/sim/unit/spk286_alu_lifecycle_tb.sv
+@@ -12,7 +12,7 @@
+     logic [127:0] stream_gpr;
+     integer stream_ip;
+     integer immediate_cases=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks=checks+1;
+         if (condition !== 1'b1) $fatal(1,"%s case=%0d IP=%h pc=%h flags=%h bus=%h/%h writes=%0d",message,cases,debug_ip,debug_micro_pc,debug_flags,bus_status,address,writes);
+@@ -58,7 +58,7 @@
+             3: at_stage=bus_status==5 && address==24'h001001;
+             4: at_stage=bus_status==5 && address==24'h001002;
+             5: at_stage=dut.memory_response_valid && debug_micro_instruction==spk286_microcode_pkg::MC_READ_RM16;
+-            6: at_stage=debug_micro_instruction==spk286_microcode_pkg::MC_ALU;
++            6: at_stage=debug_micro_instruction==spk286_microcode_pkg::MC_ALU_RM16;
+             7: at_stage=debug_micro_instruction==spk286_microcode_pkg::MC_WRITE_RESULT_RM16;
+             8: at_stage=bus_status==6 && address==24'h001001;
+             9: at_stage=bus_status==6 && address==24'h001002;
 @@ -81,7 +81,7 @@
              service(); timeout_count=timeout_count+1;
              check(!unsupported_opcode && !operand_blocked,"resumed stream executable");
@@ -47,10 +119,29 @@
 -          for(integer stage=0;stage<13;stage=stage+1)
 -            if(!(cmp!=0 && stage>=8 && stage<=10))
 +          for(integer stage=0;stage<12;stage=stage+1)
-+            if(!(cmp!=0 && stage>=8 && stage<=10) && stage!=10) // a posted write has no response stage
++            if(stage<7) // the result, its flags and the retirement are one operation
                for(integer action=0;action<4;action=action+1) begin
                  setup(1'(cmp)); reach(stage);
                  if(action==0) begin
+@@ -197,6 +197,7 @@
+             endcase
+             check(retires==instruction+1 && debug_ip==16'(stream_ip),"mixed stream single END and exact IP");
+             check(debug_flags==stream_flags[instruction] && debug_gpr==stream_gpr,"mixed stream dependent GPR/FLAGS");
++            execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1;
+             check(writes==(instruction>=2?2:0),"mixed stream same-value write counted, CMP never writes");
+             check({memory[4098],memory[4097]}==16'hFFFF,"mixed stream operand memory");
+         end
+--- a/sim/unit/spk286_arpl_tb.sv
++++ b/sim/unit/spk286_arpl_tb.sv
+@@ -10,7 +10,7 @@
+     integer checks = 0;
+     logic [15:0] flags_before;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
 --- a/sim/unit/spk286_biu_hold_lock_tb.sv
 +++ b/sim/unit/spk286_biu_hold_lock_tb.sv
 @@ -11,7 +11,7 @@
@@ -62,6 +153,15 @@
      logic [23:0] data_address = 24'h001001;
      logic [15:0] data_write_data = 16'hBEEF;
      wire data_request_ready, data_response_valid;
+@@ -24,7 +24,7 @@
+     wire [7:0] debug_detail;
+     integer checks = 0, writes = 0, physical_cycles = 0;
+ 
+-    spk286_biu dut (.*);
++    spk286_biu dut (.expect_ready(1'b0), .data_plain(1'b0), .data_ahead(24'd0), .data_in_memory(data_in), .code_expect(), .code_next_address(24'd0), .data_try(1'b0), .data_fast(1'b0), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
 --- a/sim/unit/spk286_biu_tb.sv
 +++ b/sim/unit/spk286_biu_tb.sv
 @@ -2,7 +2,7 @@
@@ -73,6 +173,15 @@
      logic clk = 0, reset = 1, cancel_data = 0, ready = 0;
      logic hold_request = 0, ack_request = 0, ack_response_ready = 0;
      wire hlda, ack_request_ready, ack_response_valid, bus_lock;
+@@ -23,7 +23,7 @@
+     wire [3:0] bus_status;
+     wire [7:0] debug_detail;
+     integer checks = 0, cases = 0, physical_data_cycles = 0, logical_responses = 0;
+-    spk286_biu dut (.*);
++    spk286_biu dut (.expect_ready(1'b0), .data_plain(1'b0), .data_ahead(24'd0), .data_in_memory(data_in), .code_expect(), .code_next_address(24'd0), .data_try(1'b0), .data_fast(1'b0), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1) $fatal(1, "%s case=%d address=%h status=%h data=%h response=%b",
 --- a/sim/unit/spk286_biu_width_io_tb.sv
 +++ b/sim/unit/spk286_biu_width_io_tb.sv
 @@ -10,7 +10,7 @@
@@ -84,8 +193,26 @@
      logic [23:0] data_address=0;
      logic [15:0] data_write_data=0;
      wire data_request_ready, data_response_valid;
+@@ -22,7 +22,7 @@
+     wire [3:0] bus_status;
+     wire [7:0] debug_detail;
+     integer checks=0, cases=0, accepted=0, responses=0;
+-    spk286_biu dut(.*);
++    spk286_biu dut(.expect_ready(1'b0), .data_plain(1'b0), .data_ahead(24'd0), .data_in_memory(data_in), .code_expect(), .code_next_address(24'd0), .data_try(1'b0), .data_fast(1'b0), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d address=%h status=%h data=%h",message,cases,address,bus_status,data_out);
 --- a/sim/unit/spk286_byte_scalar_tb.sv
 +++ b/sim/unit/spk286_byte_scalar_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 @@ -59,7 +59,7 @@
              check(reads <= expected_reads && writes <= expected_writes, "no duplicate or CMP data write");
          end
@@ -104,8 +231,92 @@
              end
              check(debug_gpr == expected_gpr, "exact GPR result/preservation");
              check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_call_gate_accessed_tb.sv
++++ b/sim/unit/spk286_call_gate_accessed_tb.sv
+@@ -7,7 +7,7 @@
+     integer cycles = 0, checks = 0, cases = 0;
+     integer target_descriptor, descriptor_writes, frame_writes;
+     logic observe_call;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_call_stack_precheck_tb.sv
++++ b/sim/unit/spk286_call_stack_precheck_tb.sv
+@@ -13,7 +13,7 @@
+     logic fault_seen = 1'b0;
+     logic [7:0] first_fault_vector = 8'h00;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_clts_privilege_tb.sv
++++ b/sim/unit/spk286_clts_privilege_tb.sv
+@@ -8,7 +8,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_clts_tb.sv
++++ b/sim/unit/spk286_clts_tb.sv
+@@ -10,7 +10,7 @@
+     integer checks = 0;
+     logic [15:0] flags_before;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_conforming_data_load_tb.sv
++++ b/sim/unit/spk286_conforming_data_load_tb.sv
+@@ -5,7 +5,7 @@
+     `include "spk286_signals.svh"
+     logic [7:0] memory [0:262143];
+     integer cycles = 0, checks = 0, cases = 0, descriptor_writes = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_core_tb.sv
++++ b/sim/unit/spk286_core_tb.sv
+@@ -5,7 +5,7 @@
+     `include "spk286_signals.svh"
+     integer checks = 0;
+     logic max_policy;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         #5; clk = 1'b1; #5; clk = 1'b0; #1;
 --- a/sim/unit/spk286_data_instructions_tb.sv
 +++ b/sim/unit/spk286_data_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
+@@ -38,7 +38,7 @@
+         #4;
+         if (execute_enable && debug_micro_active && !dut.queue_consume_valid &&
+             (debug_micro_instruction == spk286_microcode_pkg::MC_FETCH_IMM8_TMP1 || debug_micro_instruction == spk286_microcode_pkg::MC_FETCH_IMM8 ||
+-             debug_micro_instruction == spk286_microcode_pkg::MC_FETCH_IMM16_TMP1 ||
++             debug_micro_instruction == spk286_microcode_pkg::MC_FETCH_IMM16_TMP1 || debug_micro_instruction == spk286_microcode_pkg::MC_FETCH_ADDRESS ||
+              debug_micro_instruction == spk286_microcode_pkg::MC_FETCH_IMM8S_TMP1 ||
+              dut.micro_executor.immediate_fetch))
+             immediate_stalls=immediate_stalls+1;
 @@ -62,7 +62,7 @@
              (bus_status == 5 || bus_status == 6) && bus_valid)
              check(bus_lock && !hlda, "memory exchange owns LOCK throughout physical access");
@@ -126,6 +337,15 @@
              check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
 --- a/sim/unit/spk286_data_lifecycle_tb.sv
 +++ b/sim/unit/spk286_data_lifecycle_tb.sv
+@@ -7,7 +7,7 @@
+     integer timeout_count;
+     logic permit_data=0;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks=checks+1;
+         if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
 @@ -71,7 +71,7 @@
              service(); timeout_count=timeout_count+1;
              check(!unsupported_opcode && !operand_blocked,"stream remains executable");
@@ -140,7 +360,7 @@
          for(integer i=0;i<65536;i=i+1) memory[i]=8'h0F;
          for(integer wr=0;wr<2;wr=wr+1)
 -            for(integer stage=0;stage<6;stage=stage+1) begin
-+            for(integer stage=0;stage<(wr!=0?4:6);stage=stage+1) begin // a posted write has no response stage
++            for(integer stage=0;stage<(wr!=0?3:5);stage=stage+1) begin // a posted write retires as it starts, a read as its response comes
                  setup(1'(wr)); reach(stage); saved_pc=debug_micro_pc;
                  // Freeze semantic execution, then let accepted physical data finish.
                  execute_enable=0; ready=1;
@@ -153,8 +373,50 @@
              reach_exchange(stage); saved_pc=debug_micro_pc;
              execute_enable=0; ready=1;
              repeat(7) begin
+--- a/sim/unit/spk286_descriptor_inspection_tb.sv
++++ b/sim/unit/spk286_descriptor_inspection_tb.sv
+@@ -5,7 +5,7 @@
+     `include "spk286_signals.svh"
+     logic [7:0] memory [0:65535];
+     integer cycles = 0, cases = 0, checks = 0, failures = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_double_fault_cpu_tb.sv
++++ b/sim/unit/spk286_double_fault_cpu_tb.sv
+@@ -10,7 +10,7 @@
+     logic observe=0;
+     logic [127:0] original_gpr;
+     logic [15:0] source_flags;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic ok,input string message);
+         checks++;
+         if(ok!==1'b1) $fatal(1,"DF_CPU %s case=%0d CS:IP=%h:%h SP=%h TR=%h vector=%d error=%b/%h shutdown=%b events=%0d faults=%0d pc=%h",
+--- a/sim/unit/spk286_esc_instructions_tb.sv
++++ b/sim/unit/spk286_esc_instructions_tb.sv
+@@ -12,7 +12,7 @@
+     logic [15:0] held_data;
+     logic [3:0] held_status;
+     logic held_bhe, held_write;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
 --- a/sim/unit/spk286_event_instructions_tb.sv
 +++ b/sim/unit/spk286_event_instructions_tb.sv
+@@ -15,7 +15,7 @@
+     logic [3:0] held_status;
+     logic held_bhe, held_write;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks=checks+1;
+         if (condition !== 1'b1) $fatal(1,"%s case=%0d op=%h IP=%h CS=%h SP=%h flags=%h micro=%h event=%d/%d shutdown=%b transfer=%0d/%0d",
 @@ -123,7 +123,7 @@
              for (integer r=0;r<8;r=r+1)
                  if (r!=4) check(debug_gpr[r*16+:16]==16'hA500+16'(r),"unrelated GPR preservation");
@@ -166,6 +428,15 @@
              execute_enable=0;
 --- a/sim/unit/spk286_event_lifecycle_tb.sv
 +++ b/sim/unit/spk286_event_lifecycle_tb.sv
+@@ -20,7 +20,7 @@
+ `ifdef __ICARUS__
+     string trace_path;
+ `endif
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic ok,input string message);
+         checks=checks+1;
+         if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
 @@ -220,7 +220,7 @@
              setup(2,'h0200); memory[65792]=8'hFF; memory[65793]=8'h1E;
              memory[65794]=8'h00; memory[65795]=8'h04;
@@ -193,8 +464,28 @@
          $display("EVENT_LIFECYCLE PASS: %0d scenarios; %0d checks",cases,checks);
          $finish;
      end
+--- a/sim/unit/spk286_event_nt_tb.sv
++++ b/sim/unit/spk286_event_nt_tb.sv
+@@ -7,7 +7,7 @@
+     `include "spk286_signals.svh"
+     logic [7:0] memory [0:65535];
+     integer cycles = 0, checks = 0, cases = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
 --- a/sim/unit/spk286_event_streams_tb.sv
 +++ b/sim/unit/spk286_event_streams_tb.sv
+@@ -17,7 +17,7 @@
+     logic [15:0] held_data;
+     logic [3:0] held_status;
+     string path;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks=checks+1;
+         if(condition!==1'b1) $fatal(1,"%s case=%0d step=%0d cs:ip=%h:%h flags=%h SP=%h event=%0d/%0d transfer=%0d/%0d",
 @@ -125,7 +125,7 @@
                  check(debug_cs==16'(expected_cs) && debug_ip==16'(expected_ip) && debug_flags==16'(expected_flags),"stream context and FLAGS history");
                  check(debug_cs_base=={4'd0,debug_cs,4'd0},"stream coherent CS cache");
@@ -204,8 +495,39 @@
                  histories=histories+1;
              end
              execute_enable=0;
+--- a/sim/unit/spk286_execution_tb.sv
++++ b/sim/unit/spk286_execution_tb.sv
+@@ -13,7 +13,7 @@
+     logic single_done = 1'b0, multi_done = 1'b0;
+     logic [127:0] saved_ud_gpr;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic drive_bus_data;
+         logic [23:0] aligned_address;
+--- a/sim/unit/spk286_far_instructions_tb.sv
++++ b/sim/unit/spk286_far_instructions_tb.sv
+@@ -20,7 +20,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if (condition !== 1'b1)
 --- a/sim/unit/spk286_far_lifecycle_tb.sv
 +++ b/sim/unit/spk286_far_lifecycle_tb.sv
+@@ -9,7 +9,7 @@
+     logic [63:0] expected_segments,saved_segments;
+     logic [15:0] initial_flags,saved_flags;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
 @@ -71,7 +71,7 @@
          next_ip=variant<2?32'h00000106:32'h00000200;
          case(variant)
@@ -224,8 +546,83 @@
          $display("FAR_LIFECYCLE PASS: %0d pause/cancel/reset/event/fault cases; %0d checks",cases,checks);$finish;
      end
  endmodule
+--- a/sim/unit/spk286_fault_metadata_tb.sv
++++ b/sim/unit/spk286_fault_metadata_tb.sv
+@@ -12,7 +12,7 @@
+     logic [15:0] first_error, first_sp, first_cs, first_flags;
+     logic observe=0, delivery_only=0;
+     integer stack_writes=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+--- a/sim/unit/spk286_fault_precedence_tb.sv
++++ b/sim/unit/spk286_fault_precedence_tb.sv
+@@ -12,7 +12,7 @@
+     logic [15:0] first_error, first_sp, first_cs, first_flags;
+     logic observe=0, delivery_only=0;
+     integer stack_writes=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+--- a/sim/unit/spk286_fetch_tb.sv
++++ b/sim/unit/spk286_fetch_tb.sv
+@@ -21,7 +21,7 @@
+     wire [23:0] address;
+     integer checks = 0;
+ 
+-    spk286_fetch dut (.*);
++    spk286_fetch dut (.expect_ready(1'b0), .coming_address(), .*);
+ 
+     task automatic tick;
+         #5; clk = 1'b1; #5; clk = 1'b0; #1;
+--- a/sim/unit/spk286_gate_target_rpl_tb.sv
++++ b/sim/unit/spk286_gate_target_rpl_tb.sv
+@@ -10,7 +10,7 @@
+     logic fault_seen = 0;
+     logic [7:0] first_vector;
+     logic [15:0] first_error;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+--- a/sim/unit/spk286_hlt_privilege_tb.sv
++++ b/sim/unit/spk286_hlt_privilege_tb.sv
+@@ -8,7 +8,7 @@
+     logic [7:0] memory [0:65535];
+     integer cycles = 0, checks = 0, cases = 0;
+     logic observe_halt = 0, halt_seen = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         #1;
+--- a/sim/unit/spk286_immediate_execution_tb.sv
++++ b/sim/unit/spk286_immediate_execution_tb.sv
+@@ -13,7 +13,7 @@
+     integer active_cycles=0, byte_stalls=0, expected_useful=0;
+     logic [15:0] expected_ip;
+     logic count_interval=0, slow_ready=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks=checks+1;
 --- a/sim/unit/spk286_immediate_throughput_tb.sv
 +++ b/sim/unit/spk286_immediate_throughput_tb.sv
+@@ -11,7 +11,7 @@
+     integer cycles=0, retires=0, start_cycle=-1, timeout_count=0;
+     integer fetches=0, reads=0, writes=0, queue_empty=0, length;
+     logic measuring=0, slow_ready=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         #1; data_in=16'hF4F4;
 @@ -87,6 +87,7 @@
              execute_enable=1; measuring=1; slow_ready=1'(delayed);
              start_cycle=-1; cycles=0; retires=0; reads=0; writes=0; queue_empty=0; fetches=0; timeout_count=0;
@@ -234,8 +631,110 @@
              if(retires!=64 || debug_ip!=16'(256+64*length) || debug_gpr!=expected_gpr ||
                 debug_flags!=expected_flags || {memory[1537],memory[1536]}!=expected_memory ||
                 reads!=(mode>=8 && mode<=10 ? 64 : 0) || writes!=(mode>=8 ? 64 : 0))
+--- a/sim/unit/spk286_iopl_access_tb.sv
++++ b/sim/unit/spk286_iopl_access_tb.sv
+@@ -12,7 +12,7 @@
+     logic observe=0, io_requested=0;
+     logic [15:0] observed_address[0:15], observed_data[0:15];
+     logic observed_write[0:15], observed_bhe[0:15];
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     function automatic logic [7:0] port_byte(input logic [15:0] port_addr);
+         port_byte=port_addr[7:0] ^ 8'hA5;
+     endfunction
+--- a/sim/unit/spk286_jmp_call_gate_tb.sv
++++ b/sim/unit/spk286_jmp_call_gate_tb.sv
+@@ -11,7 +11,7 @@
+     integer gate_descriptor;
+     integer forbidden_descriptor, forbidden_reads;
+     logic observe_jump;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_length_boundary_tb.sv
++++ b/sim/unit/spk286_length_boundary_tb.sv
+@@ -12,7 +12,7 @@
+     logic [15:0] held_data;
+     logic [3:0] held_status;
+     logic held_bhe,held_write;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic okay,input string why);
+         begin
+             checks=checks+1;
+--- a/sim/unit/spk286_loadall_integration_tb.sv
++++ b/sim/unit/spk286_loadall_integration_tb.sv
+@@ -21,7 +21,7 @@
+     logic hold_requested = 1'b0, hold_granted = 1'b0;
+     integer hold_transaction_snapshot = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic load_word(input logic [20:0] address_value, input logic [15:0] value);
+         memory[address_value] = value[7:0];
+--- a/sim/unit/spk286_loadall_protected_tb.sv
++++ b/sim/unit/spk286_loadall_protected_tb.sv
+@@ -9,7 +9,7 @@
+     integer bus_transactions = 0;
+     logic protected_load_seen = 1'b0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic load_word(input logic [15:0] address_value, input logic [15:0] value);
+         memory[address_value] = value[7:0];
+--- a/sim/unit/spk286_microcode_execution_tb.sv
++++ b/sim/unit/spk286_microcode_execution_tb.sv
+@@ -14,7 +14,7 @@
+     logic [15:0] base_ip, immediate;
+     logic [3:0] paused_count;
+     logic [11:0] paused_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         if (condition !== 1'b1)
+--- a/sim/unit/spk286_microcode_rom_tb.sv
++++ b/sim/unit/spk286_microcode_rom_tb.sv
+@@ -17,17 +17,15 @@
+     endtask
+     initial begin
+         if (int'(MOV_ENTRY) + 2 >= spk286_microcode_pkg::MC_DEPTH) $fatal(1, "MOV entry out of range");
+-        check_word(MOV_ENTRY, spk286_microcode_pkg::MC_FETCH_MOV_DST16_IMM16);
++        check_word(MOV_ENTRY + W'(0), spk286_microcode_pkg::MC_FETCH_MOV_DST16_IMM16);
+         check_word(MOV_ENTRY + W'(1), spk286_microcode_pkg::MC_MOVE);
+         check_word(MOV_ENTRY + W'(2), spk286_microcode_pkg::MC_END);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16, spk286_microcode_pkg::MC_DECODE_MOV_RM16_REG16);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16 + W'(1), spk286_microcode_pkg::MC_READ_REG16);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16 + W'(2), spk286_microcode_pkg::MC_WRITE_RM16);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16 + W'(3), spk286_microcode_pkg::MC_END);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16, spk286_microcode_pkg::MC_DECODE_MOV_REG16_RM16);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16 + W'(1), spk286_microcode_pkg::MC_READ_RM16);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16 + W'(2), spk286_microcode_pkg::MC_WRITE_REG16);
+-        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16 + W'(3), spk286_microcode_pkg::MC_END);
++        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16 + W'(0), spk286_microcode_pkg::MC_DECODE_MOV_RM16_REG16);
++        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16 + W'(1), spk286_microcode_pkg::MC_WRITE_RM16);
++        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_RM16_R16 + W'(2), spk286_microcode_pkg::MC_END);
++        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16 + W'(0), spk286_microcode_pkg::MC_DECODE_MOV_REG16_RM16);
++        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16 + W'(1), spk286_microcode_pkg::MC_LOAD_REG16);
++        check_word(spk286_microcode_pkg::MC_ENTRY_MOV_R16_RM16 + W'(2), spk286_microcode_pkg::MC_END);
+         for (integer i = spk286_microcode_pkg::MC_DEPTH; i < (1 << W); i = i + 1) begin
+             address = W'(i); #1;
+             if (valid || word !== spk286_microcode_pkg::MC_INVALID) $fatal(1, "unused ROM address is executable");
 --- a/sim/unit/spk286_mov_operands_tb.sv
 +++ b/sim/unit/spk286_mov_operands_tb.sv
+@@ -19,7 +19,7 @@
+     logic [15:0] held_data;
+     logic [3:0] held_status;
+     logic held_bhe, held_write;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
 @@ -122,7 +122,7 @@
          check(debug_gpr == expected_gpr && debug_flags == 16'h7ED7, "exact GPR/FLAGS result and preservation");
          check(debug_segment_selectors == saved_selectors && debug_segment_bases == saved_bases &&
@@ -245,8 +744,28 @@
      endtask
      function automatic integer reference_base(input integer rm);
          case (rm)
+--- a/sim/unit/spk286_muldiv_instructions_tb.sv
++++ b/sim/unit/spk286_muldiv_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 --- a/sim/unit/spk286_muldiv_lifecycle_tb.sv
 +++ b/sim/unit/spk286_muldiv_lifecycle_tb.sv
+@@ -19,7 +19,7 @@
+         dut.micro_executor.muldiv_service.result_low,dut.micro_executor.muldiv_service.result_high,
+         dut.micro_executor.muldiv_service.candidate_flags,dut.micro_executor.muldiv_service.flags_mask,
+         dut.micro_executor.muldiv_service.result_write,dut.micro_executor.muldiv_service.arithmetic_fault};
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition !== 1'b1) $fatal(1,"%s case=%0d kind=%0d narrow=%0d IP=%h pc=%h AX=%h DX=%h flags=%h retired=%0d events=%0d",
 @@ -69,7 +69,7 @@
              7: begin kind=3; narrow=1; dividend=32'h5678FFD1; source=16'h0007; normal_low=16'hFBFA; normal_high=16'h0000; normal_candidate=16'h0000; normal_mask=16'h0000; end
              default: $fatal(1,"unknown independent arithmetic vector");
@@ -276,19 +795,63 @@
  
          case (mon_state)
              M_IDLE: begin
+--- a/sim/unit/spk286_npx_fixture.svh
++++ b/sim/unit/spk286_npx_fixture.svh
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ // Executable LOADALL/READY fixtures shared by NPX trap and ESC boundary banks.
+     `include "spk286_signals.svh"
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     logic fixture_custom = 0, fixture_null = 0;
+     logic [1:0] fixture_segment = 3;
+     logic [15:0] fixture_limit = 16'hFFFF, fixture_offset = 0;
+--- a/sim/unit/spk286_null_ldtr_tb.sv
++++ b/sim/unit/spk286_null_ldtr_tb.sv
+@@ -3,7 +3,7 @@
+ // Executable null-LDTR reset probes; no direct protected-state initialization.
+ module spk286_null_ldtr_tb;
+     `include "spk286_signals.svh"
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     logic [7:0] rom [0:65535], memory [0:65535];
+     integer cycles=0, checks=0, cases=0, scenario, entry_kind, selector;
+     integer file_id, parsed, deadline, mode, gdt_zero_reads, ldt_zero_reads;
+--- a/sim/unit/spk286_odd_protected_stack_tb.sv
++++ b/sim/unit/spk286_odd_protected_stack_tb.sv
+@@ -11,7 +11,7 @@
+     integer low_reads = 0, low_writes = 0;
+     logic observe = 0, fault_seen = 0;
+     logic [7:0] first_fault_vector = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks+1;
+         if (condition !== 1'b1)
 --- a/sim/unit/spk286_operand_byte_tb.sv
 +++ b/sim/unit/spk286_operand_byte_tb.sv
-@@ -30,7 +30,7 @@
+@@ -30,8 +30,8 @@
      wire[15:0]read_a,read_b,ip,flags;
      logic[127:0]expected;
      integer checks=0,cases=0,requests=0;
 -    logic request_fault=0;
+-    spk286_operand dut(.*);
 +    logic request_fault=0; logic post_ok=0, memory_posted;
-     spk286_operand dut(.*);
++    spk286_operand dut(.memory_try(), .*);
      spk286_registers storage(
          .clk(clk),.reset(reset),.read_a_index(3'd0),.read_b_index(3'd0),
+         .loadall_commit_en(1'b0),.loadall_gpr(128'd0),.loadall_ip(16'd0),.loadall_flags(16'd0),
 --- a/sim/unit/spk286_operand_lifecycle_tb.sv
 +++ b/sim/unit/spk286_operand_lifecycle_tb.sv
+@@ -7,7 +7,7 @@
+     integer timeout_count;
+     logic permit_data=0;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks=checks+1;
+         if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
 @@ -72,7 +72,7 @@
              check(!unsupported_opcode && !operand_blocked,"stream remains executable");
          end
@@ -303,23 +866,45 @@
          for(integer i=0;i<65536;i=i+1) memory[i]=8'h0F;
          for(integer wr=0;wr<2;wr=wr+1)
 -            for(integer stage=0;stage<6;stage=stage+1) begin
-+            for(integer stage=0;stage<(wr!=0?4:6);stage=stage+1) begin // a posted write has no response stage
++            for(integer stage=0;stage<(wr!=0?3:5);stage=stage+1) begin // a posted write retires as it starts, a read as its response comes
                  setup(1'(wr)); reach(stage); saved_pc=debug_micro_pc;
                  // Freeze semantic execution, then let accepted physical data finish.
                  execute_enable=0; ready=1;
 --- a/sim/unit/spk286_operand_service_tb.sv
 +++ b/sim/unit/spk286_operand_service_tb.sv
-@@ -29,7 +29,7 @@
+@@ -29,8 +29,8 @@
      integer checks=0, requests=0, responses=0, commits=0;
      logic [127:0] before_state;
      logic request_check = 0;
 -    logic request_fault = 0;
+-    spk286_operand dut (.*);
 +    logic request_fault = 0; logic post_ok=0, memory_posted;
-     spk286_operand dut (.*);
++    spk286_operand dut (.memory_try(), .*);
  
      task automatic check(input logic condition, input string message);
+         checks=checks+1;
+--- a/sim/unit/spk286_outer_return_sp_tb.sv
++++ b/sim/unit/spk286_outer_return_sp_tb.sv
+@@ -6,7 +6,7 @@
+     logic [7:0] memory [0:262143];
+     integer cycles = 0, cases = 0, checks = 0, failures = 0;
+     integer outer_writes = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
 --- a/sim/unit/spk286_prefetch_fidelity_tb.sv
 +++ b/sim/unit/spk286_prefetch_fidelity_tb.sv
+@@ -38,7 +38,7 @@
+     logic ready_override = 1'b0;
+     logic halted_seen = 1'b0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     function automatic integer next_model_pointer(input integer pointer);
+         next_model_pointer = (pointer == 31) ? 0 : pointer + 1;
 @@ -211,12 +211,13 @@
                  end
  
@@ -338,8 +923,391 @@
                      model_head = next_model_pointer(model_head);
                      model_count = model_count - 1;
                      consumes = consumes + 1;
+--- a/sim/unit/spk286_prefix_tb.sv
++++ b/sim/unit/spk286_prefix_tb.sv
+@@ -10,7 +10,7 @@
+     logic [15:0] held_data;
+     logic [3:0] held_status;
+     logic held_bhe,held_write;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic okay,input string why);
+         checks++;
+         if(okay!==1'b1)$fatal(1,"%s case=%0d ip=%h first=%h opcode=%h bytes=%d event=%d reads/writes=%0d/%0d",why,cases,debug_ip,debug_instruction_ip,debug_opcode,dut.instruction_bytes,debug_event_vector,reads,writes);
+--- a/sim/unit/spk286_protected_direct_call_tb.sv
++++ b/sim/unit/spk286_protected_direct_call_tb.sv
+@@ -6,7 +6,7 @@
+ 
+     logic [7:0] memory [0:2097151];
+     integer cycles = 0, checks = 0, cases = 0, failures = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_entry_tb.sv
++++ b/sim/unit/spk286_protected_entry_tb.sv
+@@ -9,7 +9,7 @@
+     integer cases = 0;
+     integer failures = 0;
+     integer checks = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_event_outer_tb.sv
++++ b/sim/unit/spk286_protected_event_outer_tb.sv
+@@ -8,7 +8,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_expand_down_tb.sv
++++ b/sim/unit/spk286_protected_expand_down_tb.sv
+@@ -16,7 +16,7 @@
+     logic [7:0] first_fault_vector = 8'h00;
+     logic terminal_reached = 1'b0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     // A legal JMP $ terminates fixtures at every CPL. HLT is reserved for
+     // the dedicated privilege bank and must not hide a protection failure.
+--- a/sim/unit/spk286_protected_ltr_tb.sv
++++ b/sim/unit/spk286_protected_ltr_tb.sv
+@@ -8,7 +8,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_pop_segment_restart_tb.sv
++++ b/sim/unit/spk286_protected_pop_segment_restart_tb.sv
+@@ -5,7 +5,7 @@
+     `include "spk286_signals.svh"
+     logic [7:0] memory [0:65535];
+     integer cycles = 0, cases = 0, checks = 0, failures = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_retf_tb.sv
++++ b/sim/unit/spk286_protected_retf_tb.sv
+@@ -14,7 +14,7 @@
+     logic boundary_observe = 1'b0;
+     integer boundary_stack_writes = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_return_restart_tb.sv
++++ b/sim/unit/spk286_protected_return_restart_tb.sv
+@@ -5,7 +5,7 @@
+     `include "spk286_signals.svh"
+     logic [7:0] memory [0:65535];
+     integer cycles = 0, cases = 0, checks = 0, failures = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_stack_block_tb.sv
++++ b/sim/unit/spk286_protected_stack_block_tb.sv
+@@ -15,7 +15,7 @@
+     logic [7:0] first_fault_vector = 0;
+     logic [15:0] first_fault_error = 0;
+     localparam integer STACK_BASE = 'hD000;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+--- a/sim/unit/spk286_protected_system_tb.sv
++++ b/sim/unit/spk286_protected_system_tb.sv
+@@ -19,7 +19,7 @@
+     logic [15:0] ldt_gate_return_sp;
+     logic [15:0] ring1_fault_sp;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
+--- a/sim/unit/spk286_protected_task_fault_tb.sv
++++ b/sim/unit/spk286_protected_task_fault_tb.sv
+@@ -13,7 +13,7 @@
+     logic fault_request_reported = 1'b0;
+     logic [7:0] first_fault_vector = 8'h00;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_error_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_error_tb.sv
+@@ -11,7 +11,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_event_privilege_outer_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_event_privilege_outer_tb.sv
+@@ -13,7 +13,7 @@
+     logic [7:0] target_access_case = 8'h81;
+     logic target_reserved_case = 1'b0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_far_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_far_tb.sv
+@@ -8,7 +8,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_fault_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_fault_tb.sv
+@@ -11,7 +11,7 @@
+     logic [7:0] first_fault_vector = 8'h00;
+     logic stall_ready = 1'b0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_privilege_outer_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_privilege_outer_tb.sv
+@@ -10,7 +10,7 @@
+     logic fault_request_reported = 1'b0;
+     logic [7:0] first_fault_vector = 8'h00;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_privilege_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_privilege_tb.sv
+@@ -10,7 +10,7 @@
+     logic fault_request_reported = 1'b0;
+     logic [7:0] first_fault_vector = 8'h00;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_gate_tb.sv
++++ b/sim/unit/spk286_protected_task_gate_tb.sv
+@@ -10,7 +10,7 @@
+     integer gate_trace_count = 0;
+     integer tss_trace_count = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_iret_tb.sv
++++ b/sim/unit/spk286_protected_task_iret_tb.sv
+@@ -8,7 +8,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_ldt_tb.sv
++++ b/sim/unit/spk286_protected_task_ldt_tb.sv
+@@ -12,7 +12,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_privilege_outer_tb.sv
++++ b/sim/unit/spk286_protected_task_privilege_outer_tb.sv
+@@ -10,7 +10,7 @@
+     logic fault_request_reported = 1'b0;
+     logic [7:0] first_fault_vector = 8'h00;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_privilege_tb.sv
++++ b/sim/unit/spk286_protected_task_privilege_tb.sv
+@@ -10,7 +10,7 @@
+     logic fault_request_reported = 1'b0;
+     logic [7:0] first_fault_vector = 8'h00;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_state_fault_tb.sv
++++ b/sim/unit/spk286_protected_task_state_fault_tb.sv
+@@ -23,7 +23,7 @@
+     logic [7:0] case_aux_access = 8'h93;
+     logic [15:0] case_aux_reserved_word = 16'h0000;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_protected_task_tb.sv
++++ b/sim/unit/spk286_protected_task_tb.sv
+@@ -11,7 +11,7 @@
+     integer tss_trace_count = 0;
+     integer protected_fetch_trace_count = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_real_event_order_tb.sv
++++ b/sim/unit/spk286_real_event_order_tb.sv
+@@ -18,7 +18,7 @@
+     integer pc;
+     integer acks;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_real_idt_limit_tb.sv
++++ b/sim/unit/spk286_real_idt_limit_tb.sv
+@@ -15,7 +15,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_real_push_wrap_tb.sv
++++ b/sim/unit/spk286_real_push_wrap_tb.sv
+@@ -13,7 +13,7 @@
+     integer cycles = 0;
+     integer checks = 0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         begin
+--- a/sim/unit/spk286_register_execution_tb.sv
++++ b/sim/unit/spk286_register_execution_tb.sv
+@@ -12,7 +12,7 @@
+     integer checks=0, cases=0, cycles=0, retires=0, writes=0, timeout_count;
+     integer active_cycles=0, byte_stalls=0;
+     logic count_interval=0, slow_ready=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks=checks+1;
+--- a/sim/unit/spk286_registers_tb.sv
++++ b/sim/unit/spk286_registers_tb.sv
+@@ -23,7 +23,7 @@
+     logic [15:0] old_flags;
+     integer checks = 0;
+ 
+-    spk286_registers dut (.*);
++    spk286_registers dut (.sp_write_en(1'b0), .sp_write_data(16'd0), .*);
+ 
+     task automatic tick;
+         #5; clk = 1'b1; #5; clk = 1'b0; #1;
+--- a/sim/unit/spk286_register_throughput_tb.sv
++++ b/sim/unit/spk286_register_throughput_tb.sv
+@@ -9,7 +9,7 @@
+     integer cycles=0, retires=0, start_cycle=-1, timeout_count=0;
+     integer measured_fetches=0, queue_empty=0;
+     logic measuring=0, slow_ready=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         #1; data_in=16'hF4F4;
+--- a/sim/unit/spk286_return_flags_tb.sv
++++ b/sim/unit/spk286_return_flags_tb.sv
+@@ -8,7 +8,7 @@
+     logic [7:0] memory [0:65535];
+     integer cycles = 0, checks = 0, cases = 0;
+     logic observe = 0, fault_seen = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks++;
+         if (condition !== 1'b1)
+--- a/sim/unit/spk286_scalar_direct_tb.sv
++++ b/sim/unit/spk286_scalar_direct_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
+--- a/sim/unit/spk286_scalar_io_tb.sv
++++ b/sim/unit/spk286_scalar_io_tb.sv
+@@ -13,7 +13,7 @@
+     logic [15:0] held_data;
+     logic [3:0] held_status;
+     logic held_bhe,held_write;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic okay,input string why);
+         checks++;
+         if(okay!==1'b1)$fatal(1,"%s case=%0d ip=%h first=%h opcode=%h bytes=%d event=%d reads/writes=%0d/%0d",why,cases,debug_ip,debug_instruction_ip,debug_opcode,dut.instruction_bytes,debug_event_vector,reads,writes);
 --- a/sim/unit/spk286_segment_instructions_tb.sv
 +++ b/sim/unit/spk286_segment_instructions_tb.sv
+@@ -17,7 +17,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 @@ -135,7 +135,7 @@
                  check(retires == 0 && reads == 0 && writes == 0, "invalid form or word limit blocks without effects");
              end else begin
@@ -349,8 +1317,28 @@
              end
              check(debug_gpr == expected_gpr, "exact GPR result/preservation");
              check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
+--- a/sim/unit/spk286_segment_lifecycle_tb.sv
++++ b/sim/unit/spk286_segment_lifecycle_tb.sv
+@@ -17,7 +17,7 @@
+ `ifdef __ICARUS__
+     string trace_path;
+ `endif
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic ok,input string message);
+         checks=checks+1;
+         if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
 --- a/sim/unit/spk286_shift_instructions_tb.sv
 +++ b/sim/unit/spk286_shift_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 @@ -59,7 +59,7 @@
              check(reads <= expected_reads && writes <= expected_writes, "no duplicate or zero-count data write");
          end
@@ -371,6 +1359,15 @@
              check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
 --- a/sim/unit/spk286_stack_control_tb.sv
 +++ b/sim/unit/spk286_stack_control_tb.sv
+@@ -18,7 +18,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 @@ -77,7 +77,7 @@
              held_address = address; held_data = data_out; held_status = bus_status;
              held_write = bus_write; held_bhe = bus_bhe_n; wait_count = wait_count + 1;
@@ -391,6 +1388,15 @@
              check(debug_gpr == expected_gpr, "exact GPR result/preservation");
 --- a/sim/unit/spk286_stack_frame_instructions_tb.sv
 +++ b/sim/unit/spk286_stack_frame_instructions_tb.sv
+@@ -19,7 +19,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if (condition !== 1'b1)
 @@ -119,7 +119,7 @@
              repeat (3) service();
              check(observed_fault==fault && retires==(fault==0?1:0),"exact fault producer or single retirement");
@@ -402,6 +1408,15 @@
              check(debug_segment_selectors==64'h4000800010002000,"segments preserved");
 --- a/sim/unit/spk286_stack_frame_lifecycle_tb.sv
 +++ b/sim/unit/spk286_stack_frame_lifecycle_tb.sv
+@@ -22,7 +22,7 @@
+     logic [4:0] saved_counter;
+     integer instruction_length, current_form, operand_reads;
+     logic [15:0] expected_enter_sp;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic ok,input string message);
+         checks=checks+1;
+         if(ok!==1'b1) $fatal(1,"%s case=%0d IP=%h CS=%h flags=%h SP=%h pc=%h retires=%0d events=%0d vector=%0d acks=%0d",
 @@ -208,7 +208,7 @@
              if(mode==3)check(debug_nmi_pending,"completed-instruction trap retains pending NMI");
              cases++;
@@ -413,6 +1428,24 @@
              saved_auxiliary=dut.micro_executor.auxiliary_q;saved_allocation=dut.micro_executor.allocation_q;
 --- a/sim/unit/spk286_stack_lifecycle_tb.sv
 +++ b/sim/unit/spk286_stack_lifecycle_tb.sv
+@@ -13,7 +13,7 @@
+     integer expected_stream_sp[0:6];
+     integer stale_redirects=0,full_redirects=0,accepted_stack_writes=0;
+     logic reset_aborted=0;
+-    spk286 dut(.*);
++    spk286 dut(.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic ok,input string message);
+         checks=checks+1;
+         if(ok!==1'b1) $fatal(1,"%s case=%0d kind=%0d IP=%h pc=%h bus=%h/%h retires=%0d SP=%h",message,cases,kind_q,debug_ip,debug_micro_pc,bus_status,address,retires,debug_gpr[79:64]);
+@@ -80,7 +80,7 @@
+             4:at_stage=bus_valid && (bus_status==5 || bus_status==6) &&
+                        address==(kind_q==1 || kind_q==3?24'h001004:24'h001002);
+             5:at_stage=dut.stack_request && dut.memory_response_valid;
+-            6:at_stage=debug_micro_instruction==spk286_microcode_pkg::MC_REDIRECT;
++            6:at_stage=debug_micro_instruction==spk286_microcode_pkg::MC_REDIRECT_REL || debug_micro_instruction==spk286_microcode_pkg::MC_REDIRECT_ABS;
+             7:at_stage=debug_micro_instruction==spk286_microcode_pkg::MC_END;
+             default:at_stage=0;
+         endcase
 @@ -99,7 +99,7 @@
              service();timeout_count=timeout_count+1;
              check(!unsupported_opcode && !operand_blocked,"resumed stack/control executable");
@@ -433,8 +1466,26 @@
                for(integer action=0;action<5;action=action+1)begin
                  setup(kind);reach(stage);
                  if(action==0)begin
+@@ -154,7 +155,7 @@
+         // A full queue and an outstanding wrong-path fetch must both be discarded.
+         for(integer fill=0;fill<2;fill=fill+1)begin
+             setup(5);timeout_count=0;
+-            while(debug_micro_instruction!=spk286_microcode_pkg::MC_TARGET_REL16 && timeout_count<100)begin service();timeout_count=timeout_count+1;end
++            while(debug_micro_instruction!=spk286_microcode_pkg::MC_REDIRECT_REL && timeout_count<100)begin service();timeout_count=timeout_count+1;end
+             check(timeout_count<100,"reach relative target formation");
+             if(fill==0)begin
+                 redirect=1;ip_write_en=0;ready=0;repeat(8)tick();
 --- a/sim/unit/spk286_string_boundaries_tb.sv
 +++ b/sim/unit/spk286_string_boundaries_tb.sv
+@@ -10,7 +10,7 @@
+     logic [15:0] initial_flags,saved_flags,expected_flags;
+     integer iteration_boundaries=0;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
 @@ -77,10 +77,10 @@
          for(integer v=0;v<14;v++)begin memory[v*4]=0;memory[v*4+1]=6;memory[v*4+2]=8'h40;memory[v*4+3]=0;end
          memory[140]=0;memory[141]=6;memory[142]=8'h40;memory[143]=0;memory[2560]=8'hCF;memory[2561]=8'hF4;
@@ -452,6 +1503,15 @@
          endcase
 --- a/sim/unit/spk286_string_instructions_tb.sv
 +++ b/sim/unit/spk286_string_instructions_tb.sv
+@@ -20,7 +20,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if (condition !== 1'b1)
 @@ -123,7 +123,7 @@
              repeat (3) service();
              check(observed_fault==fault && retires==(fault==0?1:0),"exact fault producer or single retirement");
@@ -461,9 +1521,51 @@
              check(debug_gpr==expected_gpr,"all architectural GPR results and preservation");
              check(debug_flags==expected_flags,"exact string arithmetic FLAGS and preserved controls");
              check(debug_segment_selectors==expected_segments,"exact segment selector disposition");
+--- a/sim/unit/spk286_string_io_lifecycle_tb.sv
++++ b/sim/unit/spk286_string_io_lifecycle_tb.sv
+@@ -19,7 +19,7 @@
+     function automatic logic [15:0] input_sample(input integer element);
+         input_sample=16'h5AA5 ^ (16'h172D * 16'(element+1));
+     endfunction
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
+--- a/sim/unit/spk286_string_io_tb.sv
++++ b/sim/unit/spk286_string_io_tb.sv
+@@ -20,7 +20,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if (condition !== 1'b1)
+--- a/sim/unit/spk286_string_io_zero_events_tb.sv
++++ b/sim/unit/spk286_string_io_zero_events_tb.sv
+@@ -20,7 +20,7 @@
+     function automatic logic [15:0] input_sample(input integer element);
+         input_sample=16'h5AA5 ^ (16'h172D * 16'(element+1));
+     endfunction
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
 --- a/sim/unit/spk286_string_lifecycle_tb.sv
 +++ b/sim/unit/spk286_string_lifecycle_tb.sv
-@@ -77,10 +77,10 @@
+@@ -10,7 +10,7 @@
+     logic [15:0] initial_flags,saved_flags,expected_flags;
+     integer iteration_boundaries=0;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
+@@ -77,11 +77,11 @@
          for(integer v=0;v<14;v++)begin memory[v*4]=0;memory[v*4+1]=6;memory[v*4+2]=8'h40;memory[v*4+3]=0;end
          memory[140]=0;memory[141]=6;memory[142]=8'h40;memory[143]=0;memory[2560]=8'hCF;memory[2561]=8'hF4;
          case(variant/2)
@@ -471,24 +1573,57 @@
 -            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=11;end
 -            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=7;end
 -            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=7;end
+-            4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=10;end
 +            0:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_MOVE);entry_length=6;end
-+            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=10;end
++            1:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_COMPARE);entry_length=8;end
 +            2:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_STORE);entry_length=6;end
 +            3:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_LOAD);entry_length=6;end
-             4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=10;end
++            4:begin entry_address=int'(spk286_microcode_pkg::MC_ENTRY_STRING_SCAN);entry_length=8;end
              default:$fatal(1,"unknown string variant");
          endcase
+         expected_progress(variant,3);next_ip=32'h0103;
 @@ -163,7 +163,7 @@
              expected_progress(variant,0);expected_gpr[31:16]=0;execute_enable=1;finish_normal(variant,1,0);
              check(reads==0 && writes==0,"zero count has no data access");cases++;
          end
 -        check(cases==500,"complete string lifetime and event matrix");
-+        check(cases==440,"complete string lifetime and event matrix");
++        check(cases==392,"complete string lifetime and event matrix");
          $display("STRING_LIFECYCLE PASS: %0d pause/cancel/reset/iteration/event/resumption cases; %0d checks",cases,checks);$finish;
      end
  endmodule
+--- a/sim/unit/spk286_string_zero_events_tb.sv
++++ b/sim/unit/spk286_string_zero_events_tb.sv
+@@ -11,7 +11,7 @@
+     logic [15:0] initial_flags,saved_flags,expected_flags;
+     integer iteration_boundaries=0;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks++;
+         if(condition!==1'b1)$fatal(1,"%s case=%0d CS:IP=%h:%h pc=%h SP=%h retired=%0d events=%0d writes=%0d reads=%0d",message,cases,debug_cs,debug_ip,debug_micro_pc,debug_gpr[79:64],retired_count,deliveries,writes,reads);
+--- a/sim/unit/spk286_system_access_tb.sv
++++ b/sim/unit/spk286_system_access_tb.sv
+@@ -8,7 +8,7 @@
+     logic [7:0] memory [0:65535];
+     integer cycles=0, checks=0, cases=0, operand_reads=0, operand_writes=0, descriptor_reads=0, descriptor_writes=0;
+     logic observe=0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks=checks+1;
+         if (condition !== 1'b1)
 --- a/sim/unit/spk286_system_table_range_tb.sv
 +++ b/sim/unit/spk286_system_table_range_tb.sv
+@@ -6,7 +6,7 @@
+     logic [7:0] memory [0:131071];
+     integer cycles = 0, cases = 0, checks = 0, failures = 0;
+     integer data_writes = 0;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic tick;
+         begin
 @@ -139,6 +139,7 @@
              while (!shutdown && !halted && debug_timing_event_requests == 0 && deadline < 1500) begin
                  tick(); deadline = deadline + 1;
@@ -497,8 +1632,72 @@
              if (expect_fault) begin
                  check(debug_timing_event_requests == 1 && debug_event_vector == (use_ds ? 8'd13 : 8'd12) &&
                        debug_event_error_valid && debug_event_error_code == 0,
+--- a/sim/unit/spk286_task_late_publication_tb.sv
++++ b/sim/unit/spk286_task_late_publication_tb.sv
+@@ -3,7 +3,7 @@
+ // Identical reset ROM bytes are also executable in native/SPK 86Box.
+ module spk286_task_late_publication_tb;
+     `include "spk286_signals.svh"
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     logic [7:0] rom [0:65535], memory [0:65535];
+     integer cycles=0, checks=0, cases=0, stage, entry_kind, absent, task_handler;
+     integer file_id, parsed, deadline, observation_only=0;
+--- a/sim/unit/spk286_test_instructions_tb.sv
++++ b/sim/unit/spk286_test_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
+--- a/sim/unit/spk286_timing_calibration_extra_tb.sv
++++ b/sim/unit/spk286_timing_calibration_extra_tb.sv
+@@ -27,7 +27,7 @@
+     logic current_saw_lock = 1'b0;
+     string current_case;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     function automatic logic [15:0] expected_start_ip(input integer which, input integer index);
+         case (which)
+--- a/sim/unit/spk286_timing_calibration_tb.sv
++++ b/sim/unit/spk286_timing_calibration_tb.sv
+@@ -59,7 +59,7 @@
+         endcase
+     endfunction
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic observe;
+         begin
+--- a/sim/unit/spk286_timing_capture_tb.sv
++++ b/sim/unit/spk286_timing_capture_tb.sv
+@@ -23,7 +23,7 @@
+     logic [1:0] previous_owner = 2'd0;
+     logic [15:0] previous_data = 16'h0;
+ 
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     // Independent operand-wait model.  It classifies only an effective
+     // memory service that is blocked before BIU admission or while awaiting a
 --- a/sim/unit/spk286_unary_instructions_tb.sv
 +++ b/sim/unit/spk286_unary_instructions_tb.sv
+@@ -16,7 +16,7 @@
+     logic [3:0] held_status;
+     logic held_write, held_bhe;
+     string path;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;
+         if (condition !== 1'b1)
 @@ -59,7 +59,7 @@
              check(reads <= expected_reads && writes <= expected_writes, "unary traffic never duplicates writes");
          end
@@ -519,12 +1718,49 @@
              check(debug_flags == expected_flags, "exact FLAGS and preserved bits");
 --- a/sim/unit/spk286_unary_lifecycle_tb.sv
 +++ b/sim/unit/spk286_unary_lifecycle_tb.sv
-@@ -104,7 +104,7 @@
+@@ -7,7 +7,7 @@
+     integer timeout_count;
+     logic permit_data=0;
+     logic [11:0] saved_pc;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+     task automatic check(input logic condition,input string message);
+         checks=checks+1;
+         if(condition !== 1'b1) $fatal(1,"%s case=%d IP=%h pc=%h ea=%h bus=%h/%h retired=%d",
+@@ -82,7 +82,7 @@
+             if(stage>=5) wait_data(0);
+             if(stage==6 || stage==7) begin ready=1; tick(); ready=0; check(address==24'h001002,"second odd unary read held"); end
+             if(stage==7) begin ready=1; tick(); ready=0; check(dut.memory_response_valid,"unary read response held"); end
+-            if(stage>=8) begin permit_data=1; wait_operation(spk286_microcode_pkg::MC_ALU); permit_data=0; end
++            if(stage>=8) begin permit_data=1; wait_operation(spk286_microcode_pkg::MC_ALU_RM16); permit_data=0; end
+             if(stage>=9) wait_operation(spk286_microcode_pkg::MC_WRITE_RESULT_RM16);
+             if(stage>=10) wait_data(1);
+             if(stage>=11) begin ready=1; tick(); ready=0; check(address==24'h001002,"second odd unary write held"); end
+@@ -97,14 +97,14 @@
+             service(); timeout_count++;
+             check(!unsupported_opcode && !operand_blocked,"unary stream remains executable");
+         end
+-        check(retired_count==1,"one unary retirement after resume/restart");
++        check(retired_count==1,"one unary retirement after resume/restart"); execute_enable=0; while(dut.biu.data_active_q) service(); execute_enable=1;
+         if(redirected) check(debug_ip==16'h0202 && debug_gpr[15:0]==16'h41EF,"fresh byte operation has independent source and context");
+         else check(debug_ip==16'h0104 && debug_gpr[15:0]==16'hBEEF && debug_flags==16'h0017 &&
+                    data_count==4 && write_count==2 && {memory[4098],memory[4097]}==16'h3CA6,"resumed unary operand and FLAGS commit exactly once");
      endtask
      initial begin
          for(integer i=0;i<65536;i++) memory[i]=8'h0F;
 -        for(integer stage=0;stage<15;stage++) begin
-+        for(integer stage=0;stage<12;stage++) begin // a posted write has no response stage
++        for(integer stage=0;stage<9;stage++) if(stage!=7) begin // a read ends as its response comes; the result, its flags and the retirement are one operation
              reach(stage); saved_pc=debug_micro_pc; execute_enable=0; ready=1;
              repeat(7) begin
                  tick(); check(debug_micro_pc==saved_pc && retired_count==0 && debug_gpr[15:0]==16'hBEEF &&
+--- a/sim/unit/spk286_xchg_hold_lock_tb.sv
++++ b/sim/unit/spk286_xchg_hold_lock_tb.sv
+@@ -9,7 +9,7 @@
+     integer timeout_count = 0, write_waits = 0;
+     logic locked_collision_seen = 1'b0;
+     logic [15:0] xchg_ax = 16'h0000;
+-    spk286 dut (.*);
++    spk286 dut (.expect_ready(1'b0), .data_in_memory(data_in), .next_address(), .next_known(), .*);
+ 
+     task automatic check(input logic condition, input string message);
+         checks = checks + 1;

@@ -94,9 +94,12 @@ def remote(name, img):
     serve = None
     try:
         while not os.path.exists(pty): time.sleep(0.2)
-        serve = subprocess.Popen(ctl + ['serve', disk], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        serve = subprocess.Popen(ctl + ['serve', disk], stdout=open('%s/%s.serve' % (T, name), 'w'), stderr=subprocess.STDOUT)
         end = time.time() + 900
-        while b'286' != open(disk, 'rb').read()[6 * 512:6 * 512 + 3] and time.time() < end: time.sleep(1)
+        while b'286' != open(disk, 'rb').read()[6 * 512:6 * 512 + 3] and time.time() < end:
+            if serve.poll() is not None or sim.poll() is not None:
+                return False, 'the server or the simulator ended: see %s/%s.serve' % (T, name)
+            time.sleep(1)
         time.sleep(20)
         serve.terminate(); serve.wait(); serve = None
         got = sh(*ctl, 'screen', '5', '5').strip()

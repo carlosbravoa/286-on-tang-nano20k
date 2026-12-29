@@ -1,0 +1,64 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -468,12 +468,23 @@
+         {system_word_exceeded(effective_offset + 16'd4, segment_limit, segment_expand_down),
+          system_word_exceeded(effective_offset + 16'd2, segment_limit, segment_expand_down),
+          system_word_exceeded(effective_offset, segment_limit, segment_expand_down)};
+-    assign system_limit_fault = system_table_operation && !operand_register_direct &&
++    // The check is taken from registers, in the second clock of the operation:
++    // its operand and limits do not change meanwhile, and nothing starts
++    // before system_checked_q.
++    logic [2:0] system_word_fault_q;
++    logic system_checked_q, system_ready;
++    assign system_ready = system_checked_q || !system_table_operation;
++    always_ff @(posedge clk) begin
++        system_word_fault_q <= system_word_fault;
++        if (reset || cancel || start) system_checked_q <= 1'b0;
++        else if (allowed) system_checked_q <= system_table_operation && !system_done;
++    end
++    assign system_limit_fault = system_table_operation && system_checked_q && !operand_register_direct &&
+                                 (system_table_store ?
+-                                 (system_index_q == 2'd0 ? system_word_fault[0] : |system_word_fault[2:1]) :
+-                                 |system_word_fault);
+-    assign system_begin = system_operation && !system_active_q && !system_limit_fault && !system_privilege_fault && !system_mode_fault;
+-    assign system_operand_request = system_active_q && system_operation && !system_limit_fault && !system_privilege_fault && !system_mode_fault;
++                                 (system_index_q == 2'd0 ? system_word_fault_q[0] : |system_word_fault_q[2:1]) :
++                                 |system_word_fault_q);
++    assign system_begin = system_ready && system_operation && !system_active_q && !system_limit_fault && !system_privilege_fault && !system_mode_fault;
++    assign system_operand_request = system_ready && system_active_q && system_operation && !system_limit_fault && !system_privilege_fault && !system_mode_fault;
+     assign system_operand_write = system_operand_request && (system_table_store || system_msw_store || system_selector_store);
+     assign system_operand_done = system_operand_request && operand_done;
+     assign system_done = system_operand_done && (!system_table_operation || system_index_q == 2'd2);
+@@ -686,7 +697,19 @@
+                                        (task_gate_target_active_q ? task_gate_target_selector_q : tmp1_q) :
+                                        iret_ss_validation_operation ? iret_outer_ss_q :
+                                        call_ss_validation_operation ? call_stack_ss_q : tmp0_q;
+-    assign descriptor_begin = descriptor_load_operation &&
++    // The checks of the selector against its table are taken from registers, a
++    // clock after the operation has the selector: it begins only then. Every
++    // begin needs a new check.
++    logic descriptor_checkable, descriptor_checked_q;
++    logic descriptor_table_carry, descriptor_table_limit_valid;
++    always_ff @(posedge clk) begin
++        descriptor_selector_carry <= descriptor_table_carry;
++        descriptor_selector_limit_valid <= descriptor_table_limit_valid;
++        if (reset || cancel || start) descriptor_checked_q <= 1'b0;
++        else descriptor_checked_q <= descriptor_checkable && !descriptor_checked_q;
++    end
++    assign descriptor_begin = descriptor_checkable && descriptor_checked_q;
++    assign descriptor_checkable = descriptor_load_operation &&
+                               ((cs_validation_operation || call_gate_validation_operation || call_gate_cs_validation_operation ||
+                                 iret_cs_validation_operation) ? temporary_valid_q[1] :
+                                iret_ss_validation_operation ? iret_outer_ready_q :
+@@ -698,9 +721,9 @@
+         .selector(descriptor_selector_value), .table_limit(descriptor_table_limit), .table_base(descriptor_table_base),
+         .index(descriptor_unused_index), .table_indicator(descriptor_selector_ti), .rpl(descriptor_unused_rpl),
+         .null_selector(descriptor_selector_null), .descriptor_end(descriptor_unused_end),
+-        .descriptor_limit_valid(descriptor_selector_limit_valid),
++        .descriptor_limit_valid(descriptor_table_limit_valid),
+         .descriptor_selector_valid(descriptor_unused_selector_valid),
+-        .descriptor_address(descriptor_selector_address), .descriptor_address_carry(descriptor_selector_carry)
++        .descriptor_address(descriptor_selector_address), .descriptor_address_carry(descriptor_table_carry)
+     );
+     assign descriptor_pre_fault = descriptor_begin &&
+                                   (!protected_msw[0] ||

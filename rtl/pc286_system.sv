@@ -40,6 +40,8 @@ module pc286_system #(
     logic [9:0]  crtc_lc;
     logic [7:0]  crtc_off;
     logic [22:0] vf_addr;
+    logic [23:1] mem_next;
+    logic        mem_next_ok;
     logic [127:0] vf_rdata;
     logic [5:0]  cursor_start;
     logic [4:0]  cursor_end;
