@@ -5,9 +5,14 @@
 ; that page is then shown: pixel (x, y) has the colour x + y in its upper left 256 x 128, and a frame of
 ; colour 15 is around the whole picture. A block of 64 x 32 of it is copied through the latches (write
 ; mode 1). The box right below is green if a pixel reads back right from each plane, red if not.
+; With -DCOM it is a DOS program (-o MODEX240.COM) that ends with a key.
 ; With -DSPLIT=n the part below raster line n shows page 0: horizontal bars.
         cpu 286
+%ifdef COM
+        org 0x100
+%else
         org 0x7C3E
+%endif
 %ifndef LINES
 %define LINES 240
 %endif
@@ -16,10 +21,13 @@
 %else
 %define PAGE 0x4B00
 %endif
-start:  xor ax, ax
+start:
+%ifndef COM
+        xor ax, ax
         mov ds, ax
         mov ss, ax
         mov sp, 0x7C00
+%endif
         mov ax, 0x0013
         int 0x10
         cld
@@ -131,7 +139,16 @@ start:  xor ax, ax
         out dx, ax
         mov ax, 0x000D
         out dx, ax
-.end:   hlt
+.end:
+%ifdef COM
+        xor ah, ah
+        int 0x16
+        mov ax, 3
+        int 0x10
+        mov ax, 0x4C00
+        int 0x21
+%endif
+        hlt
         jmp .end
 crtc:
 %if LINES == 240 || LINES == 480
@@ -146,5 +163,7 @@ crtc:
         dw 0x4109
 %endif
         dw 0
+%ifndef COM
         times 510 - 62 - ($ - $$) db 0
         dw 0xAA55
+%endif
