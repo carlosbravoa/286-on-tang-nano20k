@@ -7,8 +7,8 @@
 // SDRAM and, if its line is kept, into the cache as well, so the cache is always true. The
 // CPU is told at once that a write is done and goes on while the SDRAM takes it; reads the
 // cache can answer are answered meanwhile (also during a video read).
-// Writes wait for the SDRAM in a buffer of 32 bits: the next write joins the one waiting there
-// if it is to the same 32 bits, so a fill or a copy needs one SDRAM write for two words. Reads
+// Writes wait for the SDRAM in a buffer of 64 bits: the next write joins the one waiting there
+// if it is to the same 64 bits, so a fill or a copy needs one SDRAM write for up to four words. Reads
 // of the SDRAM by the CPU, the sound and the monitor go after the write that waits.
 // Memory that is read in order is read ahead: when two lines after each other were not there, the
 // next one is fetched as soon as the CPU begins with the one before it and the SDRAM is free.
@@ -59,12 +59,12 @@ module sdram_bridge (
     input  logic [22:0] dm_addr,
     output logic [7:0]  dm_rdata,
     output logic        dm_ack,
-    // the EGA planes: one 32-bit word, read or written (px_addr = word number in their 256 KB)
+    // the EGA planes: a 32-bit word is read, 64 bits are written (px_addr = number of the 32-bit word in their 256 KB)
     input  logic        px_req,
     input  logic        px_we,
     input  logic [15:0] px_addr,
-    input  logic [31:0] px_wdata,
-    input  logic [3:0]  px_wmask,
+    input  logic [63:0] px_wdata,
+    input  logic [7:0]  px_wmask,
     output logic [31:0] px_rdata,
     output logic        px_ack,
     // SDRAM controller: req held until complete, then low for a cycle
@@ -72,8 +72,8 @@ module sdram_bridge (
     output logic        sd_read, sd_write,
     output logic        sd_burst,       // with sd_read: four words, in sd_brdata
     output logic [22:0] sd_addr,
-    output logic [31:0] sd_wdata,
-    output logic [3:0]  sd_wmask,
+    output logic [63:0] sd_wdata,       // written to the 8 bytes at sd_addr[22:3]
+    output logic [7:0]  sd_wmask,
     input  logic [31:0] sd_rdata,
     input  logic [127:0] sd_brdata,
     input  logic        sd_complete,
@@ -102,9 +102,9 @@ module sdram_bridge (
     wire take  = cpu_new && lk_q && !above;
     wire free   = st_q == IDLE || st_q == DONE;       // sd_req is low: the next access can start
     logic        wb_q;                  // the write that waits
-    logic [20:0] wb_addr_q;
-    logic [31:0] wb_data_q;
-    logic [3:0]  wb_mask_q;
+    logic [22:3] wb_addr_q;
+    logic [63:0] wb_data_q;
+    logic [7:0]  wb_mask_q;
     logic        ah_keep_q;             // the line that was read ahead has come (it can be the one that the CPU waits for)
     wire vid_go = free && vf_req && !vf_ack;
     wire dma_go = free && !vid_go && dm_req && !dm_ack && !wb_q;
@@ -120,7 +120,7 @@ module sdram_bridge (
     wire at_next = at_q[22:4] == next_q;
     wire ah_go  = ah_want_q && can_go && !wb_q && !rd_go;
     wire wb_go  = can_go && wb_q;                     // the write that waits goes to the SDRAM
-    wire join_ok = wb_q && !wb_go && !ah_keep_q && wb_addr_q == at_q[22:2];
+    wire join_ok = wb_q && !wb_go && !ah_keep_q && wb_addr_q == at_q[22:3];
     wire room   = (!wb_q || wb_go) && !dm_req && !ah_keep_q;        // (the sound does not wait for a long fill)
     wire wr_go  = take && mem_we && (room || join_ok);
     wire fill   = (st_q == BUSY && sd_complete && !owner_video_q && !owner_dma_q && !owner_px_q && !owner_ah_q && sd_read) ||
@@ -176,7 +176,7 @@ module sdram_bridge (
                 end else if (dma_go) begin
                     owner_video_q <= 1'b0; owner_dma_q <= 1'b1; owner_px_q <= 1'b0;
                     sd_addr <= {dm_addr[22:2], 2'b00}; sd_read <= !dm_we; sd_write <= dm_we;
-                    sd_wdata <= {4{dm_wdata}}; sd_wmask <= 4'b0001 << dm_addr[1:0];
+                    sd_wdata <= {8{dm_wdata}}; sd_wmask <= 8'd1 << dm_addr[2:0];
                     sd_req <= 1'b1; st_q <= BUSY;
                 end else if (px_go) begin               // the planes are the top 256 KB of the SDRAM
                     owner_video_q <= 1'b0; owner_dma_q <= 1'b0; owner_px_q <= 1'b1;
@@ -186,7 +186,7 @@ module sdram_bridge (
                 end else if (rd_go || wb_go) begin
                     owner_video_q <= 1'b0; owner_dma_q <= 1'b0; owner_px_q <= 1'b0;
                     sd_read <= !wb_q; sd_write <= wb_q;
-                    sd_addr <= wb_q ? {wb_addr_q, 2'b00} : {at_q[22:4], 4'b0};
+                    sd_addr <= wb_q ? {wb_addr_q, 3'b000} : {at_q[22:4], 4'b0};
                     sd_wdata <= wb_data_q;
                     sd_wmask <= wb_mask_q;
                     sd_req <= 1'b1; st_q <= BUSY;
@@ -207,16 +207,16 @@ module sdram_bridge (
                 if (clr_q == '1) st_q <= IDLE;
             end
         endcase
-        if (wb_go) begin wb_q <= 1'b0; wb_mask_q <= 4'b0; end
+        if (wb_go) begin wb_q <= 1'b0; wb_mask_q <= 8'b0; end
         if (wr_go) begin
-            wb_q <= 1'b1; wb_addr_q <= at_q[22:2];
-            for (int i = 0; i < 4; i++)
-                if (at_q[1] == (i >= 2) && mem_be[i % 2]) begin
+            wb_q <= 1'b1; wb_addr_q <= at_q[22:3];
+            for (int i = 0; i < 8; i++)
+                if (at_q[2:1] == 2'(i / 2) && mem_be[i % 2]) begin
                     wb_data_q[i*8 +: 8] <= mem_wdata[(i % 2)*8 +: 8]; wb_mask_q[i] <= 1'b1;
                 end
         end
         if (reset) begin
-            wb_q <= 1'b0; wb_mask_q <= 4'b0;
+            wb_q <= 1'b0; wb_mask_q <= 8'b0;
             st_q <= CLEAR; clr_q <= '0; lk_q <= 1'b0; upd_q <= 1'b0;
             owner_ah_q <= 1'b0; ah_keep_q <= 1'b0; ah_drop_q <= 1'b0; ah_want_q <= 1'b0; seq_ok_q <= 1'b0;
             sd_req <= 1'b0; sd_read <= 1'b0; sd_write <= 1'b0; owner_dma_q <= 1'b0; dm_ack <= 1'b0; owner_px_q <= 1'b0; px_ack <= 1'b0;

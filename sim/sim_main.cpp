@@ -270,7 +270,7 @@ int main(int argc, char** argv) {
         bool dbg_valid = false; char dbg_ch = 0;
         for (auto& t : timed) if (t.first == cycles) kb.type(t.second);
 #ifdef SYSTEM
-        // SDRAM controller: a 32-bit word per request (four in a burst read), 'complete' held until the request goes
+        // SDRAM controller: a 32-bit word per request (four in a burst read, one or two in a write), 'complete' held until the request goes
         if (ppm && ppm_every && cycles % ppm_every == 0) write_ppm(ppm, shown);
         if (top->sd_req) st_busy++;
         { auto* r = top->rootp;
@@ -280,14 +280,14 @@ int main(int argc, char** argv) {
         if (top->sd_req && !sd_prev) { if (top->sd_write) st_wr++; else if (top->sd_burst) st_burst++; else st_rd++; }
         sd_prev = top->sd_req;
         if (!top->sd_req) { complete = false; sdwait = 0; }
-        else if (!complete && ++sdwait > waits + (top->sd_burst ? 4 : 0)) {
+        else if (!complete && ++sdwait > waits + (top->sd_burst ? 4 : top->sd_write && (top->sd_wmask & 15) && (top->sd_wmask >> 4) ? 1 : 0)) {
             complete = true;
             uint32_t a = top->sd_addr & 0x7FFFFC;
             if (top->sd_burst) for (int w = 0; w < 4; w++) {           // four words; the column does not carry
                 uint32_t b = (a & ~0x3FFu) | ((a + w * 4) & 0x3FF);
                 top->sd_brdata[w] = ram[b] | (ram[b + 1] << 8) | (ram[b + 2] << 16) | ((uint32_t)ram[b + 3] << 24);
             }
-            if (top->sd_write) { for (int i = 0; i < 4; i++) if (top->sd_wmask & (1 << i)) ram[a + i] = top->sd_wdata >> (8 * i); }
+            if (top->sd_write) { for (int i = 0; i < 8; i++) if (top->sd_wmask & (1 << i)) ram[(a & ~7u) + i] = top->sd_wdata >> (8 * i); }
             top->sd_rdata = ram[a] | (ram[a + 1] << 8) | (ram[a + 2] << 16) | ((uint32_t)ram[a + 3] << 24);
         }
         top->sd_complete = complete;

@@ -55,8 +55,8 @@ module pc286_core #(
     output logic        attr_reset,     // 3DAh was read
     output logic        px_req, px_we,  // the EGA planes, to the bridge
     output logic [15:0] px_addr,
-    output logic [31:0] px_wdata,
-    output logic [3:0]  px_wmask,
+    output logic [63:0] px_wdata,
+    output logic [7:0]  px_wmask,
     input  logic [31:0] px_rdata,
     input  logic        px_ack,
     output logic        vio_wr, vio_rd, // ports 3C0h-3CFh, in the video block

@@ -198,6 +198,13 @@ store is done. If the store counts CX in that same clock, the count is still to 
 `STEP_STRING_STORE` reads the accumulator and steps DI. Without a repeat prefix `start_entry` (`spk286.sv`) begins
 behind `BRANCH_REPEAT_EMPTY`; the compiler checks that it is the first operation.
 
+## What a register write writes is chosen early: `write-choice.patch`
+
+`string_index_select`, `descriptor_result_select` and `segment_pop_sp_select` choose the register and the value; the
+signals of the same names with `_write` or `_commit` have the completion in them and only enable the write. Between
+the two no other register write can be asked for: these operations have the memory to themselves. Under Verilator the
+old choice is worked out as well and `$fatal` stops the run if a write differs.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that

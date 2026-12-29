@@ -1,14 +1,14 @@
 // The four colour planes of the EGA/VGA 16-colour modes, as the CPU sees them at A0000h.
 // The four bytes that belong to one address are kept as one 32-bit word of SDRAM (byte n =
 // plane n), so a CPU read is one SDRAM read (it fills the four latches) and a CPU write is one
-// SDRAM write, with the planes chosen by the write mask.
+// SDRAM write (of both bytes of a word: 64 bits), with the planes chosen by the write mask.
 //   3C4h/3C5h  sequencer: register 2 = planes that are written
 //   3CEh/3CFh  graphics controller: 0 set/reset, 1 enable set/reset, 2 colour compare,
 //              3 function (bits 4-3; rotate is not there), 4 plane that is read, 5 mode
 //              (bits 1-0 write mode, bit 3 read mode), 7 colour don't care, 8 bit mask
-// A 16-bit access is done as two byte accesses, low address first.
-// A write is worked out when it comes, a clock for each byte, and waits for the SDRAM in a buffer of
-// two bytes (32 bits each); the CPU goes on meanwhile. A read goes after the writes that wait.
+// A 16-bit read is done as two byte reads, low address first.
+// A write is worked out when it comes, a clock for each byte, and waits for the SDRAM in a buffer;
+// the CPU goes on meanwhile. The next write or read goes after the one that waits.
 `timescale 1ns/1ps
 module ega_planes (
     input  logic        clk,
@@ -24,12 +24,12 @@ module ega_planes (
     input  logic [15:0] wdata,
     output logic [15:0] rdata,
     output logic        ack,
-    // SDRAM, through the bridge: one 32-bit word
+    // SDRAM, through the bridge: reads one 32-bit word, writes the two of an even address
     output logic        px_req,
     output logic        px_we,
     output logic [15:0] px_addr,
-    output logic [31:0] px_wdata,
-    output logic [3:0]  px_wmask,
+    output logic [63:0] px_wdata,
+    output logic [7:0]  px_wmask,
     input  logic [31:0] px_rdata,
     input  logic        px_ack
 );
@@ -40,15 +40,12 @@ module ega_planes (
     logic [7:0] bit_q;
     logic [31:0] latch_q;
     logic       hi_q, busy_q;           // the high byte; a read is under way
-    // the writes that wait
-    logic [51:0] wq [0:1];              // planes, address, data
-    logic        wq_in_q, wq_out_q;     // where the next one goes, and the first one is
-    logic [1:0]  wq_n_q;
+    // the write that waits
+    logic [15:1] wq_at_q;
+    logic        wq_q;                  // there is one
     logic        whi_q;                 // the low byte of this write is in the buffer
-    wire         wr_hi   = whi_q || !be[0];
-    wire         wq_free = !wq_n_q[1];
-    wire         wq_put  = req && we && !ack && wq_free;
-    wire         wq_get  = px_ack && wq_n_q != 2'd0;
+    wire         wr_hi  = whi_q || !be[0];
+    wire         wq_put = req && we && !ack && !wq_q;
 
     always_comb case ({sel_gc, a0})
         2'b00: io_rdata = {5'b0, seq_idx_q};
@@ -83,11 +80,9 @@ module ega_planes (
         m = wmode_q == 2'd3 ? bit_q & cpu_byte : bit_q;
         put_data[p*8 +: 8] = wmode_q == 2'd1 ? l : (f & m) | (l & ~m);
     end
-    assign px_req   = wq_n_q != 2'd0 || busy_q;
-    assign px_we    = wq_n_q != 2'd0;
-    assign px_wmask = wq[wq_out_q][51:48];
-    assign px_wdata = wq[wq_out_q][31:0];
-    assign px_addr  = px_we ? wq[wq_out_q][47:32] : {addr[15:1], hi_q};
+    assign px_req   = wq_q || busy_q;
+    assign px_we    = wq_q;
+    assign px_addr  = {wq_q ? wq_at_q : addr[15:1], hi_q};
 
     // ── what a read gives: one plane, or where the colour is the one looked for ──
     logic [7:0] same, rd_byte;
@@ -100,15 +95,18 @@ module ega_planes (
     always_ff @(posedge clk) begin
         ack <= 1'b0;
         // (the address of the CPU comes late in the clock: what is written does not wait for it)
-        if (wq_free) wq[wq_in_q] <= {mask_q, addr[15:1], wr_hi, put_data};
-        if (wq_put) begin
-            wq_in_q <= !wq_in_q;
-            if (!wr_hi && be[1]) whi_q <= 1'b1;          // then the high byte
-            else begin whi_q <= 1'b0; ack <= 1'b1; end
+        if (!wq_q) begin
+            wq_at_q <= addr[15:1];
+            px_wmask <= {be[1] ? mask_q : 4'b0, be[0] ? mask_q : 4'b0};
+            if (wr_hi) px_wdata[63:32] <= put_data; else px_wdata[31:0] <= put_data;
         end
-        if (wq_get) wq_out_q <= !wq_out_q;
-        wq_n_q <= wq_n_q + 2'(wq_put) - 2'(wq_get);
-        if (req && !we && !ack && !busy_q && wq_n_q == 2'd0) begin   // a read: the low byte, if it is asked for
+        if (wq_put) begin
+            if (!wr_hi && be[1]) whi_q <= 1'b1;          // then the high byte
+            else begin whi_q <= 1'b0; ack <= 1'b1; wq_q <= 1'b1; end
+        end
+        if (!req) whi_q <= 1'b0;                         // (the CPU was reset in the middle of a write)
+        if (px_ack) wq_q <= 1'b0;
+        if (req && !we && !ack && !busy_q && !wq_q) begin   // a read: the low byte, if it is asked for
             busy_q <= 1'b1; hi_q <= !be[0];
         end
         if (busy_q && px_ack) begin
@@ -136,7 +134,7 @@ module ega_planes (
             endcase
         end
         if (reset) begin
-            wq_n_q <= '0; wq_in_q <= 1'b0; wq_out_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
+            wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
             mask_q <= 4'hF; sr_q <= '0; esr_q <= '0; cc_q <= '0; cdc_q <= 4'hF;
             func_q <= '0; rmap_q <= '0; wmode_q <= '0; rmode_q <= 1'b0; bit_q <= 8'hFF;
         end

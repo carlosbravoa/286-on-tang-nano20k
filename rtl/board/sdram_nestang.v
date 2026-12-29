@@ -7,6 +7,8 @@
 //     instead of the original byte-only write (the Atari core does byte writes, but the
 //     firmware/iosys does 32-bit masked writes, so we need the full path).
 //   - module renamed `sdram_nestang`.
+//   - 286 on Tang Nano 20K: `din` is 64-bit and `wmask` has 8 bits: a write goes to the 8 bytes at
+//     addr[22:3], one word or, if the mask has bytes of both, two in one opened row.
 // Everything else (the ~5-cycle access state machine, init, refresh) is unchanged.
 //
 // Address geometry (matches our embedded SDRAM and the previous controller):
@@ -52,8 +54,8 @@ module sdram_nestang
     input             burst_long,   // Atari816: with burst, 4 beats (16 bytes) instead of 2
     input             refresh,      // auto-refresh command pulse
     input      [22:0] addr,         // byte address, latched at rd/wr pulse
-    input      [31:0] din,          // 32-bit write data, latched at wr pulse
-    input      [3:0]  wmask,        // active-high byte write mask
+    input      [63:0] din,          // write data for the 8 bytes at addr[22:3]; HELD until busy falls
+    input      [7:0]  wmask,        // active-high byte write mask; HELD until busy falls
     output [DATA_WIDTH-1:0] dout32, // 32-bit read data (valid at data_ready)
     output reg [255:0] burst_dout,  // 8-word burst read data (valid at busy fall)
     output reg        data_ready,   // pulses when read data is valid
@@ -105,8 +107,9 @@ reg [3:0]  cycle;
 // a quiet, settled bus; BL2 keeps the non-preemptible burst as short as the original
 // (proven) BL4 full-rate burst so ANTIC never misses its bus window. Assumes even CAS.
 wire [2:0] beat = (cycle - 4'd2 - CAS) >> 1;   // capture cycles CAS+2,CAS+4 → beats 0,1
-reg [31:0] din_buf;
+reg [31:0] din_buf;                  // the word that is written first
 reg [3:0]  wmask_buf;
+reg        w_hi, w_two;              // that is the upper one; both are written
 reg [22:0] addr_buf;
 reg        long_buf;                 // this burst is 4 beats
 wire [3:0] b_last = long_buf ? 4'd7 : 4'd3;          // last READ command cycle
@@ -140,7 +143,12 @@ always @(posedge clk) begin
             state    <= rd ? (burst ? BREAD : READ) : WRITE;
             addr_buf <= addr;
             long_buf <= burst_long;
-            if (wr) begin din_buf <= din; wmask_buf <= wmask; end
+            if (wr) begin
+                din_buf   <= |wmask[3:0] ? din[31:0]  : din[63:32];
+                wmask_buf <= |wmask[3:0] ? wmask[3:0] : wmask[7:4];
+                w_hi      <= ~|wmask[3:0];
+                w_two     <= |wmask[3:0] && |wmask[7:4];
+            end
             cycle <= 4'd1;
             busy  <= 1'b1;
         end else if (refresh) begin
@@ -164,17 +172,25 @@ always @(posedge clk) begin
             state <= IDLE;
         end
 
-        // write: Active -> (T_RCD) Write+auto-precharge (32-bit, DQM=~wmask)
+        // write: Active -> (T_RCD) Write, the last one with auto-precharge (32-bit, DQM=~wmask)
         {WRITE, T_RCD}: begin
             {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_Write;
-            SDRAM_A[10]  <= 1'b1;                                  // auto precharge
-            SDRAM_A[9:0] <= {1'b0, addr_buf[COL_WIDTH-1+2:2]};
+            SDRAM_A[10]  <= !w_two;                                // auto precharge
+            SDRAM_A[9:0] <= {2'b0, addr_buf[COL_WIDTH-1+2:3], w_hi};
             SDRAM_DQM    <= ~wmask_buf;                            // write only masked bytes
             dq_out       <= din_buf;
             dq_oen       <= 1'b0;
         end
-        {WRITE, T_RCD+4'd1}:      dq_oen <= 1'b1;
-        {WRITE, T_RCD+T_WR+T_RP}: begin busy <= 0; state <= IDLE; end
+        {WRITE, T_RCD+4'd1}: if (w_two) begin
+            {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_Write;
+            SDRAM_A[10]  <= 1'b1;
+            SDRAM_A[9:0] <= {2'b0, addr_buf[COL_WIDTH-1+2:3], 1'b1};
+            SDRAM_DQM    <= ~wmask[7:4];
+            dq_out       <= din[63:32];
+        end else dq_oen <= 1'b1;
+        {WRITE, T_RCD+4'd2}:      dq_oen <= 1'b1;
+        {WRITE, T_RCD+T_WR+T_RP}: if (!w_two) begin busy <= 0; state <= IDLE; end
+        {WRITE, T_RCD+T_WR+T_RP+4'd1}: begin busy <= 0; state <= IDLE; end
 
         // BL8 page-mode burst read: 8 Reads (no auto-precharge) at col..col+7, then 1 Precharge.
         // Reads issued on cycles 1..8 → data on cycles (1+CAS)..(8+CAS); precharge after.

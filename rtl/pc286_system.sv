@@ -26,8 +26,8 @@ module pc286_system #(
     // SDRAM controller
     output logic        sd_req, sd_read, sd_write, sd_burst,
     output logic [22:0] sd_addr,
-    output logic [31:0] sd_wdata,
-    output logic [3:0]  sd_wmask,
+    output logic [63:0] sd_wdata,       // written to the 8 bytes at sd_addr[22:3]
+    output logic [7:0]  sd_wmask,
     input  logic [31:0] sd_rdata,
     input  logic [127:0] sd_brdata,     // the four words of a burst read
     input  logic        sd_complete,
@@ -50,8 +50,9 @@ module pc286_system #(
     logic        vio_wr, vio_rd;
     logic        dm_req, dm_ack, attr_reset, px_req, px_we, px_ack;
     logic [15:0] px_addr;
-    logic [31:0] px_wdata, px_rdata;
-    logic [3:0]  px_wmask;
+    logic [31:0] px_rdata;
+    logic [63:0] px_wdata;
+    logic [7:0]  px_wmask;
     logic [22:0] dm_addr;
     logic [7:0]  dm_rdata;
     // the monitor: keys, mouse, a byte of RAM (it shares the Sound Blaster's port), reset

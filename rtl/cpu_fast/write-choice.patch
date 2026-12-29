@@ -1,0 +1,92 @@
+--- a/rtl/spk286_micro_executor.sv
++++ b/rtl/spk286_micro_executor.sv
+@@ -234,7 +234,8 @@
+     assign io_port = tmp1_q;
+     logic string_step_source, string_step_dest, string_count, string_read0, string_read1, string_store;
+     logic string_read_acc, string_write_acc, string_empty, string_continue, string_again;
+-    logic string_range_fault, string_count_write, string_index_write;
++    logic string_range_fault, string_count_write, string_index_write, string_index_select;
++    logic descriptor_result_select, segment_pop_sp_select;
+     logic string_move_read, string_move_step, string_memory_count, string_store_fault, string_counted_q;
+     logic [15:0] string_index, string_delta;
+     assign string_empty = allowed && operation == spk286_microcode_pkg::MC_BRANCH_REPEAT_EMPTY;
+@@ -264,6 +265,11 @@
+     assign string_move_step = string_move_read && operand_waited_done;
+     assign string_step_dest = string_move_step || (allowed && (operation == spk286_microcode_pkg::MC_STEP_STRING_DEST || operation == spk286_microcode_pkg::MC_STEP_STRING_STORE));
+     assign string_index_write = string_step_source || string_step_dest;
++    // What a register write writes, and where, is chosen without waiting for
++    // the memory: only its enable needs the completion. The first clock of the
++    // read of a repeated MOVS writes CX (string_count_write), never DI.
++    assign string_index_select = string_step_source || (string_move_read && !string_count_write) ||
++                                 (allowed && (operation == spk286_microcode_pkg::MC_STEP_STRING_DEST || operation == spk286_microcode_pkg::MC_STEP_STRING_STORE));
+     assign string_index = string_step_source ? register_state[96 +: 16] : register_state[112 +: 16];
+     assign string_delta = string_byte ? 16'd1 : 16'd2;
+     assign string_count = allowed && operation == spk286_microcode_pkg::MC_REPEAT_COUNT;
+@@ -958,6 +964,7 @@
+                                               cs_validation_operation ? descriptor_cs_success_live :
+                                               (descriptor_segment_access_valid && descriptor_present));
+     assign descriptor_result_data = descriptor_load_access ? {descriptor_access_rights, 8'h00} : descriptor_limit;
++    assign descriptor_result_select = descriptor_active_q && descriptor_phase_q == 3'd3 && descriptor_inspect_operation;
+     assign descriptor_result_write = descriptor_active_q && descriptor_operand_done && descriptor_phase_q == 3'd3 &&
+                                      descriptor_inspect_operation && descriptor_inspect_success_live;
+     assign descriptor_operand_done = descriptor_active_q && operand_waited_done;
+@@ -1207,6 +1214,7 @@
+                                          (descriptor_operand_done && descriptor_phase_q == 3'd3 && segment_reload_operation &&
+                                           descriptor_segment_success_live && descriptor_unused_accessed) ||
+                                          (descriptor_operand_done && descriptor_phase_q == 3'd4 && segment_reload_operation && descriptor_success_q);
++    assign segment_pop_sp_select = protected_return_cursor_q && segment_pop_opcode && segment_reload_operation;
+     assign segment_pop_sp_commit = protected_return_cursor_q && segment_pop_opcode &&
+                                    segment_reload_operation && protected_segment_commit_en;
+     assign protected_segment_commit_index = task_commit_segment_write ? task_cache_commit_index : task_commit_segment_write2 ? 2'd2 :
+@@ -1849,13 +1857,13 @@
+                             ((operand_request && operand_done) && !system_operand_request && !descriptor_active_q && !event_gate_active_q &&
+                              !iret_outer_frame_operation && !call_tss_active_q && !call_gate_stack_write && !copy_call_parameters);
+     assign sequential_gpr_write_en = task_commit_gpr_write || iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_commit || descriptor_result_write || fixed_result_write || string_index_write || string_count_write || string_write_acc || add_allocation_arch || frame_write_gpr || allocate_stack || move_source || stack_arch_write || (count_operation && decrement_count) || move_word || result_to_dst || (load_direct && operand_done) || load_ea || (operand_gpr_write_en && !system_msw_load);
+-    assign sequential_gpr_write_byte = (task_commit_gpr_write || iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_commit) ? 1'b0 :
++    assign sequential_gpr_write_byte = (task_commit_gpr_write || iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_select) ? 1'b0 :
+                             ((string_write_acc && string_byte) ||
+-                             (!descriptor_result_write && !fixed_result_write && !string_index_write && !string_count_write && !string_write_acc &&
++                             (!descriptor_result_select && !fixed_result_write && !string_index_select && !string_count_write && !string_write_acc &&
+                               (!add_allocation_arch && !frame_write_gpr && !allocate_stack && !stack_arch_write && !count_operation &&
+                                ((move_word && operation == spk286_microcode_pkg::MC_MOVE8) ||
+                                 (result_to_dst && operation == spk286_microcode_pkg::MC_WRITE_RESULT_DST8) || load_byte || (!load_ea && operand_gpr_write_byte)))));
+-    assign sequential_gpr_write_index = task_commit_gpr_write ? task_commit_phase_q[2:0] : (iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_commit) ? 3'd4 : descriptor_result_write ? shift_kind : fixed_result_write ? (write_result_dx ? 3'd2 : 3'd0) : string_index_write ? (string_step_source ? 3'd6 : 3'd7) : string_count_write ? 3'd1 : string_write_acc ? 3'd0 : add_allocation_arch ? 3'd4 : frame_write_gpr ? frame_write_index : allocate_stack ? 3'd4 : move_source ? source_index : stack_arch_write ? 3'd4 : (count_operation ? 3'd1 : (move_word || result_to_dst || load_destination ? destination : (load_word || load_byte || load_ea) ? shift_kind : operand_gpr_write_index));
++    assign sequential_gpr_write_index = task_commit_gpr_write ? task_commit_phase_q[2:0] : (iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_select) ? 3'd4 : descriptor_result_select ? shift_kind : fixed_result_write ? (write_result_dx ? 3'd2 : 3'd0) : string_index_select ? (string_step_source ? 3'd6 : 3'd7) : string_count_write ? 3'd1 : string_write_acc ? 3'd0 : add_allocation_arch ? 3'd4 : frame_write_gpr ? frame_write_index : allocate_stack ? 3'd4 : move_source ? source_index : stack_arch_write ? 3'd4 : (count_operation ? 3'd1 : (move_word || result_to_dst || load_destination ? destination : (load_word || load_byte || load_ea) ? shift_kind : operand_gpr_write_index));
+     // Preserve the original complete priority, but separate selection from
+     // the 16-bit data reduction so a late completion need not cross a mux chain.
+     logic [19:0] gpr_data_requests;
+@@ -1879,7 +1887,7 @@
+         end
+     end
+     endgenerate
+-    assign gpr_data_requests = {1'b1, move_word, result_to_dst, count_operation, stack_arch_write, move_source, allocate_stack, frame_write_gpr, add_allocation_arch, string_write_acc, string_count_write, string_index_write, fixed_result_write, descriptor_result_write, segment_pop_sp_commit, call_gate_sp_commit, return_same_sp_commit, retf_outer_sp_commit, iret_outer_sp_commit, task_commit_gpr_write};
++    assign gpr_data_requests = {1'b1, move_word, result_to_dst, count_operation, stack_arch_write, move_source, allocate_stack, frame_write_gpr, add_allocation_arch, string_write_acc, string_count_write, string_index_select, fixed_result_write, descriptor_result_select, segment_pop_sp_select, call_gate_sp_commit, return_same_sp_commit, retf_outer_sp_commit, iret_outer_sp_commit, task_commit_gpr_write};
+     assign gpr_data_values = {
+         (load_ea ? effective_offset : load_direct ? operand_read_data : operand_gpr_write_data),
+         (tmp0_q),
+@@ -1903,6 +1911,25 @@
+         (task_loaded_gpr[task_commit_phase_q[2:0] * 16 +: 16])
+     };
+     assign sequential_gpr_write_data = reduce_gpr_data(gpr_data_onehot, gpr_data_values);
++`ifdef VERILATOR
++    // The choice with the completion in it, as it was: where a register is written, both must agree.
++    logic late_byte; logic [2:0] late_index; logic [19:0] late_requests; logic [15:0] late_data;
++    assign late_byte = (task_commit_gpr_write || iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_commit) ? 1'b0 :
++                            ((string_write_acc && string_byte) ||
++                             (!descriptor_result_write && !fixed_result_write && !string_index_write && !string_count_write && !string_write_acc &&
++                              (!add_allocation_arch && !frame_write_gpr && !allocate_stack && !stack_arch_write && !count_operation &&
++                               ((move_word && operation == spk286_microcode_pkg::MC_MOVE8) ||
++                                (result_to_dst && operation == spk286_microcode_pkg::MC_WRITE_RESULT_DST8) || load_byte || (!load_ea && operand_gpr_write_byte)))));
++    assign late_index = task_commit_gpr_write ? task_commit_phase_q[2:0] : (iret_outer_sp_commit || retf_outer_sp_commit || return_same_sp_commit || call_gate_sp_commit || segment_pop_sp_commit) ? 3'd4 : descriptor_result_write ? shift_kind : fixed_result_write ? (write_result_dx ? 3'd2 : 3'd0) : string_index_write ? (string_step_source ? 3'd6 : 3'd7) : string_count_write ? 3'd1 : string_write_acc ? 3'd0 : add_allocation_arch ? 3'd4 : frame_write_gpr ? frame_write_index : allocate_stack ? 3'd4 : move_source ? source_index : stack_arch_write ? 3'd4 : (count_operation ? 3'd1 : (move_word || result_to_dst || load_destination ? destination : (load_word || load_byte || load_ea) ? shift_kind : operand_gpr_write_index));
++    assign late_requests = {1'b1, move_word, result_to_dst, count_operation, stack_arch_write, move_source, allocate_stack, frame_write_gpr, add_allocation_arch, string_write_acc, string_count_write, string_index_write, fixed_result_write, descriptor_result_write, segment_pop_sp_commit, call_gate_sp_commit, return_same_sp_commit, retf_outer_sp_commit, iret_outer_sp_commit, task_commit_gpr_write};
++    always_comb begin
++        late_data = 16'd0;
++        for (integer i = 19; i >= 0; i = i - 1) if (late_requests[i]) late_data = gpr_data_values[i*16 +: 16];
++    end
++    always_ff @(posedge clk)
++        if (!reset && sequential_gpr_write_en && (late_byte != sequential_gpr_write_byte || late_index != sequential_gpr_write_index ||
++            late_data != sequential_gpr_write_data)) $fatal(1, "register write chosen wrong: %h/%h %0d/%0d", sequential_gpr_write_data, late_data, sequential_gpr_write_index, late_index);
++`endif
+     assign sequential_flags_write_en = !reset && (task_commit_flags_write || arpl_commit || direct_flags || descriptor_verify_flags_write || descriptor_inspect_flags_write || commit_flags || result_flags || restore_flags || set_if || clear_if_tf || clear_event_flags || iret_commit);
+     assign task_flags_write_en = !reset && task_commit_flags_write;
+     assign sequential_flags_write_data = task_commit_flags_write ? task_loaded_flags : arpl_commit ? (arpl_adjust ? 16'h0040 : 16'h0000) : direct_flags ? direct_flags_data : descriptor_verify_flags_write ? (descriptor_verify_success_live ? 16'h0040 : 16'h0000) : descriptor_inspect_flags_write ? (descriptor_inspect_success_live ? 16'h0040 : 16'h0000) : restore_flags ? tmp0_q : (iret_commit ? tmp2_q : (set_if ? {6'd0, if_value, 9'd0} : ((clear_if_tf || clear_event_flags) ? 16'd0 : (alu_direct ? alu_flags : flags_q))));
