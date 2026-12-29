@@ -54,6 +54,7 @@ a reset.
 | 24. Operands read during the decode | `fast-reads` | TIMING, **OUT OF SPEC** | `mov sreg,r` 6 -> 4 clocks, `mov m,imm` 4 -> 3 | `inc m` takes 6 clocks, 7 on the chip |
 | 25. Fewer steps in string instructions | `fast-reads` | TIMING, **OUT OF SPEC** | `rep movsw` 5 -> 4 clocks per word, `rep stosw` 3 -> 2 | `rep stosw` takes 2 clocks per word, 3 on the chip |
 | 26. Writes to the 16-colour planes do not wait | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | sprites in mode 0Dh 1.7 times as fast | two writes wait in a buffer in front of the planes |
+| 27. Memory read in order is read ahead | `fast-reads` | NOT THE CPU, **OUT OF SPEC** | copies of more than the cache holds: 6.1 -> 5.4 clocks per word | an AT has no cache and reads nothing ahead |
 
 Each step is built on the one before it, so each score includes the steps above it.
 
@@ -559,18 +560,39 @@ values read and the same planes at the end.
 **Out of spec:** the write reaches the planes some clocks after the CPU has done it, so the picture can show it one
 fetch late. No program can see it: a read waits for it.
 
+## 27. Memory read in order is read ahead: in `rtl/sdram_bridge.sv`
+
+**NOT THE CPU, OUT OF SPEC.** In the branch `fast-reads`.
+
+When two lines of the cache (16 bytes) after each other were not there, the next one is fetched as soon as the CPU
+begins with the one before it and nothing else wants the SDRAM. It helps copies of more than the 32 KB of the cache,
+like that of a picture made in RAM. `tests/copybench.asm` in the simulator, 64 KB, clocks per word:
+
+| | Before | After |
+|---|---|---|
+| `rep movsw`, RAM to RAM or to the screen of mode 13h | 6.1 | 5.4 |
+| `rep lodsw` | 6.3 | 5.3 |
+| `rep lodsw` backwards | 6.3 | 6.3 |
+
+A line that the CPU writes to while it is on its way is not kept. The first version fetched a line twice if the CPU
+already waited for it, and a write could then be lost from the cache: `tests/bridge_test.cpp` found it (6 runs of 48).
+Corrected, 168 runs of 2 million clocks at seven speeds of the SDRAM are right, and the simulator stops if a write
+comes in the clock in which a line is kept.
+
+**Out of spec:** more of the memory's time is used, and lines are read that no program asked for. No program can see it.
+
 ## How each step was checked
 
-| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass | with 25 | pass | - |
-| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass |
-| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - |
-| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | no |
-| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | not built yet | not built yet | not built yet | not built yet |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | not yet | not yet | not yet | not yet |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | not yet | not yet | not yet | not yet |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | not yet | not yet | not yet | not yet |
+| Check | 1 | 2 | 3 | 4 | 5 | 6 | 7, 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPK286's unit tests, adapted (136) | pass | pass | pass | pass | - | pass | pass | pass | with the step off | pass | pass, five with the step off | pass, one with the step off | as step 10 | pass | pass, nine with the step off | as step 16 | as step 16 | as step 10 | as step 10 | pass | pass | pass | with 25 | pass | - | - |
+| This project's `tests/run.py` (24) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 25 | pass | pass | pass |
+| Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 25 | yes | - | - |
+| Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes, one error corrected | yes | no | no |
+| Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes | with 25 | with 25 | yes | not built yet | not built yet |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes | not yet | not yet | not yet | not yet | not yet |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass | not yet | not yet | not yet | not yet | not yet |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes | not yet | not yet | not yet | not yet | not yet |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
