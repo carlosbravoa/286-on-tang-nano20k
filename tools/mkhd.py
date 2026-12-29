@@ -77,11 +77,15 @@ def main():
             fs.mkdir('FREEDOS'); fs.mkdir('FREEDOS/BIN')
             fs.write('FREEDOS/BIN/' + name, open(xms, 'rb').read())
             config = XMS % name.encode() + CONFIG
+        if os.path.exists('build/EMS.SYS'): fs.write('FREEDOS/BIN/EMS.SYS', open('build/EMS.SYS', 'rb').read())
         auto = AUTO
         if any(os.path.exists(os.path.join(r, 'WINDOWS', 'HIMEM.SYS')) for r in roots):
             # an installed Windows 3.x: it wants its own HIMEM.SYS, and to be on the path
             config = b"DEVICE=C:\\WINDOWS\\HIMEM.SYS\r\nDOS=HIGH\r\n" + CONFIG
             auto = auto.replace(b"path C:\\FREEDOS\\BIN", b"path C:\\FREEDOS\\BIN;C:\\WINDOWS")
+        # expanded memory: ready, but off (it takes its memory from the XMS driver, so its line comes after that one)
+        if os.path.exists('build/EMS.SYS') and b'DOS=HIGH\r\n' in config:
+            config = config.replace(b'DOS=HIGH\r\n', b'REM DEVICE=C:\\FREEDOS\\BIN\\EMS.SYS 1024\r\nDOS=HIGH\r\n')
         fs.write('FDCONFIG.SYS', config); fs.write('FDAUTO.BAT', auto)
         for r in roots: fs.copy_host(r)
         for d in dirs:

@@ -25,6 +25,7 @@ TESTS = {
     'clock':    ('clocktest', [], 'sim', ['--cycles', '42000000'], r'N20231231 2359 20240101 0000'),
     'motor':    ('motortest', [], 'sim', ['--cycles', '24000000'], r'M 00 FF\.'),
     'rotate':   ('rotatetest', [], 'simsys', ['--cycles', '40000000'], r'R 0000 F 0000 T 0E1D10\.'),
+    'ems':      ('emstest', ['-I' + 'build/t/'], 'sim', ['--expect', 'bad 0.', '--after', '1', '--cycles', '32000000'], r'EMS \d+ bad 0\.'),
     'adlib':    ('adlibtest', [], 'sim', ['--cycles', '24000000'], r'00 C0'),
     'kbd':      ('kbdtest', [], 'sim', BOOT + ['--type', r'\U'], r'E0 48 E0 C8'),
     'kbdpoll':  ('kbdpoll', [], 'sim', BOOT + ['--type', 'ab'], r'1E 9E 30 B0'),
@@ -64,6 +65,7 @@ def sh(*a, **k): return subprocess.run(a, check=True, stdout=subprocess.PIPE, st
 
 def image(name):
     src, opts = TESTS[name][:2]
+    if src == 'emstest': sh('nasm', '-f', 'bin', 'dos/ems.asm', '-o', T + '/EMS.SYS')
     sh('nasm', *opts, '-f', 'bin', 'tests/%s.asm' % src, '-o', '%s/%s.bin' % (T, name))
     flp = '%s/%s.flp' % (T, name)
     with open(T + '/blank.flp', 'rb') as f: d = bytearray(f.read())
