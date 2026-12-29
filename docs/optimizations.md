@@ -29,13 +29,13 @@ a reset.
 |---|---|---|---|---|
 | SPK286 as it is | `PLAINCPU=1` | | 43 | |
 | 1. Posted writes | main | TIMING, AS THE CHIP | 46 | A reset drops a write that is still waiting |
-| 2. Multiply and divide | branch `fast-muldiv` | TIMING, **OUT OF SPEC** | 47 | `mul` is faster than the chip |
-| 3. Repeated strings | branch `fast-strings` | TIMING | 50 | no |
-| 4. Between instructions | branch `fast-overlap` | TIMING | 54 | no |
-| 5. Write buffer | branch `fast-fill` | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
-| 6. Shorter limit checks | branch `fast-timing` | none: same clocks | 55 | no |
+| 2. Multiply and divide | main | TIMING, **OUT OF SPEC** | 47 | `mul` is faster than the chip |
+| 3. Repeated strings | main | TIMING | 50 | no |
+| 4. Between instructions | main | TIMING | 54 | no |
+| 5. Write buffer | main | NOT THE CPU, **OUT OF SPEC** | 55 | Two writes become one; video can show a word late |
+| 6. Shorter limit checks | main | none: same clocks | 55 | no |
 
-Each branch is built on the one before it, so each score includes the steps above it.
+Each step is built on the one before it, so each score includes the steps above it.
 
 ## Out of specification for every step
 
@@ -74,14 +74,14 @@ next instruction runs. A real 80286 also overlaps its writes with execution; SPK
 **Out of spec:** a reset while a write is still waiting drops that write. The reset button and
 the monitor's reset could already cut a write in progress.
 
-A defect of this step, corrected in branch `fast-fill` (8731ae9): a CPU shutdown (triple fault)
+A defect of this step, corrected in 8731ae9: a CPU shutdown (triple fault)
 right after a write that waited 10 clocks or more reset the CPU before the write was out. Now
 `pc286_core` starts that reset only when the bus is idle. It was seen in a simulation of the CPU
 alone, never on the board.
 
 ## 2. Multiply and divide: `fast-muldiv.patch`
 
-**TIMING, OUT OF SPEC.** Branch `fast-muldiv`.
+**TIMING, OUT OF SPEC.** In main.
 
 SPK286 multiplies with one add per bit and divides in 32 steps. Now the multiply is one 16 by 16
 multiplication in a DSP block of the FPGA, over two clocks, and the divide takes one step per bit
@@ -106,7 +106,7 @@ Assembly Language*, not Intel's own manual. "+n" figures there are per word, aft
 
 ## 3. Repeated strings: `fast-strings.patch`
 
-**TIMING.** Branch `fast-strings`.
+**TIMING.** In main.
 
 Fewer micro-operations in each turn of `rep movs`, `rep stos` and `rep lods`: the read or the
 store counts CX itself, and the read of `movs` steps DI as it ends.
@@ -128,7 +128,7 @@ what step 5 is for.
 
 ## 4. Between instructions: `overlap.patch`
 
-**TIMING.** Branch `fast-overlap`.
+**TIMING.** In main.
 
 SPK286 takes a clock for the `END` of an instruction's microcode and one more to report it
 retired, before it takes the next opcode.
@@ -158,7 +158,7 @@ different queue. On a real 286 that depends on timing too.
 
 ## 5. Write buffer: in `rtl/sdram_bridge.sv`
 
-**NOT THE CPU, OUT OF SPEC.** Branch `fast-fill`.
+**NOT THE CPU, OUT OF SPEC.** In main.
 
 A CPU write waits in a 32-bit buffer while the SDRAM is busy, and the next write joins it if it
 is to the same 32 bits: a fill or a copy needs one SDRAM write for two words. CPU reads that miss
@@ -183,7 +183,7 @@ a reset.
 
 ## 6. Shorter limit checks: `limit-checks.patch`
 
-Branch `fast-timing`. No instruction changes, not even in clocks: this step is for the FPGA tools.
+In main. No instruction changes, not even in clocks: this step is for the FPGA tools.
 The build of step 5 met its timing by 0.057 ns only. The slowest path was the check of the table
 operands of `LGDT` and the like, which waited to know whether the access was on the stack; it
 never is. That check no longer waits, and the check of a stack access looks at SS alone. The worst path now
