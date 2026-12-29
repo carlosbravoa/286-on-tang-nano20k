@@ -202,9 +202,19 @@ now gives the address of its next bus cycle a clock ahead, when it knows it (`ne
 `next_known`), and the cache starts reading then: a hit answers in the first clock. When the
 address was not known ahead, the hit takes the two clocks it took before.
 
+Two things keep this from making the clock longer:
+
+- The address given ahead is kept in a register, after the window map, and the cache compares its
+  tag with that. The answer does not wait for the address of the cycle itself.
+- The address given ahead does not wait for the answer to the present cycle. If that cycle was
+  looked up, it is taken to end now; if it does not (a miss), what was looked up is not used, and
+  the next clock looks again.
+
+The first build of this step, without them, reached only 21.8 MHz.
+
 The word read also goes to the instruction as it arrives, not through a register first.
 
-The simulator checks, at every bus cycle, that the address given ahead is the one that comes.
+The simulator stops if the address given ahead is not the one that comes.
 
 **Out of spec:** nothing beyond what is common to every step.
 

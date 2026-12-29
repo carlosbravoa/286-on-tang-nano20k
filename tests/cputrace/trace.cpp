@@ -7,6 +7,9 @@
 // The next bus cycle as the CPU announces it a clock ahead (SPK286 as it comes does not).
 template<class T> auto announced(T*d,unsigned&a,int)->decltype(d->next_known,true){ a=d->next_address; return d->next_known; }
 template<class T> bool announced(T*,unsigned&,long){ return false; }
+// ... and what it expects of ready: right or not, only next_known may depend on it.
+template<class T> auto expect(T*d,bool x,int)->decltype(d->expect_ready,void()){ d->expect_ready=x; }
+template<class T> void expect(T*,bool,long){}
 // tbt BIN WAITS IRQPERIOD TRACEFILE : every non-prefetch bus cycle goes to the trace. WAITS: 0,1,.. fixed; 9 = pseudo random 0-6
 int main(int c,char**v){ int mode=atoi(v[2]), irq=atoi(v[3]); FILE*t=fopen(v[4],"w"); std::vector<unsigned char> m(1<<24,0xF4);
  FILE*f=fopen(v[1],"rb"); fread(&m[0xF0000],1,65536,f); fclose(f);
@@ -17,8 +20,8 @@ int main(int c,char**v){ int mode=atoi(v[2]), irq=atoi(v[3]); FILE*t=fopen(v[4],
  while(cyc<4000000){ d->clk=0; if(irq<0) d->intr=on; else if(irq && on && cyc%irq==0) d->intr=1; d->eval();
   bool bv=d->bus_valid; int st=d->bus_status; unsigned a=d->address&0xFFFFFE;
   bool rdy= w>=(mode==9?need:mode);
-  d->data_in= st==0 ? 0x2020 : (st==9 ? (a*7+3)&0xFFFF : m[a]|m[a+1]<<8); d->ready=bv&&rdy; d->eval();
-  if(bv&&w==0&&told&&(st==5||st==6||st==0xD)&&told_a!=d->address){ printf("announced %06x, came %06x\n",told_a,(unsigned)d->address); return 1; }
+  d->data_in= st==0 ? 0x2020 : (st==9 ? (a*7+3)&0xFFFF : m[a]|m[a+1]<<8); d->ready=bv&&rdy; expect(d,mode==9?(cyc*2654435761u>>13)&1:told,0); d->eval();
+  if(bv&&told&&(st==5||st==6||st==0xD)&&told_a!=d->address){ printf("announced %06x, came %06x\n",told_a,(unsigned)d->address); return 1; }
   if(bv&&rdy){ rng=rng*1103515245+12345; need=(rng>>16)%7;
    if(st==0 && ++ack==2){ ack=0; if(irq>=0) d->intr=0; irqs++; }
    if(st!=0xD && on) fprintf(t,"%x %06x %d %04x\n",st,(unsigned)d->address,(int)d->bus_bhe_n,d->bus_write?(unsigned)d->data_out:(unsigned)d->data_in);

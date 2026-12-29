@@ -42,9 +42,9 @@ module sdram_bridge (
     input  logic [1:0]  mem_be,
     input  logic [15:0] mem_wdata,
     output logic [15:0] mem_rdata,
-    output logic        mem_ack /*verilator public_flat_rd*/,
-    input  logic [14:1] mem_next,       // these bits of the next clock's mem_addr, and whether they
-    input  logic        mem_next_ok,    // can be relied on if there is a request then
+    output logic        mem_ack /*verilator public_flat_rd*/,   // (means nothing without mem_req)
+    input  logic [23:1] mem_next,       // the next clock's mem_addr, and whether it can be relied
+    input  logic        mem_next_ok,    // on if there is a request then
     // video: 16 bytes from vf_addr (a multiple of 16)
     input  logic        vf_req,
     input  logic [22:0] vf_addr,
@@ -86,13 +86,14 @@ module sdram_bridge (
     assign sd_refresh = ref_q[8];
     assign sd_burst   = sd_read && !owner_dma_q && !owner_px_q;
 
-    wire above   = mem_addr[23];                      // nothing above 8 MB
+    logic [23:1] at_q;                  // while lk_q: mem_addr, from a register
+    wire above   = at_q[23];                          // nothing above 8 MB
     wire cpu_new = mem_req;             // a request ends in the clock of its mem_ack
 
     // ── the cache ──
     logic [127:0] line;                 // the line at mem_addr[14:4]
     logic [8:0]   tag;                  // which line that is: {kept, address 22:15}
-    wire hit   = tag[8] && tag[7:0] == mem_addr[22:15];
+    wire hit   = tag[8] && tag[7:0] == at_q[22:15];
     wire take  = cpu_new && lk_q && !above;
     wire free   = st_q == IDLE || st_q == DONE;       // sd_req is low: the next access can start
     logic        wb_q;                  // the write that waits
@@ -105,7 +106,7 @@ module sdram_bridge (
     wire can_go = free && !vid_go && !dma_go && !px_go;
     wire rd_go  = take && !mem_we && !hit && can_go && !wb_q;     // read the line from the SDRAM
     wire wb_go  = can_go && wb_q;                     // the write that waits goes to the SDRAM
-    wire join_ok = wb_q && !wb_go && wb_addr_q == mem_addr[22:2];
+    wire join_ok = wb_q && !wb_go && wb_addr_q == at_q[22:2];
     wire room   = (!wb_q || wb_go) && !dm_req;        // (the sound does not wait for a long fill)
     wire wr_go  = take && mem_we && (room || join_ok);
     wire fill   = st_q == BUSY && sd_complete && !owner_video_q && !owner_dma_q && !owner_px_q && sd_read;
@@ -113,23 +114,29 @@ module sdram_bridge (
     wire forget = st_q == BUSY && sd_complete && owner_dma_q && sd_write;   // a byte was written behind the cache
     // The answer goes to the CPU in the same clock: a kept read takes one clock, if the
     // CPU told its address in the clock before (it nearly always does), and two if not.
-    assign mem_ack   = cpu_new && (above || (lk_q && (mem_we ? room || join_ok : hit)));
-    assign mem_rdata = above ? 16'hFFFF : line[{mem_addr[3:1], 4'b0} +: 16];
+    assign mem_ack   = lk_q && (above || (mem_we ? room || join_ok : hit));
+    assign mem_rdata = above ? 16'hFFFF : line[{at_q[3:1], 4'b0} +: 16];
 
     cache_ram #(.W(9)) tags (.clk, .we(fill || clear || forget), .wa(clear ? clr_q : sd_addr[14:4]),
         .wd(clear || forget ? 9'd0 : {1'b1, sd_addr[22:15]}), .ra(mem_next[14:4]), .rd(tag));
     for (genvar i = 0; i < 16; i++) begin : lane
-        wire upd = wr_go && hit && mem_addr[3:1] == 3'(i / 2) && mem_be[i % 2];
-        cache_ram bytes (.clk, .we(fill || upd), .wa(fill ? sd_addr[14:4] : mem_addr[14:4]),
+        wire upd = wr_go && hit && at_q[3:1] == 3'(i / 2) && mem_be[i % 2];
+        cache_ram bytes (.clk, .we(fill || upd), .wa(fill ? sd_addr[14:4] : at_q[14:4]),
             .wd(fill ? sd_brdata[i*8 +: 8] : mem_wdata[(i % 2)*8 +: 8]),
             .ra(mem_next[14:4]), .rd(line[i*8 +: 8]));
     end
+
+`ifdef VERILATOR
+    always_ff @(posedge clk)
+        if (!reset && mem_req && lk_q && at_q != mem_addr[23:1]) $fatal(1, "announced %h, came %h", {at_q, 1'b0}, mem_addr);
+`endif
 
     always_ff @(posedge clk) begin
         vf_ack <= 1'b0; dm_ack <= 1'b0; px_ack <= 1'b0;
         ref_q <= ref_q + 9'd1;
         // the cache is looked up in the clock before; not if the place was written in that clock
-        lk_q <= mem_next_ok && !fill && !clear && !forget && !(wr_go && hit && mem_next[14:4] == mem_addr[14:4]);
+        lk_q <= mem_next_ok && !fill && !clear && !forget && !(wr_go && hit && mem_next[14:4] == at_q[14:4]);
+        at_q <= mem_next;
         case (st_q)
             IDLE, DONE: begin
                 st_q <= IDLE;
@@ -150,7 +157,7 @@ module sdram_bridge (
                 end else if (rd_go || wb_go) begin
                     owner_video_q <= 1'b0; owner_dma_q <= 1'b0; owner_px_q <= 1'b0;
                     sd_read <= !wb_q; sd_write <= wb_q;
-                    sd_addr <= wb_q ? {wb_addr_q, 2'b00} : {mem_addr[22:4], 4'b0};
+                    sd_addr <= wb_q ? {wb_addr_q, 2'b00} : {at_q[22:4], 4'b0};
                     sd_wdata <= wb_data_q;
                     sd_wmask <= wb_mask_q;
                     sd_req <= 1'b1; st_q <= BUSY;
@@ -169,9 +176,9 @@ module sdram_bridge (
         endcase
         if (wb_go) begin wb_q <= 1'b0; wb_mask_q <= 4'b0; end
         if (wr_go) begin
-            wb_q <= 1'b1; wb_addr_q <= mem_addr[22:2];
+            wb_q <= 1'b1; wb_addr_q <= at_q[22:2];
             for (int i = 0; i < 4; i++)
-                if (mem_addr[1] == (i >= 2) && mem_be[i % 2]) begin
+                if (at_q[1] == (i >= 2) && mem_be[i % 2]) begin
                     wb_data_q[i*8 +: 8] <= mem_wdata[(i % 2)*8 +: 8]; wb_mask_q[i] <= 1'b1;
                 end
         end

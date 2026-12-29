@@ -67,6 +67,8 @@ instruction and not at the one that the debug port reads.
 
 - `spk286_biu.sv`: gives the address of the next bus cycle a clock ahead (`next_address`, and
   `next_known` when it is sure), and passes the word read straight to the operand (`FAST_READS`).
+  `expect_ready` comes from a register and tells whether the present cycle is likely to end now:
+  the address given ahead goes by it, and not by `ready`, which comes late in the clock.
 - `spk286_fetch.sv`, `spk286_operand.sv`: tell the bus unit what comes next.
 
 `plain.patch` adds only the two outputs to SPK286 as it is, for `PLAINCPU=1`: they give the

@@ -1,16 +1,17 @@
 --- a/rtl/spk286.sv
 +++ b/rtl/spk286.sv
-@@ -68,6 +68,9 @@
+@@ -68,6 +68,10 @@
      output logic         fetch_blocked,
  
      output logic [23:0]  address,
 +    // The address of the next clock's bus cycle, if it is known.
 +    output logic [23:0]  next_address,
 +    output logic         next_known,
++    input  logic         expect_ready,   // not used
      output logic [15:0]  data_out,
      output logic         data_oe,
      output logic         bus_valid,
-@@ -1217,6 +1220,8 @@
+@@ -1217,6 +1221,8 @@
      assign selected_software_vector = opcode_q == 8'hCD ? software_vector : (opcode_q == 8'hCC ? 8'd3 : 8'd4);
      assign instruction_retired = (raw_retired && !event_active) || (event_completed && event_software);
      assign bus_status = !bus_valid && (halted || shutdown) ? 4'h4 : biu_status;
