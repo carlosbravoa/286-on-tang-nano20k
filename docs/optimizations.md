@@ -46,7 +46,7 @@ a reset.
 | 16. Writes in one clock | main | TIMING, AS THE CHIP, **OUT OF SPEC** | 89 | `add` [si],reg takes 5 clocks, 7 on the chip |
 | 17. Shorter checks for a write | main | TIMING | same clocks | no |
 | 18. Address chosen early | main | none: same clocks | same clocks | no |
-| 19. End of a string instruction | branch `fast-reads` | TIMING | not measured yet | no |
+| 19. End of a string instruction | branch `fast-reads` | TIMING | 4 % fewer clocks in `tests/bench.asm` (simulator) | no |
 | 20. Shorter test for the overlapped start | branch `fast-reads` | none: same clocks | same clocks | no |
 | 21. Two quotient bits per clock | branch `fast-reads` | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
 | 22. Shorter test for events at a start | branch `fast-reads` | none: same clocks | same clocks | no |
@@ -477,7 +477,7 @@ now have 4.7 and 5.1 ns to spare.
 | Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes |
 | FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes |
 | `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 18 | Windows installed | no | no | no | no |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | with 22 | with 22 | yes |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build

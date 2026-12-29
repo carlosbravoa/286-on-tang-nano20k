@@ -34,6 +34,12 @@ are from the database in its repository. Times are in µs: less is better.
 | **This machine, steps 1 to 10** | **80** | **238** | **129** | **140** | **86** | **115** |
 | **This machine, steps 1 to 16** | **89** | **227** | **119** | **134** | **72** | **108** |
 
+With steps 1 to 22 (`990963b`) the score is 88, three times out of three: memory 231, addressing 134, opcodes
+118, video 76 to 77, 3D 105; with steps 1 to 16 it was 89: 227, 134, 119, 72, 108. In between, the Windows 3.1 setup had
+replaced the HIMEM.SYS that the card boots with, which can move the address at which programs are loaded. In the
+simulator none of 776 short instruction sequences takes more clocks with steps 19 to 22 at any fixed memory
+speed. Which of the two costs the point is not known until both are measured with the same card.
+
 ## Clocks per instruction
 
 From `tests/mbench.asm`, one run each: 100 copies in a row, 200 times, code and data in the cache. The
