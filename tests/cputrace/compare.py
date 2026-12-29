@@ -6,6 +6,7 @@
 Random programs run on both cores, in real and in protected mode, at three memory speeds. Every
 bus cycle that is not a prefetch must be the same, in the same order: only the clocks may differ.
   memory, registers, muldiv, strings, events, segments   instructions, faults, INT, single step (no interrupts)
+  pointers, ptrlv                   far pointers, segment loads and pushes from memory; the same with INTR held high
   tf, lv                            single step all the way; INTR held high all the way
   seglv                             segments with INTR held high: an interrupt is due in every load
 Needs: build/cpu_fast made (make), ref/SPK286 with its microcode generated, verilator, nasm.
@@ -13,7 +14,7 @@ Needs: build/cpu_fast made (make), ref/SPK286 with its microcode generated, veri
 import argparse, concurrent.futures, filecmp, glob, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); os.chdir(ROOT)
 T = 'build/cputrace'
-KINDS = ('memory', 'registers', 'muldiv', 'strings', 'events', 'segments', 'tf', 'lv', 'seglv')
+KINDS = ('memory', 'registers', 'muldiv', 'strings', 'events', 'segments', 'pointers', 'tf', 'lv', 'seglv', 'ptrlv')
 
 def build(name, tree):
     gen = tree + '/microcode/generated/spk286_microcode'
@@ -26,7 +27,7 @@ def build(name, tree):
 def run(job):
     kind, seed, mode = job
     p = '%s/%s_%s_%d' % (T, kind, mode, seed); files = [p + x for x in ('.asm', '.bin', '.ref', '.new')]
-    gen, extra = ('stepped', [kind]) if kind in ('tf', 'lv') else ('segments', ['lv']) if kind == 'seglv' else (kind, [])
+    gen, extra = ('stepped', [kind]) if kind in ('tf', 'lv') else ('segments', ['lv']) if kind == 'seglv' else ('pointers', ['lv']) if kind == 'ptrlv' else (kind, [])
     subprocess.run([sys.executable, '%s/%s.py' % (HERE, gen), str(seed), files[0], mode] + extra, check=True)
     if subprocess.run(['nasm', '-w-all', '-f', 'bin', files[0], '-o', files[1]]).returncode: return job, 'does not assemble'
     res = 'same'

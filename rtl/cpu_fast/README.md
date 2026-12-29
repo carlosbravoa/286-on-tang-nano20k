@@ -205,6 +205,13 @@ signals of the same names with `_write` or `_commit` have the completion in them
 the two no other register write can be asked for: these operations have the memory to themselves. Under Verilator the
 old choice is worked out as well and `$fatal` stops the run if a write differs.
 
+## Fewer steps for far pointers and segment loads: `far-pointers.patch`
+
+`CHECK_RM32` sets `pair_q`; the first read of an operand after it moves the address on to the second word, so
+`SET_EA_PLUS2` is not used any more. `WRITE_SEG16_TMP0` is an EARLY operation; `early_done` has it only in real mode and
+not for SS (a protected-mode load can fault, and SS must give its shadow to a whole instruction). FF /6 has the routine
+`PUSH_RM16`.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
