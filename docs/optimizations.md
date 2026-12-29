@@ -36,6 +36,7 @@ a reset.
 | 6. Shorter limit checks | branch `fast-timing` | none: same clocks | 55 | no |
 | 7. Faster reads | branch `fast-reads` | TIMING, NOT THE CPU | 76, with step 8 | no |
 | 8. Merged micro-operations | branch `fast-reads` | TIMING, **OUT OF SPEC** | 76 | `push` + `pop` is faster than the chip |
+| 9. Rare checks in two clocks | branch `fast-reads` | TIMING | not measured yet | no |
 
 Each branch is built on the one before it, so each score includes the steps above it.
 
@@ -255,6 +256,19 @@ TOPBENCH on the board, steps 7 and 8 together: 76 (it was 55); memory 238 µs (3
 
 **Out of spec:** `add` reg,[mem], `push` with `pop`, `call` with `ret` and a short `jmp` take fewer
 clocks than on the chip, when the cache has what they need.
+
+## 9. Rare checks in two clocks: `rare-checks.patch`
+
+**TIMING.** Branch `fast-reads`.
+
+Like step 6, this is for the FPGA tools, but it costs clocks where they matter little. Two checks
+of rare instructions were in the path that every instruction ends through: the operand of `LGDT`,
+`LIDT`, `SGDT` and `SIDT` against its segment's limit, and a selector against its descriptor
+table. Their results now come from registers, and the operation begins a clock later: one clock
+more for those instructions and for each selector loaded in protected mode. The checks and their
+order are the same.
+
+**Out of spec:** nothing beyond what is common to every step.
 
 ## How each step was checked
 

@@ -84,6 +84,12 @@ address of the cycle that is waiting.
 
 Clocks per instruction before and after are in `docs/optimizations.md`.
 
+## Rare checks in two clocks: `rare-checks.patch`
+
+`spk286_micro_executor.sv` only. The limit check of the table operands (`LGDT` and the like) and the
+check of a selector against its table are taken from registers, a clock after the operation has its
+operand; nothing of the operation starts before.
+
 ## The unit tests
 
 `unit-tests.patch` is for SPK286's own unit tests (not used by `make`). Many of them demand that
