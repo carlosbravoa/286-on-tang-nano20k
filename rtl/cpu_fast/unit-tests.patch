@@ -395,6 +395,19 @@
      task automatic check(input logic ok,input string message);
          checks++;
          if(ok!==1'b1) $fatal(1,"DF_CPU %s case=%0d CS:IP=%h:%h SP=%h TR=%h vector=%d error=%b/%h shutdown=%b events=%0d faults=%0d pc=%h",
+--- a/sim/unit/spk286_double_fault_events_tb.sv
++++ b/sim/unit/spk286_double_fault_events_tb.sv
+@@ -3,7 +3,9 @@
+ // Independent first-exception table from Intel 286 PRM 9.6.2/B-8.
+ // This bank drives the event-controller interface, never forced CPU state.
+ module spk286_double_fault_events_tb;
+-    logic fault_new_task=1'b0;
++    logic fault_new_task=1'b0,start_fault;
++    wire start_blocked;
++    assign start_fault=fault_request;
+     logic clk=0,reset=1,cancel=0,enable=1,protected_mode=1,delivery_commit=0;
+     logic intr=0,nmi=0,ss_load=0,repeat_boundary=0,repeat_stepped=0;
+     logic instruction_start=0,opcode_dispatch=0,instruction_active=1,retired=0;
 --- a/sim/unit/spk286_esc_instructions_tb.sv
 +++ b/sim/unit/spk286_esc_instructions_tb.sv
 @@ -12,7 +12,7 @@
@@ -782,7 +795,7 @@
              default: $fatal(1,"unknown independent arithmetic vector");
          endcase
 -        steps=kind>=2?32:narrow?8:16;
-+        steps=kind<2?2:narrow?9:17;
++        steps=kind<2?2:narrow?5:9;
          execute_enable=0;reset=1;ready=0;intr=0;nmi=0;hold_request=0;
          gpr_write_en=0;segment_load_en=0;flags_write_en=0;redirect=0;ip_write_en=0;waits=0;
          tick();reset=0;

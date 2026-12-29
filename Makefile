@@ -20,7 +20,7 @@ endif
 # After changing between the two: make clean-cpu
 ifndef PLAINCPU
 C       := build/cpu_fast
-PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch overlap.patch limit-checks.patch fast-reads.patch fused.patch rare-checks.patch overlapped-start.patch stack-select.patch byte-pairs.patch direct-fetch.patch jump-not-taken.patch rare-checks-2.patch same-clock-writes.patch write-checks.patch address-select.patch)
+PATCHES := $(addprefix rtl/cpu_fast/,posted-writes.patch fast-muldiv.patch fast-strings.patch overlap.patch limit-checks.patch fast-reads.patch fused.patch rare-checks.patch overlapped-start.patch stack-select.patch byte-pairs.patch direct-fetch.patch jump-not-taken.patch rare-checks-2.patch same-clock-writes.patch write-checks.patch address-select.patch string-end.patch early-done.patch fast-divide.patch start-events.patch)
 else
 C       := build/cpu_plain
 PATCHES := rtl/cpu_fast/plain.patch

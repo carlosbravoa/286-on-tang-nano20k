@@ -1,0 +1,28 @@
+--- a/rtl/spk286.sv
++++ b/rtl/spk286.sv
+@@ -937,8 +937,15 @@
+     assign micro_end = micro_flags[spk286_microcode_pkg::MC_FLAG_END];
+     // The operation before END retires the instruction itself. Those that do
+     // (LAST_OPERATIONS in the microcode compiler) never branch or dispatch.
++    // A string instruction without a repeat prefix ends with the test of the
++    // repeat, which has nothing to do then; only END follows it. Not OUTS: an
++    // interrupt that its write allows is due before the next instruction, as
++    // after OUT.
++    logic string_once;
++    assign string_once = OVERLAPPED_START && micro_word == spk286_microcode_pkg::MC_BRANCH_REPEAT_CONTINUE && repeat_kind == 2'd0 &&
++                         opcode_q[7:1] != 7'b0110111;
+     logic sequencer_retire;
+-    assign sequencer_retire = operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_LAST];
++    assign sequencer_retire = operation_retire || string_once || micro_flags[spk286_microcode_pkg::MC_FLAG_LAST];
+     assign loadall_start = operation_valid && micro_word == spk286_microcode_pkg::MC_LOADALL;
+     assign operation_done = micro_end || executor_done || loadall_complete;
+     // The next instruction can start in the clock that reports the last one
+@@ -955,7 +962,7 @@
+     // nothing to do in its last operation.
+     logic jump_not_taken;
+     assign jump_not_taken = micro_word == spk286_microcode_pkg::MC_REDIRECT_REL && !branch_taken;
+-    assign chain_start = OVERLAPPED_START && completing && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY] || jump_not_taken) &&
++    assign chain_start = OVERLAPPED_START && completing && (operation_retire || micro_flags[spk286_microcode_pkg::MC_FLAG_EARLY] || jump_not_taken || string_once) &&
+                          !event_active && !event_request && !event_completed && !debug_flags[8] &&
+                          !nmi && !debug_nmi_pending && !(intr && debug_flags[9]) &&
+                          !extended_opcode_active && !lock_prefix && !protected_fetch_invalid &&

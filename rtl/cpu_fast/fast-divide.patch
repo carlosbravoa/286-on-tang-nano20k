@@ -1,0 +1,59 @@
+--- a/rtl/spk286_muldiv.sv
++++ b/rtl/spk286_muldiv.sv
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Integer arithmetic: a registered multiplier (two clocks, fits a DSP block) and
+-// a divider of one quotient bit per clock plus a clock for signs and overflow; no opcode, register or bus owner.
++// a divider of two quotient bits per clock plus a clock for signs and overflow; no opcode, register or bus owner.
+ `timescale 1ns/1ps
+ module spk286_muldiv (
+     input logic clk, reset, cancel, enable, request_valid,
+@@ -33,10 +33,13 @@
+     logic byte_remainder_wrap, byte_overflow_accept;
+     // The captured 286 byte-IDIV overflow path retains an eight-step finite
+     // quotient. It uses the product storage beside the ordinary divider, whose
+-    // byte form takes the same eight steps.
++    // byte form takes the same eight steps, two in each clock.
++    logic [15:0] byte_shift2, byte_step2;
+     assign byte_shift = {product_q[14:0],1'b0};
+     assign byte_trial = {divisor_q[7:0],8'd0};
+     assign byte_step = byte_shift >= byte_trial ? byte_shift-byte_trial+16'd1 : byte_shift;
++    assign byte_shift2 = {byte_step[14:0],1'b0};
++    assign byte_step2 = byte_shift2 >= byte_trial ? byte_shift2-byte_trial+16'd1 : byte_shift2;
+     assign byte_remainder = product_q[15:8] + {7'd0,remainder_negative_q};
+     assign byte_remainder_wrap = byte_remainder == divisor_q[7:0];
+     assign byte_quotient = product_q[7:0] + {7'd0,byte_remainder_wrap};
+@@ -65,6 +68,13 @@
+     assign shifted_remainder = {remainder_q,quotient_q[15]};
+     assign subtract_divisor = shifted_remainder >= {1'b0,divisor_q};
+     assign reduced_remainder = 16'(subtract_divisor ? shifted_remainder-{1'b0,divisor_q} : shifted_remainder);
++    // The second step of the clock.
++    logic [16:0] shifted_remainder2;
++    logic [15:0] reduced_remainder2;
++    logic subtract_divisor2;
++    assign shifted_remainder2 = {reduced_remainder,quotient_q[14]};
++    assign subtract_divisor2 = shifted_remainder2 >= {1'b0,divisor_q};
++    assign reduced_remainder2 = 16'(subtract_divisor2 ? shifted_remainder2-{1'b0,divisor_q} : shifted_remainder2);
+     assign signed_quotient = negative_q ? 16'd0-quotient_q : quotient_q;
+     assign signed_remainder = remainder_negative_q ? 16'd0-remainder_q : remainder_q;
+     // A quotient that does not fit its 8 or 16 bits shows before the first
+@@ -82,7 +92,7 @@
+                 busy_q<=1;divide_q<=kind[1];signed_q<=kind[0];byte_q<=operand_byte;
+                 negative_q<=dividend_negative ^ source_negative;remainder_negative_q<=dividend_negative;
+                 zero_divisor_q<=absolute_source==0;first_q<=1;high_overflow_q<=0;
+-                remaining_q<=kind[1] ? (operand_byte ? 6'd9 : 6'd17) : 6'd2;
++                remaining_q<=kind[1] ? (operand_byte ? 6'd5 : 6'd9) : 6'd2;
+                 factor_q<=absolute_dividend[15:0];
+                 product_q<=kind==3 && operand_byte ? {16'd0,dividend[15:0] ^ {16{dividend_negative}}} : 32'd0;
+                 multiplier_q<=absolute_source;
+@@ -95,8 +105,8 @@
+                 if (first_q) high_overflow_q<=divide_q && remainder_q >= divisor_q;
+                 if (divide_q) begin
+                     if (remaining_q!=1) begin
+-                        quotient_q<={quotient_q[14:0],subtract_divisor};remainder_q<=reduced_remainder;
+-                        if (signed_q && byte_q) product_q<={16'd0,byte_step};
++                        quotient_q<={quotient_q[13:0],subtract_divisor,subtract_divisor2};remainder_q<=reduced_remainder2;
++                        if (signed_q && byte_q) product_q<={16'd0,byte_step2};
+                     end
+                 end
+                 else if (first_q) product_q<=factor_q*multiplier_q;

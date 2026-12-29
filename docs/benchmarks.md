@@ -34,6 +34,18 @@ are from the database in its repository. Times are in µs: less is better.
 | **This machine, steps 1 to 10** | **80** | **238** | **129** | **140** | **86** | **115** |
 | **This machine, steps 1 to 16** | **89** | **227** | **119** | **134** | **72** | **108** |
 
+With steps 1 to 22 the score is one point higher, but on another card setup. On 2026-12-29 the Windows 3.1 setup
+replaced the HIMEM.SYS that the card boots with, and since then the same build scores two points less. Both
+builds on the card as it is now:
+
+| | Score | Memory | Opcodes | Addressing | Video | 3D |
+|---|---|---|---|---|---|---|
+| Steps 1 to 18 (`71adb56`), 2 runs | 87 | 231 | 120 | 133-135 | 76 | 107-108 |
+| Steps 1 to 22 (`990963b`), 4 runs | 88 | 231 | 118 | 134 | 76-77 | 105 |
+
+The figures in the table above are from before that change: compare new ones only with these two rows. Why another
+HIMEM.SYS costs two points was not looked into; it can move the address at which programs are loaded.
+
 ## Clocks per instruction
 
 From `tests/mbench.asm`, one run each: 100 copies in a row, 200 times, code and data in the cache. The
