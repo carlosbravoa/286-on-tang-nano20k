@@ -59,8 +59,8 @@ start:  xor ax, ax
         inc bl
         jmp .t
 .rd:    mov ah, 0x0D                ; read a dot of the diagonal back
-        mov cx, 10
-        mov dx, 14
+        mov cx, 20                  ; (below the text)
+        mov dx, 24
         int 0x10
         push ax
         shr al, 4

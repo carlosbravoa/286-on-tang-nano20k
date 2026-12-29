@@ -236,6 +236,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
         4'h7: vio_rdata = 8'h03;
         4'h8: vio_rdata = dac_widx_q;
         4'h9: vio_rdata = {2'b00, dac_rph_q == 2'd0 ? dac_cpu_q[17:12] : dac_rph_q == 2'd1 ? dac_cpu_q[11:6] : dac_cpu_q[5:0]};
+        4'hB: vio_rdata = fcpu_data_q;
         default: vio_rdata = 8'hFF;
     endcase
 
@@ -243,6 +244,13 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     logic [7:0] font [0:4095];
     initial $readmemh(FONT_HEX, font);
     logic [7:0]  font_q, attr2_q, gidx2_q;
+    // the CPU can read the font too: a write to 3CBh goes to its first byte, each read of 3CBh gives the next one
+    logic [11:0] fcpu_q;
+    logic [7:0]  fcpu_data_q;
+    always_ff @(posedge clk) fcpu_data_q <= font[fcpu_q];
+    always_ff @(posedge clk)
+        if (vio_wr && vio_addr == 4'hB) fcpu_q <= '0;
+        else if (vio_rd && vio_addr == 4'hB) fcpu_q <= fcpu_q + 12'd1;
     logic [4:0]  hx1_q;
     logic [2:0]  sub2_q;
     logic [3:0]  scan1_q;

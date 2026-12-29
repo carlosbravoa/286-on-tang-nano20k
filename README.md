@@ -76,8 +76,8 @@ VGA 640x480 in 16 colours, the PS/2 mouse driver. Windows refuses other XMS driv
 The clock is the BIOS' (INT 1Ah): the time of day is its tick count, the date is kept beside it;
 both live through a reset, not through power off. The boot screen says whether they are set,
 and T in its three seconds of countdown asks for them; the PC link sets them too. Not there yet:
-expanded memory. In the 16-colour modes: no data
-rotate; BIOS text there is 8x8 in the top 25 rows.
+expanded memory. BIOS text in the 16-colour modes has the VGA's size: 80x30 in 640x480, 80x25 in 640x350.
+The BIOS copies the 8x16 font to C000:0 at power on, and an 8x14 one behind it (7.5 KB of the RAM there).
 The planes take the top 256 KB of the SDRAM, and the VESA mode 64 KB more (6.7 MB of extended memory are left).
 
 SVGA: VESA mode 101h, 640x480 in 256 colours (INT 10h, AH = 4Fh, version 1.2). One window of 64 KB at A0000h, banks 0-4,

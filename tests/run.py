@@ -24,6 +24,7 @@ EGA = {'0D': (40, 200), '0E': (80, 200), '10': (80, 350), '12': (80, 480)}
 TESTS = {
     'clock':    ('clocktest', [], 'sim', ['--cycles', '42000000'], r'N20231231 2359 20240101 0000'),
     'motor':    ('motortest', [], 'sim', ['--cycles', '24000000'], r'M 00 FF\.'),
+    'rotate':   ('rotatetest', [], 'simsys', ['--cycles', '40000000'], r'R 0000 F 0000 T 0E1D10\.'),
     'adlib':    ('adlibtest', [], 'sim', ['--cycles', '24000000'], r'00 C0'),
     'kbd':      ('kbdtest', [], 'sim', BOOT + ['--type', r'\U'], r'E0 48 E0 C8'),
     'kbdpoll':  ('kbdpoll', [], 'sim', BOOT + ['--type', 'ab'], r'1E 9E 30 B0'),
@@ -49,6 +50,8 @@ TESTS['svgabusy'] = ('svgatest', ['-DBUSY'], 'simsys', ['--waits', '3', '--cycle
 TESTS['svgacard'] = ('svgacard', [], 'simsys', ['--cycles', '72000000'], None)
 TESTS['svgastart'] = ('svgatest', ['-DSTART=20'], 'simsys', ['--cycles', '48000000'], None)
 TESTS['egastart'] = ('egatest', ['-DMODE=0x10', '-DCOLS=80', '-DLINES=350', '-DSTART=803'], 'simsys', ['--cycles', '28000000'], None)
+for m in ('10', '12'):
+    TESTS['egarows' + m] = ('egarows', ['-DMODE=0x' + m], 'simsys', ['--cycles', '36000000'], None)
 TESTS['egawide'] = ('egatest', ['-DMODE=0x0D', '-DCOLS=40', '-DLINES=200', '-DWIDE=21'], 'simsys', ['--cycles', '28000000'], None)
 for l in (200, 240, 400, 480):
     TESTS['modex%d' % l] = ('modextest', ['-DLINES=%d' % l], 'simsys', ['--cycles', '28000000'], None)
