@@ -48,7 +48,7 @@ a reset.
 | 18. Address chosen early | main | none: same clocks | same clocks | no |
 | 19. End of a string instruction | branch `fast-reads` | TIMING | not measured yet | no |
 | 20. Shorter test for the overlapped start | branch `fast-reads` | none: same clocks | same clocks | no |
-| 21. Two quotient bits per clock | branch `fast-reads` | TIMING, **OUT OF SPEC** | not measured yet | `div` reg16 takes 21 clocks, 22 on the chip |
+| 21. Two quotient bits per clock | branch `fast-reads` | TIMING, **OUT OF SPEC** | `div` reg16 29 -> 21 clocks | `div` reg16 takes 21 clocks, 22 on the chip |
 | 22. Shorter test for events at a start | branch `fast-reads` | none: same clocks | same clocks | no |
 
 Each step is built on the one before it, so each score includes the steps above it.
@@ -475,9 +475,9 @@ now have 4.7 and 5.1 ns to spare.
 | Bus cycles equal to SPK286's on random programs | yes | yes | yes | yes | - | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | Code read by a second reviewer | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes | yes | yes |
 | Timing met in the Gowin build | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 16 | yes | yes | yes | yes | yes | yes, 0.5 ns to spare | yes |
-| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | no | no |
-| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | no | no | no | no |
-| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | no | no | no | no | no | no |
+| FreeDOS with HIMEM boots on the board | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | with 22 | with 22 | with 22 | yes |
+| `tests/cputest.asm` on the board | - | - | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | with 22 | with 22 | with 22 | pass |
+| Windows 3.1 and games on the board | yes | with 8 | with 8 | with 8 | with 8 | with 8 | yes | with 10 | yes | yes | yes | yes | yes | yes | yes | with 18 | Windows installed | no | no | no | no |
 
 The third row can be repeated with `tests/cputrace/compare.py`. The first three rows were run by
 the author of the changes in the simulator; the rest on the build
