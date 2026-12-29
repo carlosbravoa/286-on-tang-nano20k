@@ -44,7 +44,10 @@ for m, (c, l) in EGA.items():
     TESTS['ega' + m] = ('egatest', ['-DMODE=0x' + m, '-DCOLS=%d' % c, '-DLINES=%d' % l], 'simsys', ['--cycles', '28000000'], None)
 TESTS['egasplit'] = ('egatest', ['-DMODE=0x12', '-DCOLS=80', '-DLINES=480', '-DSPLIT=300'], 'simsys', ['--cycles', '28000000'], None)
 TESTS['egawide'] = ('egatest', ['-DMODE=0x0D', '-DCOLS=40', '-DLINES=200', '-DWIDE=21'], 'simsys', ['--cycles', '28000000'], None)
-PICTURES = [n for n in TESTS if n.startswith(('gfx', 'ega'))]
+for l in (200, 240, 400, 480):
+    TESTS['modex%d' % l] = ('modextest', ['-DLINES=%d' % l], 'simsys', ['--cycles', '28000000'], None)
+TESTS['modexsplit'] = ('modextest', ['-DLINES=240', '-DSPLIT=359'], 'simsys', ['--cycles', '28000000'], None)
+PICTURES = [n for n in TESTS if n.startswith(('gfx', 'ega', 'modex'))]
 
 def sh(*a, **k): return subprocess.run(a, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', **k).stdout
 

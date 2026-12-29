@@ -600,7 +600,8 @@ one address, and the controller writes both words in one opened row: 6 clocks. C
 
 On the board (MBENCH, step 27 -> 28): `rep stosb` to mode 13h 27 % faster, `rep movsw` to it 9 %, copies in RAM 6 %.
 `rep stosb` to the 16-colour planes became 19 % slower (8.6 -> 10.2 clocks per byte): the buffer of the planes holds one
-word, so each second byte waits for the byte before it. A file of 1 MB copied three times on the card compared equal.
+word, so each second byte waited for the byte before it. Corrected after that: a low byte waits up to 6 clocks for its
+high byte, and both go in one write (in the simulator 6.2, 7.3 and now 6.1 clocks per byte). A file of 1 MB copied three times on the card compared equal.
 
 To hold the write back until its 8 bytes are full was tried: `rep stosw` 2.15, but `rep movsw` 5.65. Not kept.
 

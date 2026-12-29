@@ -51,6 +51,8 @@ module pc286_core #(
     output logic [4:0]  cursor_end,
     output logic [7:0]  vid_mode,       // port 3D8h
     output logic [7:0]  vid_color,      // port 3D9h
+    output logic        vid_modex,      // mode 13h without chain 4: 256 colours from the planes;
+    output logic        vid_x480, vid_x1,   // ... of 480 raster lines, not 400; each line once, not twice
     output logic [7:0]  vid_ctrl,       // port 0EAh: bit 0 = mode 13h, bit 1 = 16-colour planes (see video.sv)
     output logic        attr_reset,     // 3DAh was read
     output logic        px_req, px_we,  // the EGA planes, to the bridge
@@ -136,16 +138,19 @@ module pc286_core #(
     assign mem_next_ok = next_known && !is_io && !a20_set;
 
     logic [15:0] rom_q;
+    logic        chain4, pl_on_q;
+    assign vid_modex = vid_ctrl[0] && !chain4;
     logic        rom_sel_q, pl_sel_q;   // the cycle now on the bus, if known_q and it is of memory
     always_ff @(posedge clk) begin
         rom_q <= rom[mem_next[ROM_AW:1]];
         known_q <= mem_next_ok && !cpu_reset;
         rom_sel_q <= phys_n[23:20] == 4'h0 && &phys_n[19:ROM_AW+1];
-        pl_sel_q <= vid_ctrl[1] && phys_n[23:16] == 8'h0A;
+        pl_sel_q <= pl_on_q && phys_n[23:16] == 8'h0A;
     end
 
-    // with the 16-colour planes on, A0000-AFFFF is the planes, not RAM
-    wire is_pl = is_mem && vid_ctrl[1] && phys[23:16] == 8'h0A;
+    // with the 16-colour planes on, or mode 13h without chain 4 (mode X), A0000-AFFFF is the planes, not RAM
+    always_ff @(posedge clk) pl_on_q <= vid_ctrl[1] || vid_modex;
+    wire is_pl = is_mem && pl_on_q && phys[23:16] == 8'h0A;
     logic [15:0] pl_rdata;
     logic [7:0]  pl_r;
     logic        pl_ack;
@@ -279,7 +284,7 @@ module pc286_core #(
     spi_port spi (.clk, .reset, .a0(io_addr[0]), .sel(is_io && sel_spi), .wr(io_wr && sel_spi), .rd(io_rd && sel_spi),
         .wdata(io_wdata), .rdata(spi_r), .io_wait, .sck(sd_sck), .mosi(sd_mosi), .miso(sd_miso), .cs_n(sd_cs_n));
 
-    ega_planes planes (.clk, .reset, .sel_seq, .sel_gc, .a0(io_addr[0]), .wr(io_wr), .io_wdata, .io_rdata(pl_r),
+    ega_planes planes (.clk, .reset, .sel_seq, .sel_gc, .a0(io_addr[0]), .wr(io_wr), .mode_set(io_wr && sel_vctl), .chain4, .io_wdata, .io_rdata(pl_r),
         .req(is_pl), .we(bus_write), .addr({phys[15:1], 1'b0}), .be(mem_be), .wdata(cpu_dout), .rdata(pl_rdata), .ack(pl_ack),
         .px_req, .px_we, .px_addr, .px_wdata, .px_wmask, .px_rdata, .px_ack);
     assign attr_reset = io_rd && sel_3da;
@@ -389,7 +394,8 @@ module pc286_core #(
                 5'h0A: cursor_start <= io_wdata[5:0];
                 5'h0B: cursor_end <= io_wdata[4:0];
                 5'h07: crtc_lc[8] <= io_wdata[4];
-                5'h09: crtc_lc[9] <= io_wdata[6];
+                5'h09: begin crtc_lc[9] <= io_wdata[6]; vid_x1 <= io_wdata[4:0] == 5'd0; end
+                5'h12: vid_x480 <= io_wdata[6];     // the last line: 399 (18Fh) or 479 (1DFh)
                 5'h18: crtc_lc[7:0] <= io_wdata;
                 5'h13: crtc_off <= io_wdata;
                 5'h0C: crtc_start[15:8] <= io_wdata;
@@ -405,7 +411,7 @@ module pc286_core #(
         if (reset) begin
             for (int i = 0; i < 4; i++) map_q[i][9] <= 1'b0;
             a20_q <= 1'b0; p61_q <= 2'b00; rst_cnt_q <= '0; crtc_idx_q <= '0;
-            crtc_lc <= '1; crtc_off <= 8'd40; crtc_start <= '0; crtc_cursor <= '0; cursor_start <= 6'd13; cursor_end <= 5'd14;
+            vid_x1 <= 1'b0; vid_x480 <= 1'b0; crtc_lc <= '1; crtc_off <= 8'd40; crtc_start <= '0; crtc_cursor <= '0; cursor_start <= 6'd13; cursor_end <= 5'd14;
             vid_mode <= 8'h29; vid_color <= 8'h00; vid_ctrl <= 8'h00;
         end
     end

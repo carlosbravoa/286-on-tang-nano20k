@@ -6,6 +6,6 @@ module top(input logic clk, reset, sel_seq, sel_gc, a0, wr, input logic [7:0] io
  output logic sd_req, sd_read, sd_write, sd_burst, output logic [22:0] sd_addr, output logic [63:0] sd_wdata, output logic [7:0] sd_wmask,
  input logic [31:0] sd_rdata, input logic [127:0] sd_brdata, input logic sd_complete, output logic sd_refresh);
  logic px_req, px_we, px_ack; logic [15:0] px_addr; logic [63:0] px_wdata; logic [7:0] px_wmask; logic [31:0] px_rdata; logic [7:0] io_rdata;
- ega_planes p(.req(pl_req), .addr({addr[15:1],1'b0}), .rdata(pl_rdata), .ack(pl_ack), .*);
+ ega_planes p(.req(pl_req), .addr({addr[15:1],1'b0}), .rdata(pl_rdata), .ack(pl_ack), .mode_set(1'b0), .chain4(), .*);
  sdram_bridge b(.mem_we(we), .mem_fetch(1'b0), .mem_addr(addr), .mem_be(be), .mem_wdata(wdata), .*);
 endmodule

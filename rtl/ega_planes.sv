@@ -2,18 +2,22 @@
 // The four bytes that belong to one address are kept as one 32-bit word of SDRAM (byte n =
 // plane n), so a CPU read is one SDRAM read (it fills the four latches) and a CPU write is one
 // SDRAM write (of both bytes of a word: 64 bits), with the planes chosen by the write mask.
-//   3C4h/3C5h  sequencer: register 2 = planes that are written
+//   3C4h/3C5h  sequencer: register 2 = planes that are written; 4 bit 3 = chain 4: with it off, mode
+//              13h is "mode X", 256 colours in the four planes, a pixel in each
 //   3CEh/3CFh  graphics controller: 0 set/reset, 1 enable set/reset, 2 colour compare,
 //              3 function (bits 4-3; rotate is not there), 4 plane that is read, 5 mode
 //              (bits 1-0 write mode, bit 3 read mode), 7 colour don't care, 8 bit mask
 // A 16-bit read is done as two byte reads, low address first.
 // A write is worked out when it comes, a clock for each byte, and waits for the SDRAM in a buffer;
-// the CPU goes on meanwhile. The next write or read goes after the one that waits.
+// the CPU goes on meanwhile. The next write or read goes after the one that waits. A write of a low
+// byte alone stays a few clocks for the high one (REP STOSB): then both go to the SDRAM at once.
 `timescale 1ns/1ps
 module ega_planes (
     input  logic        clk,
     input  logic        reset,
     input  logic        sel_seq, sel_gc, a0, wr,
+    input  logic        mode_set,       // the BIOS sets a mode: chain 4 is on again
+    output logic        chain4,
     input  logic [7:0]  io_wdata,
     output logic [7:0]  io_rdata,
     // CPU
@@ -46,10 +50,13 @@ module ega_planes (
     logic        whi_q;                 // the low byte of this write is in the buffer
     wire         wr_hi  = whi_q || !be[0];
     wire         wq_put = req && we && !ack && !wq_q;
+    logic [2:0]  half_q;                // clocks that a low byte still waits for its high byte
+    logic        seen_q, same_q;        // the request was there a clock ago; it is to the address that waits
+    wire         wq_join = seen_q && req && !ack && we && half_q != 3'd0 && be == 2'b10 && same_q;
 
     always_comb case ({sel_gc, a0})
         2'b00: io_rdata = {5'b0, seq_idx_q};
-        2'b01: io_rdata = seq_idx_q == 3'd2 ? {4'b0, mask_q} : 8'h00;
+        2'b01: io_rdata = seq_idx_q == 3'd2 ? {4'b0, mask_q} : seq_idx_q == 3'd4 ? {4'b0, chain4, 3'b110} : 8'h00;
         2'b10: io_rdata = {4'b0, gc_idx_q};
         default: case (gc_idx_q)
             4'd0: io_rdata = {4'b0, sr_q};
@@ -80,7 +87,7 @@ module ega_planes (
         m = wmode_q == 2'd3 ? bit_q & cpu_byte : bit_q;
         put_data[p*8 +: 8] = wmode_q == 2'd1 ? l : (f & m) | (l & ~m);
     end
-    assign px_req   = wq_q || busy_q;
+    assign px_req   = (wq_q && half_q == 3'd0) || busy_q;
     assign px_we    = wq_q;
     assign px_addr  = {wq_q ? wq_at_q : addr[15:1], hi_q};
 
@@ -102,7 +109,13 @@ module ega_planes (
         end
         if (wq_put) begin
             if (!wr_hi && be[1]) whi_q <= 1'b1;          // then the high byte
-            else begin whi_q <= 1'b0; ack <= 1'b1; wq_q <= 1'b1; end
+            else begin whi_q <= 1'b0; ack <= 1'b1; wq_q <= 1'b1; half_q <= be == 2'b01 ? 3'd6 : 3'd0; end
+        end
+        seen_q <= req && !ack && wq_q;
+        same_q <= addr[15:1] == wq_at_q;
+        if (wq_q && half_q != 3'd0) half_q <= seen_q && req && !ack ? 3'd0 : half_q - 3'd1;   // something else: it goes now
+        if (wq_join) begin
+            px_wdata[63:32] <= put_data; px_wmask[7:4] <= mask_q; ack <= 1'b1;
         end
         if (!req) whi_q <= 1'b0;                         // (the CPU was reset in the middle of a write)
         if (px_ack) wq_q <= 1'b0;
@@ -118,7 +131,9 @@ module ega_planes (
         if (wr && sel_seq) begin
             if (!a0) seq_idx_q <= io_wdata[2:0];
             else if (seq_idx_q == 3'd2) mask_q <= io_wdata[3:0];
+            else if (seq_idx_q == 3'd4) chain4 <= io_wdata[3];
         end
+        if (mode_set) chain4 <= 1'b1;
         if (wr && sel_gc) begin
             if (!a0) gc_idx_q <= io_wdata[3:0];
             else case (gc_idx_q)
@@ -134,8 +149,8 @@ module ega_planes (
             endcase
         end
         if (reset) begin
-            wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
-            mask_q <= 4'hF; sr_q <= '0; esr_q <= '0; cc_q <= '0; cdc_q <= 4'hF;
+            half_q <= '0; seen_q <= 1'b0; wq_q <= 1'b0; whi_q <= 1'b0; busy_q <= 1'b0; ack <= 1'b0; hi_q <= 1'b0;
+            chain4 <= 1'b1; mask_q <= 4'hF; sr_q <= '0; esr_q <= '0; cc_q <= '0; cdc_q <= 4'hF;
             func_q <= '0; rmap_q <= '0; wmode_q <= '0; rmode_q <= 1'b0; bit_q <= 8'hFF;
         end
     end
