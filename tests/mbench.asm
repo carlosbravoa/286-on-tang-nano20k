@@ -1,4 +1,4 @@
-; A DOS program that times single instructions, memory, the mode 13h screen and the disk (it
+; A DOS program that times single instructions, memory, the screen in modes 13h and 12h and the disk (it
 ; only reads it), with timer channel 2 and interrupts off. Not one of the tests of run.py.
 ;   nasm -f bin tests/mbench.asm -o MBENCH.COM      then at the DOS prompt: mbench > out.txt
 ; It prints a name and a count of 1.193182 MHz timer ticks (disk: 18.2 Hz ticks for 2 MB).
@@ -91,6 +91,9 @@ p1:     call setup
         mov ax,0x13
         int 0x10
         call vga
+        mov ax,0x12
+        int 0x10
+        call ega
         mov ax,3
         int 0x10
         mov si,vbuf
@@ -200,6 +203,116 @@ vga:    push cs
         mov si,vn4
         mov ax,[v4]
         call fmt
+        xor al,al
+        stosb
+        ret
+; Mode 12h, 640x480 in 16 colours, as Windows' VGA driver uses it: 8000 bytes (100 lines)
+; each, with the graphics controller set as a driver sets it. The text goes on in vbuf.
+%macro GC 2                 ; graphics controller register, value
+        mov dx,0x3CE
+        mov ax,(%2 << 8) | %1
+        out dx,ax
+%endmacro
+ega:    push cs
+        pop ds
+        mov ax,0xA000
+        mov es,ax
+        GC 0,0x05                   ; a fill: set/reset on all planes, every bit
+        GC 1,0x0F
+        GC 8,0xFF
+        call setup
+        call tstart
+        mov ax,0xA000
+        mov es,ax
+        xor di,di
+        mov cx,8000
+        rep stosb
+        call tstop
+        mov [e1],ax
+        GC 8,0x55                   ; masked: read the byte for the latches, then write
+        call setup
+        call tstart
+        mov ax,0xA000
+        mov es,ax
+        xor di,di
+        mov cx,8000
+.m0:    mov ah,[es:di]
+        stosb
+        loop .m0
+        call tstop
+        mov [e2],ax
+        GC 1,0x00                   ; write mode 2: the colour is the byte written
+        GC 5,0x02
+        GC 8,0x0F
+        call setup
+        call tstart
+        mov ax,0xA000
+        mov es,ax
+        xor di,di
+        mov cx,8000
+.m2:    mov ah,[es:di]
+        mov al,0x0A
+        stosb
+        loop .m2
+        call tstop
+        mov [e3],ax
+        GC 5,0x01                   ; write mode 1: a copy inside the screen through the latches
+        GC 8,0xFF
+        call setup
+        call tstart
+        mov ax,0xA000
+        mov es,ax
+        mov ds,ax
+        xor si,si
+        mov di,16000
+        mov cx,8000
+        rep movsb
+        call tstop
+        push cs
+        pop ds
+        mov [e4],ax
+        GC 5,0x00                   ; reads of one plane
+        GC 4,0x00
+        call setup
+        call tstart
+        mov ax,0xA000
+        mov ds,ax
+        xor si,si
+        mov cx,8000
+        rep lodsb
+        call tstop
+        push cs
+        pop ds
+        mov [e5],ax
+        call setup                  ; the driver's own work between runs: writes to 3CEh
+        call tstart
+        mov dx,0x3CE
+        mov ax,0xFF08
+        mov cx,8000
+.io:    out dx,ax
+        loop .io
+        call tstop
+        mov [e6],ax
+        push cs
+        pop es
+        mov di,vbuf                 ; after what vga left there
+.end:   cmp byte [di],0
+        je .put
+        inc di
+        jmp .end
+.put:   mov bx,enames
+        mov bp,e1
+        mov cx,6
+.fmt:   mov si,[bx]
+        mov ax,[bp]
+        push bx
+        push cx
+        call fmt
+        pop cx
+        pop bx
+        add bx,2
+        add bp,2
+        loop .fmt
         xor al,al
         stosb
         ret
@@ -321,6 +434,19 @@ vn1:    db "vga_stosw_64000",0
 vn2:    db "vga_movsw_64000",0
 vn3:    db "vga_stosb_32000",0
 vn4:    db "vga_lodsw_64000",0
+en1:    db "ega_fill_8000",0
+en2:    db "ega_masked_wm0_8000",0
+en3:    db "ega_masked_wm2_8000",0
+en4:    db "ega_latchcopy_8000",0
+en5:    db "ega_read_8000",0
+en6:    db "ega_out_3ce_8000",0
+enames: dw en1,en2,en3,en4,en5,en6
+e1: dw 0
+e2: dw 0
+e3: dw 0
+e4: dw 0
+e5: dw 0
+e6: dw 0
 dn:     db "disk_2MB_18.2Hz",0
 db_:    db "disk_error",0
 done:   db "ALLDONE",13,10,0
@@ -333,7 +459,7 @@ cnt: db 0
 bufseg: dw 0
 bufseg2: dw 0
 line: times 60 db 0
-vbuf: times 200 db 0
+vbuf: times 400 db 0
 %if ($-$$) > 0x4E00
 %error too big
 %endif
