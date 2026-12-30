@@ -1,0 +1,109 @@
+/* vela.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "res.h"
+
+VELA ICON "vela.ico"
+
+STRINGTABLE
+BEGIN
+    1, "Empty"
+    2, "Start"
+    3, "Programs"
+    4, "Files"
+    5, "Settings"
+    6, "Help"
+    7, "Run..."
+    8, "Shut Down..."
+    9, "Control Panel"
+    10, "Print Manager"
+    11, "Windows Setup"
+    12, "Cascade"
+    13, "Tile"
+    14, "Minimize All"
+    15, "Exit Vela"
+    16, "Restore"
+    17, "Minimize"
+    18, "Maximize"
+    19, "Close"
+    20, "%s was not found."
+    21, "There is not enough memory."
+    22, "No program is associated with %s."
+    23, "%s cannot be started (error %d)."
+    24, "Programs|*.exe;*.com;*.bat;*.pif|All files|*.*|"
+END
+
+STRINGTABLE
+BEGIN
+    501, "Vac\355o"
+    502, "Inicio"
+    503, "Programas"
+    504, "Archivos"
+    505, "Configuraci\363n"
+    506, "Ayuda"
+    507, "Ejecutar..."
+    508, "Apagar..."
+    509, "Panel de control"
+    510, "Administrador de impresi\363n"
+    511, "Instalar Windows"
+    512, "Cascada"
+    513, "Mosaico"
+    514, "Minimizar todo"
+    515, "Salir de Vela"
+    516, "Restaurar"
+    517, "Minimizar"
+    518, "Maximizar"
+    519, "Cerrar"
+    520, "No se encuentra %s."
+    521, "No hay suficiente memoria."
+    522, "No hay ning\372n programa asociado a %s."
+    523, "No se puede iniciar %s (error %d)."
+    524, "Programas|*.exe;*.com;*.bat;*.pif|Todos|*.*|"
+END
+
+100 DIALOG 8, 130, 190, 62
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Run"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "Type the name of a program or document:", -1, 8, 7, 174, 9
+    EDITTEXT ID_LINE, 8, 19, 174, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK", IDOK, 42, 42, 44, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 90, 42, 44, 14
+    PUSHBUTTON "&Browse...", ID_BROWSE, 138, 42, 44, 14
+END
+
+101 DIALOG 75, 70, 150, 74
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Shut Down"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "&Exit Windows", ID_EXIT_WIN, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 30, 8, 110, 12
+    CONTROL "&Restart Windows", ID_RESTART, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 30, 21, 110, 12
+    CONTROL "Restart the &computer", ID_REBOOT, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 30, 34, 110, 12
+    DEFPUSHBUTTON "OK", IDOK, 50, 54, 44, 14, WS_GROUP
+    PUSHBUTTON "Cancel", IDCANCEL, 98, 54, 44, 14
+END
+
+600 DIALOG 8, 130, 190, 62
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Ejecutar"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "Escriba el nombre de un programa o documento:", -1, 8, 7, 174, 9
+    EDITTEXT ID_LINE, 8, 19, 174, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "Aceptar", IDOK, 42, 42, 44, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 90, 42, 44, 14
+    PUSHBUTTON "E&xaminar...", ID_BROWSE, 138, 42, 44, 14
+END
+
+601 DIALOG 75, 70, 150, 74
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Apagar"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "&Salir de Windows", ID_EXIT_WIN, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 30, 8, 110, 12
+    CONTROL "&Reiniciar Windows", ID_RESTART, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 30, 21, 110, 12
+    CONTROL "Reiniciar el &equipo", ID_REBOOT, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 30, 34, 110, 12
+    DEFPUSHBUTTON "Aceptar", IDOK, 50, 54, 44, 14, WS_GROUP
+    PUSHBUTTON "Cancelar", IDCANCEL, 98, 54, 44, 14
+END

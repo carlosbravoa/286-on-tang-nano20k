@@ -86,7 +86,7 @@ card:
 	@mkdir -p dos-disk
 	nasm -f bin dos/mouse.asm -o build/MOUSE.COM
 	nasm -f bin dos/ems.asm -o build/EMS.SYS
-	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) $(if $(wildcard $(DOSBIN)),--bin $(DOSBIN)) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA) $(if $(wildcard build/iris/IRIS.EXE),--dir build/iris=IRIS) $(if $(wildcard build/lyra/LYRA.EXE),--dir build/lyra=LYRA)
+	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) $(if $(wildcard $(DOSBIN)),--bin $(DOSBIN)) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA) $(if $(wildcard build/iris/IRIS.EXE),--dir build/iris=IRIS) $(if $(wildcard build/lyra/LYRA.EXE),--dir build/lyra=LYRA) $(if $(wildcard build/vela/VELA.EXE),--dir build/vela=VELA)
 	python3 tools/mkcard.py build/card.img --hd build/hd.img
 
 # The Windows 3.1 driver for 640x480 in 256 colours, from the source of Windows 3.1 (not here; see win31/svga-driver/README.md):
@@ -111,9 +111,14 @@ lyra:
 	@test -n "$(WATCOM)" || (echo 'make lyra WATCOM=directory of Open Watcom 2'; false)
 	WATCOM=$(abspath $(WATCOM)) win31/lyra/build.sh build/lyra
 
+# Vela, a taskbar and a Start menu for Windows 3.1 (win31/vela), the same way: C:\VELA
+vela:
+	@test -n "$(WATCOM)" || (echo 'make vela WATCOM=directory of Open Watcom 2'; false)
+	WATCOM=$(abspath $(WATCOM)) win31/vela/build.sh build/vela
+
 boot: sim build/card.img
 	build/sim --sd build/card.img --screen $(ARGS)
 
 clean:
 	rm -rf build
-.PHONY: sim boot clean bitstream card windrv iris lyra
+.PHONY: sim boot clean bitstream card windrv iris lyra vela

@@ -1,0 +1,36 @@
+# Vela: a taskbar and a Start menu for Windows 3.1
+
+For Windows 3.1 in standard mode on a 286. It runs beside Program Manager and changes no file of Windows.
+
+**State:** the first step of a shell in the manner of Windows 95. Runs in an emulator, in a retail Windows 3.1 and in an early
+version (3.1.026), with the board's driver for 256 colours and with the VGA driver. Not tried on the board yet.
+
+- **Start menu** (the button, or Ctrl+Esc): the groups of Program Manager with their icons, files, settings, Run, Shut Down.
+  Menus follow the mouse and submenus open by themselves; arrows, Enter, Esc and first letters work too.
+- **Taskbar:** a button for each window, and the clock. A click shows a window or minimises it, the right button has its menu.
+  Maximised windows end above the taskbar; minimised ones are only in it. A program that takes the whole screen hides it.
+- **Right button on the clock** or on an empty place: cascade, tile, minimise all, English or Spanish, exit Vela.
+
+## Using it
+
+`make vela WATCOM=...` builds it, `make card` puts it on the card as `C:\VELA`. Then `win c:\vela\vela.exe`, or for every start
+`run=c:\vela\vela.exe` under `[windows]` in `WIN.INI`.
+
+## How it works
+
+- `velahook.c` is a DLL that Windows calls inside every program (hooks of windows made, destroyed, activated, minimised, maximised). It only leaves
+  a message for the taskbar, except that a window being maximised is told that the screen is shorter (`WM_GETMINMAXINFO`).
+  The hook that sees all messages is there only for that moment: it would make everything slower.
+- `vela.c`: the taskbar. It asks Windows for its windows whenever something happens, and once a second. A minimised window is
+  moved to just below the screen.
+- `menu.c`: the menus, windows of their own. `groups.c` reads the `.GRP` files. `icons.c` makes the icons of 16 x 16 points from those of 32 x 32,
+  all in one bitmap, because the memory of GDI for objects is 64 KB for all programs.
+- `icon.py` draws the pictures.
+
+Early versions of 3.1 lack `SetWindowsHookEx`, `GetWindowPlacement` and others, and their `ShellExecute` starts programs minimised;
+Vela does without. In those versions a document (not a program) given to Run may still open minimised.
+
+## Tests
+
+- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
+- `test/run.py DISK OUTDIR`: Windows in QEMU (`../vm`); it presses keys, moves the mouse and leaves pictures to look at.

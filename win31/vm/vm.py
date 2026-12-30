@@ -32,6 +32,16 @@ class VM:
         for k in keys: s.cmd(f'sendkey {k} 30'); time.sleep(.05)
     def type(s, text):
         for ch in text: s.key(KEYS.get(ch) or ('shift-' + ch.lower() if ch.isupper() else ch))
+    def mouse(s, dx, dy):                       # in small steps, so that Windows does not make them longer
+        while dx or dy:
+            x = max(-4, min(4, dx)); y = max(-4, min(4, dy)); dx -= x; dy -= y; s.cmd(f'mouse_move {x} {y}'); time.sleep(.012)
+    def to(s, x, y):                            # to a point of the screen, the first time by way of the corner
+        if not hasattr(s, 'at'):
+            for _ in range(12): s.cmd('mouse_move -100 -100'); time.sleep(.02)
+            s.at = (0, 0)
+        s.mouse(x - s.at[0], y - s.at[1]); s.at = (x, y); time.sleep(.05)
+    def click(s, x, y, button=1):               # 1 left, 2 right (as QEMU counts them)
+        s.to(x, y); s.cmd(f'mouse_button {button}'); time.sleep(.08); s.cmd('mouse_button 0'); time.sleep(.08)
     def shot(s, name):
         from PIL import Image
         p = s.dir + '/screen.ppm'
