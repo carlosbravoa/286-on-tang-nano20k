@@ -30,7 +30,7 @@ static bool RV=getenv("RV"); int main(int c,char**v){ r=88172645463325252UL^(ato
   if(rs||dead>0){ kind=NONE; if(dead>0&&--dead==0){ if(q->top__DOT__p__DOT__busy_q) stillr++; if(cx&&q->top__DOT__p__DOT__wq_q) stillw++; U L=q->top__DOT__p__DOT__latch_q; memcpy(lt,&L,4); if(cx&&!q->top__DOT__p__DOT__wq_q) memcpy(&md[cx],&sd[cx],8); cx=0; } }
   d->mem_req=kind==RAM; d->pl_req=kind==PL; d->we=we&&kind!=NONE; d->addr=kind==RAM||kind==PL?a:0; d->be=kind==RAM||kind==PL?be:0; d->wdata=(we&&kind!=NONE)?wd:0;
   d->wr=kind==IO; if(kind==IO){ d->sel_gc=a>>1&1; d->sel_seq=!(a>>1&1); d->a0=a&1; d->io_wdata=wd; }
-  d->dm_req=dq; d->vf_req=vq; d->sd_complete=comp; d->eval();
+  d->dm_req=dq; d->vf_req=vq; d->vf_more=t>>3&1; d->sd_complete=comp; d->eval();
   bool done=false;
   if(kind==RAM&&!rs){ if(d->mem_ack){ done=true; if(we){ cnt[0]++; if(a<0x800000){ if(be&1)md[a]=wd; if(be&2)md[a+1]=wd>>8; } }
       else { cnt[1]++; U w=a<0x800000?md[a]|md[a+1]<<8:0xFFFF; if(w!=d->mem_rdata) BAD("ram",a,d->mem_rdata,w,t); } } }

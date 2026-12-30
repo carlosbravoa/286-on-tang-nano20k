@@ -50,6 +50,7 @@ module sdram_bridge (
     // video: 16 bytes from vf_addr (a multiple of 16)
     input  logic        vf_req,
     input  logic [22:0] vf_addr,
+    input  logic        vf_more,        // with vf_ack: the next request comes in the next clock
     output logic [127:0] vf_rdata,
     output logic        vf_ack,
     // sound and the monitor: one byte
@@ -111,10 +112,14 @@ module sdram_bridge (
     logic [63:0] wb_data_q;
     logic [7:0]  wb_mask_q;
     logic        ah_keep_q;             // the line that was read ahead has come (it can be the one that the CPU waits for)
+    // When a line of the SVGA mode is in a hurry (vf_more) its reads go in pairs: after the first of two the
+    // others wait the one clock until the second starts. One for one, the CPU's reads would make it late.
+    logic       vid_two_q;
+    wire vid_hold = vf_ack && vf_more && vid_two_q;
     wire vid_go = free && vf_req && !vf_ack;
-    wire dma_go = free && !vid_go && dm_req && !dm_ack && !wb_q;
-    wire px_go  = free && !vid_go && !dma_go && px_req;
-    wire can_go = free && !vid_go && !dma_go && !px_go;
+    wire dma_go = free && !vid_go && !vid_hold && dm_req && !dm_ack && !wb_q;
+    wire px_go  = free && !vid_go && !vid_hold && !dma_go && px_req;
+    wire can_go = free && !vid_go && !vid_hold && !dma_go && !px_go;
     wire rd_go  = take && !mem_we && !hit && can_go && !wb_q && !ah_keep_q;   // read the line from the SDRAM
     // Reading ahead. The line comes while the CPU goes on: it is kept in the clock after it has come
     // (no write is taken then), and not at all if the CPU wrote to it in the meantime.
@@ -156,6 +161,7 @@ module sdram_bridge (
     always_ff @(posedge clk) begin
         vf_ack <= 1'b0; dm_ack <= 1'b0;
         ref_q <= ref_q + 9'd1;
+        if (vid_go) vid_two_q <= !vid_two_q;
         // the cache is looked up in the clock before; not if a line was written in that clock
         lk_q <= mem_next_ok && !fill && !clear && !forget;
         at_q <= mem_next;
@@ -225,7 +231,7 @@ module sdram_bridge (
             st_q <= CLEAR; clr_q <= '0; lk_q <= 1'b0; upd_q <= 1'b0;
             owner_ah_q <= 1'b0; ah_keep_q <= 1'b0; ah_drop_q <= 1'b0; ah_want_q <= 1'b0; seq_ok_q <= 1'b0;
             sd_req <= 1'b0; sd_read <= 1'b0; sd_write <= 1'b0; owner_dma_q <= 1'b0; dm_ack <= 1'b0; owner_px_q <= 1'b0;
-            vf_ack <= 1'b0;
+            vf_ack <= 1'b0; vid_two_q <= 1'b0;
         end
     end
 endmodule

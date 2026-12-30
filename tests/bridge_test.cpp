@@ -24,7 +24,7 @@ int main(int c,char**v){ unsigned long r=88172645463325252UL^(atol(v[1])*7919); 
   if(!dq&&(R()&63)==0){ dq=true; d->dm_we=(R()&3)==0; d->dm_addr=((R()&3)<<15)|(R()%600); d->dm_wdata=R(); }
   if(!vq&&(R()&31)==0){ vq=true; d->vf_addr=((R()&3)<<15)|((R()%600)&~15); }
   if(!pq&&(R()&127)==0){ pq=true; d->px_we=R()&1; d->px_addr=R(); d->px_wdata=R(); d->px_wmask=255; }
-  d->mem_req=cq; d->dm_req=dq; d->vf_req=vq; d->px_req=pq; d->eval();
+  d->mem_req=cq; d->dm_req=dq; d->vf_req=vq; d->vf_more=t>>3&1; d->px_req=pq; d->eval();
   bool ca=cq&&d->mem_ack; if(ca){ stuck=0; if(d->mem_we){ wr++; if(d->mem_be&1) md[sa]=d->mem_wdata; if(d->mem_be&2) md[sa+1]=d->mem_wdata>>8; } else { rd++; unsigned x=md[sa]|md[sa+1]<<8; if(x!=d->mem_rdata&&bad++<5) printf("BAD cpu read %06x got %04x want %04x t %ld\n",sa,d->mem_rdata,x,t); } } else if(cq&&++stuck>5000){ puts("STUCK cpu"); return 1; }
   bool pa=pq&&d->px_ack;                             // the planes take their answer in this clock
   bool sc=d->sd_complete&&d->sd_req; if(sc&&d->sd_write){ swr++; for(int i=0;i<8;i++) if(d->sd_wmask>>i&1) sd[(d->sd_addr&0x7FFFF8)+i]=d->sd_wdata>>(8*i); }
