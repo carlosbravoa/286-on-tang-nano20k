@@ -8,10 +8,11 @@ Two card games for Windows 3.1 in standard mode on an 80286, with the cards of W
 - The game that you leave half way is there when you come back.
 
 **The pictures of the cards are Microsoft's and are not here.** The games read them, when they start, from the `SOL.EXE` of the Windows that they run in, in its
-directory or in that of the game. In a window 640 points wide the ten columns of Spider do not fit with cards of 71 points; there each card is shown
-without the 11 of its columns that are missed least (`narrow.py` has looked for them).
+directory or in that of the game. In a window 640 points wide the ten columns of Spider do not fit side by side with cards of 71 points; there each
+one covers 8 points of the margin of the one on its left. The cards are never made narrower: leaving out some of their columns spoilt the faces and the symbols.
 
-**State:** both run in Windows 3.1 in an emulator, English and Spanish, in 256 and in 16 colours. Not tried on the board yet.
+**State:** both run in Windows 3.1 in an emulator, English and Spanish, in 256 and in 16 colours. Spider has been played on the board, before
+its cards were shown whole; the rest has not been tried there yet.
 
 | Key | | Key | |
 |---|---|---|---|

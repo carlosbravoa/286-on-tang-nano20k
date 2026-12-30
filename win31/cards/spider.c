@@ -65,7 +65,7 @@ u8 g_won(void) { u8 p; for (p = DONE; p < DONE + 8; p++) if (!count[p]) return 0
 
 void g_spot(u8 p, int w, int h, int cw, int ch, Spot *s)
 {
-    int gap = (w - 10 * cw) / 11, x, i, a = 0, b = 0, room; if (gap > 14) gap = 14; if (gap < 1) gap = 1;
+    int gap = (w - 10 * cw) / 11, x, i, a = 0, b = 0, room; if (gap > 14) gap = 14; if (gap < 1) gap = (w - cw - 2) / 9 - cw;        /* less than 0: they overlap */
     x = (w - 10 * cw - 9 * gap) / 2; if (x < 0) x = 0; s->dx = 0; s->down = s->up = 0; s->place = PLAIN;
     i = h < 560 ? 44 : ch + 5;          /* on a low window the bottom row shows only its upper half */
     if (p < STOCK) {

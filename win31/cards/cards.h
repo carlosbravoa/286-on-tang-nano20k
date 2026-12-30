@@ -34,12 +34,9 @@
 #ifndef RC_INVOKED
 /* pics.c: the pictures, those of Windows' Solitaire: 1 to 52 the cards, 54 to 65 the backs */
 #define CH 96
-#define FULL 71
-#define SLIM 60
+#define CW 71
 #define BACKS 12
-extern int cw;                          /* width of a card: FULL or SLIM */
 int  pics_open(HINSTANCE inst);
-void pics_width(int w);
 int  pic_in(HDC dc, int id);            /* puts a picture in dc; 0: it cannot be read */
 void pics_close(void);
 #endif

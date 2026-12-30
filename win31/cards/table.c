@@ -9,7 +9,7 @@
 
 #define GREEN RGB(0, 128, 0)
 #define SPR_H 400                       /* the cards that move */
-#define MIX_W (FULL + 64)
+#define MIX_W (CW + 64)
 #define MIX_H (SPR_H + 60)
 static HINSTANCE inst; static HWND win; static HMENU menu; static HDC wdc, bdc, cdc, sdc, mdc; static HBITMAP board, spr, mix, none; static HBRUSH green; static HPEN dark, lit;
 static int lang = ENGLISH, W, H, low[PILES]; static u8 back, animate = 1, over, counted; static char name[16], ini[20], saved[144];
@@ -21,48 +21,67 @@ static int get_ini(char *k, int d) { return GetPrivateProfileInt(name, k, d, ini
 static void put_ini(char *k, int v) { char b[8]; wsprintf(b, "%d", v); WritePrivateProfileString(name, k, b, ini); }
 
 /* ---- drawing ---- */
-static void spot(u8 p, Spot *s) { g_spot(p, W, H, cw, CH, s); }
+static void spot(u8 p, Spot *s) { g_spot(p, W, H, CW, CH, s); }
 static void where(u8 p, u8 i, int *x, int *y)   /* card i of a pile */
 {
     Spot s; u8 k; spot(p, &s); *x = s.x; *y = s.y;
     if (s.place == PLAIN) for (k = 0; k < i; k++) *y += card[p][k] & DOWN ? s.down : s.up;
     else if (s.place == STACK) *x += i / 10 * s.dx;
 }
+static int cut_l, cut_r = 32767;        /* only what is between these is drawn: piles may cover a part of the one on their left */
+static void put(HDC dc, int x, int y, int w, int h, int sx, int sy, u32 r)
+{
+    if (x < cut_l) { sx += cut_l - x; w -= cut_l - x; x = cut_l; } if (w > cut_r - x) w = cut_r - x; if (w > 0) BitBlt(dc, x, y, w, h, cdc, sx, sy, r);
+}
 static void draw(HDC dc, int x, int y, u8 c, int h, u8 inv)     /* h: rows that are seen.  The corners are round */
 {
     u32 r = inv ? NOTSRCCOPY : SRCCOPY; int end = h; if (!pic_in(cdc, c & DOWN ? 54 + back : c + 1)) return;
-    if (h >= CH) { end = CH - 2; BitBlt(dc, x + 1, y + CH - 2, cw - 2, 1, cdc, 1, CH - 2, r); BitBlt(dc, x + 2, y + CH - 1, cw - 4, 1, cdc, 2, CH - 1, r); }
-    BitBlt(dc, x + 2, y, cw - 4, 1, cdc, 2, 0, r); BitBlt(dc, x + 1, y + 1, cw - 2, 1, cdc, 1, 1, r); BitBlt(dc, x, y + 2, cw, end - 2, cdc, 0, 2, r);
+    if (h >= CH) { end = CH - 2; put(dc, x + 1, y + CH - 2, CW - 2, 1, 1, CH - 2, r); put(dc, x + 2, y + CH - 1, CW - 4, 1, 2, CH - 1, r); }
+    put(dc, x + 2, y, CW - 4, 1, 2, 0, r); put(dc, x + 1, y + 1, CW - 2, 1, 1, 1, r); put(dc, x, y + 2, CW, end - 2, 0, 2, r);
 }
 static void show(int l, int t, int r, int b)
 {
     if (l < 0) l = 0; if (t < 0) t = 0; if (r > W) r = W; if (b > H) b = H; if (l < r && t < b) BitBlt(wdc, l, t, r - l, b - t, bdc, l, t, SRCCOPY);
 }
+static void outline(u8 p, Spot *s)              /* of a pile without cards */
+{
+    HGDIOBJ op = SelectObject(bdc, mark[p] != NONE ? lit : dark), ob = SelectObject(bdc, green); int w = CW; Spot a, b;
+    if (s->place == PLAIN) { spot(0, &a); spot(1, &b); w = min(CW, b.x - a.x - 2); }
+    IntersectClipRect(bdc, cut_l, 0, cut_r, H);
+    RoundRect(bdc, s->x, s->y, s->x + w, s->y + CH, 6, 6); SelectClipRgn(bdc, NULL); SelectObject(bdc, op); SelectObject(bdc, ob);
+}
+static void column(u8 p, Spot *s, int seen)     /* the cards of a pile, but not those that end above seen */
+{
+    int y = s->y, d; u8 i, n = count[p] - hide[p];
+    for (i = 0; i < n; i++, y += d) { d = card[p][i] & DOWN ? s->down : s->up; if (!i || i + 1 == n || y + d + 2 > seen) draw(bdc, s->x, y, card[p][i], i + 1 == n ? CH : d + 2, mark[p] <= i); }
+}
+static u8 whole;                                /* everything is being painted, from left to right */
 static void paint_pile(u8 p, u8 now)            /* now: on the window too */
 {
-    Spot s; int x, y, bottom, l, r; RECT q; u8 i, n = count[p] - hide[p]; spot(p, &s); l = s.x; r = s.x + cw;
-    if (s.place == ROW) { p = g_home; spot(p, &s); l = s.x; r = s.x + 7 * 20 + cw; } else if (s.place == STACK) l += 4 * s.dx;
+    Spot s; int x, y, bottom, l, r; RECT q; u8 i, n = count[p] - hide[p]; spot(p, &s); l = s.x; r = s.x + CW;
+    if (s.place == ROW) { p = g_home; spot(p, &s); l = s.x; r = s.x + 7 * 20 + CW; } else if (s.place == STACK) l += 4 * s.dx;
     bottom = s.y + CH; if (s.place == PLAIN && n) { where(p, n - 1, &x, &y); if (y + CH > bottom) bottom = y + CH; }
-    q.left = l; q.right = r; q.top = s.y; q.bottom = low[p] > bottom ? low[p] : bottom; low[p] = bottom; FillRect(bdc, &q, green);
+    q.left = l; q.right = r; q.top = s.y; q.bottom = low[p] > bottom ? low[p] : bottom; low[p] = bottom; if (!whole) FillRect(bdc, &q, green);
     if (s.place == ROW) { for (i = p; i < n_piles; i++) if (count[i] > hide[i]) draw(bdc, s.x + (i - p) * 20, s.y, card[i][0], CH, mark[i] != NONE); }
     else if (s.place == STACK) for (i = 0; i < n; i += 10) draw(bdc, s.x + i / 10 * s.dx, s.y, card[p][i], CH, mark[p] <= i);
-    else if (!n || s.place == HEAP) {
+    else if (s.place == PLAIN) {                /* the piles beside it may share a strip with it: the left one is under it, the right one over it */
+        Spot a, b; u8 has_a = 0, has_b = 0; if (p && !whole) { spot(p - 1, &a); has_a = a.x + CW > l; } if (p + 1 < n_cols && !whole) { spot(p + 1, &b); has_b = b.x < r; }
+        cut_l = l; cut_r = r; if (!n) outline(p, &s); if (has_b && count[p + 1] == hide[p + 1]) outline(p + 1, &b);
+        if (has_a) column(p - 1, &a, n ? bottom - 4 : 0); column(p, &s, 0); if (has_b) column(p + 1, &b, 0); cut_l = 0; cut_r = 32767;
+    } else {
         if (n) draw(bdc, s.x, s.y, card[p][n - 1], CH, mark[p] < n);
         else {
-            HGDIOBJ op = SelectObject(bdc, mark[p] != NONE ? lit : dark), ob = SelectObject(bdc, green);
-            RoundRect(bdc, s.x, s.y, s.x + cw, s.y + CH, 6, 6); SelectObject(bdc, op); SelectObject(bdc, ob);
-            if (s.place == HEAP && p >= g_home && pic_in(cdc, (p - g_home) * 13 + 3)) BitBlt(bdc, s.x + cw / 2 - 11, s.y + 36, 22, 24, cdc, cw / 2 - 11, 36, SRCAND);        /* its suit, from the middle of a three */
+            outline(p, &s);
+            if (s.place == HEAP && p >= g_home && pic_in(cdc, (p - g_home) * 13 + 3)) BitBlt(bdc, s.x + CW / 2 - 11, s.y + 36, 22, 24, cdc, CW / 2 - 11, 36, SRCAND);        /* its suit, from the middle of a three */
         }
-    } else {
-        y = s.y; for (i = 0; i < n; i++) { int d = card[p][i] & DOWN ? s.down : s.up; draw(bdc, s.x, y, card[p][i], i + 1 == n ? CH : d + 2, mark[p] <= i); y += d; }
     }
     if (now) show(q.left, q.top, q.right, q.bottom);
 }
 static void paint_all(void)
 {
-    RECT r; u8 p; HCURSOR c = SetCursor(LoadCursor(NULL, IDC_WAIT)); if (!board) return; r.left = r.top = 0; r.right = W; r.bottom = H; FillRect(bdc, &r, green); memset(low, 0, sizeof low);
-    for (p = 0; p < n_piles; p++) { Spot s; spot(p, &s); if (s.place != ROW || p == g_home) paint_pile(p, 0); }
-    show(0, 0, W, H); SetCursor(c);
+    RECT r; u8 p, k; HCURSOR c = SetCursor(LoadCursor(NULL, IDC_WAIT)); if (!board) return; r.left = r.top = 0; r.right = W; r.bottom = H; FillRect(bdc, &r, green); memset(low, 0, sizeof low);
+    whole = 1; for (k = 0; k < 2; k++) for (p = 0; p < n_piles; p++) { Spot s; spot(p, &s); if ((s.place != ROW || p == g_home) && k == (count[p] > hide[p] || s.place == ROW)) paint_pile(p, 0); }
+    whole = 0; show(0, 0, W, H); SetCursor(c);
 }
 static void caption(void)
 {
@@ -73,7 +92,7 @@ static void caption(void)
 static int resize(int w, int h)
 {
     HBITMAP b; if (w < 1 || h < 1) return 1; if (board) { SelectObject(bdc, none); DeleteObject(board); board = 0; }
-    b = CreateCompatibleBitmap(wdc, w, h); if (!b) return 0; SelectObject(bdc, b); board = b; W = w; H = h; SelectObject(cdc, none); pics_width(w >= n_cols * (FULL + 2) + 2 ? FULL : SLIM); return 1;
+    b = CreateCompatibleBitmap(wdc, w, h); if (!b) return 0; SelectObject(bdc, b); board = b; W = w; H = h; SelectObject(cdc, none); return 1;
 }
 
 /* ---- cards in the air ---- */
@@ -86,13 +105,13 @@ static void lift(u8 p, u8 i, u8 n)              /* n cards from i on; they stay 
 }
 static void lay(HDC dc, int x, int y)
 {
-    BitBlt(dc, x + 2, y, cw - 4, 1, sdc, 2, 0, SRCCOPY); BitBlt(dc, x + 1, y + 1, cw - 2, 1, sdc, 1, 1, SRCCOPY); BitBlt(dc, x, y + 2, cw, air_h - 4, sdc, 0, 2, SRCCOPY);
-    BitBlt(dc, x + 1, y + air_h - 2, cw - 2, 1, sdc, 1, air_h - 2, SRCCOPY); BitBlt(dc, x + 2, y + air_h - 1, cw - 4, 1, sdc, 2, air_h - 1, SRCCOPY);
+    BitBlt(dc, x + 2, y, CW - 4, 1, sdc, 2, 0, SRCCOPY); BitBlt(dc, x + 1, y + 1, CW - 2, 1, sdc, 1, 1, SRCCOPY); BitBlt(dc, x, y + 2, CW, air_h - 4, sdc, 0, 2, SRCCOPY);
+    BitBlt(dc, x + 1, y + air_h - 2, CW - 2, 1, sdc, 1, air_h - 2, SRCCOPY); BitBlt(dc, x + 2, y + air_h - 1, CW - 4, 1, sdc, 2, air_h - 1, SRCCOPY);
 }
 static void fly(int x, int y)                   /* from where they are to there, in one step */
 {
-    int l = min(x, air_x), t = min(y, air_y), r = max(x, air_x) + cw, b = max(y, air_y) + air_h;
-    if (r - l > MIX_W || b - t > MIX_H) { show(air_x, air_y, air_x + cw, air_y + air_h); l = x; t = y; r = x + cw; b = y + air_h; }
+    int l = min(x, air_x), t = min(y, air_y), r = max(x, air_x) + CW, b = max(y, air_y) + air_h;
+    if (r - l > MIX_W || b - t > MIX_H) { show(air_x, air_y, air_x + CW, air_y + air_h); l = x; t = y; r = x + CW; b = y + air_h; }
     air_x = x; air_y = y; if (l < 0) l = 0; if (t < 0) t = 0; if (r > W) r = W; if (b > H) b = H; if (l >= r || t >= b) return;
     BitBlt(mdc, 0, 0, r - l, b - t, bdc, l, t, SRCCOPY); lay(mdc, x - l, y - t); BitBlt(wdc, l, t, r - l, b - t, mdc, 0, 0, SRCCOPY);
 }
@@ -130,7 +149,7 @@ static void do_move(Move *m, u8 how, u8 flying) /* flying: they are in the air a
     if (!flying) lift(m->from, count[m->from] - m->n, m->n);
     apply(m, how); hide[m->from] = 0; hide[m->to] = m->n;
     paint_pile(m->from, 0); fly(air_x, air_y);  /* what they leave behind appears under them */
-    { Spot s; spot(m->from, &s); show(s.x, s.y, s.x + cw, air_y); show(s.x, air_y + air_h, s.x + cw, H); if (air_x > s.x) show(s.x, 0, min(air_x, s.x + cw), H); if (air_x < s.x) show(max(air_x + cw, s.x), 0, s.x + cw, H); }
+    { Spot s; spot(m->from, &s); show(s.x, s.y, s.x + CW, air_y); show(s.x, air_y + air_h, s.x + CW, H); if (air_x > s.x) show(s.x, 0, min(air_x, s.x + CW), H); if (air_x < s.x) show(max(air_x + CW, s.x), 0, s.x + CW, H); }
     where(m->to, count[m->to] - m->n, &x, &y); glide(x, y, how & AUTO); hide[m->to] = 0; paint_pile(m->to, 1);
 }
 static void stats(u8 won) { char b[10], c[10]; int n; wsprintf(b, "Won%d", level); wsprintf(c, "Row%d", level); if (won) put_ini(b, get_ini(b, 0) + 1); n = won ? get_ini(c, 0) + 1 : 0; put_ini(c, n); wsprintf(b, "Best%d", level); if (n > get_ini(b, 0)) put_ini(b, n); }
@@ -151,7 +170,7 @@ static void party(void)                         /* the cards jump off the table 
     u8 r, p; int x, y, vx, vy; u32 t = now(); HDC dc = GetDC(win);
     for (r = 13; r--; ) for (p = g_home; p < n_piles; p++) {
         u8 c = card[p][0]; Spot s; c = SUIT(c) * 13 + r; spot(p, &s); x = s.x; y = min(s.y, H - CH) * 8; vx = rand() % 7 + 2; if (rand() % 3 && x > W / 4) vx = -vx; vy = -(rand() % 90 + (s.y > H / 2 ? 40 : 0));
-        while (x > -cw && x < W) {
+        while (x > -CW && x < W) {
             draw(dc, x, y / 8, c, CH, 0); x += vx; y += vy; vy += 5; if (y > (H - CH) * 8) { y = (H - CH) * 8; vy = -(int)((long)vy * 27 / 32); if (vy > -12) vy = 0; }
             if (stopped()) goto end; pace(&t, 10);
         }
@@ -189,13 +208,13 @@ static void deal(void) { Move m; if (over || !count[10] || g_home != 11) return;
 static u8 held = NONE, held_i, dragging; static int grab_x, grab_y, down_x, down_y; static u8 peek;
 static u8 hit(int x, int y, u8 *i)              /* the pile there, and the card */
 {
-    u8 p; int cx, cy; Spot s;
+    u8 p, empty = NONE; int cx, cy; Spot s;
     for (p = n_piles; p--; ) {
         spot(p, &s);
-        if (s.place == PLAIN) { if (x < s.x || x >= s.x + cw || y < s.y) continue; for (*i = count[p]; (*i)--; ) { where(p, *i, &cx, &cy); if (y >= cy) { if (y < cy + CH) return p; break; } } if (!count[p] && y < s.y + CH) { *i = 0; return p; } }
-        else { cx = s.x; if (s.place == STACK && count[p]) cx += (count[p] - 1) / 10 * s.dx; if (x >= cx && x < s.x + cw && y >= s.y && y < s.y + CH) { *i = count[p] ? count[p] - 1 : 0; return p; } }
+        if (s.place == PLAIN) { if (x < s.x || x >= s.x + CW || y < s.y) continue; for (*i = count[p]; (*i)--; ) { where(p, *i, &cx, &cy); if (y >= cy) { if (y < cy + CH) return p; break; } } if (!count[p] && y < s.y + CH) empty = p; }
+        else { cx = s.x; if (s.place == STACK && count[p]) cx += (count[p] - 1) / 10 * s.dx; if (x >= cx && x < s.x + CW && y >= s.y && y < s.y + CH) { *i = count[p] ? count[p] - 1 : 0; return p; } }
     }
-    return NONE;
+    *i = 0; return empty;                       /* its neighbour may cover a part of it */
 }
 static void drop_all(void)                      /* back to where they were */
 {
@@ -232,7 +251,7 @@ static void release(void)
     }
     for (p = 0; p < n_piles; p++) if (g_drop(held, held_i, p)) {        /* where they cover most */
         spot(p, &s); n = count[p]; if (s.place == ROW) continue; if (n) where(p, n - 1, &x, &y); else { x = s.x; y = s.y; }
-        x = cw - abs(x - air_x); y = min(air_y + air_h, y + CH) - max(air_y, s.place == PLAIN ? s.y : y); if (x <= 0 || y <= 0) continue; a = (long)x * min(y, CH); if (a > most) { most = a; best = p; }
+        x = CW - abs(x - air_x); y = min(air_y + air_h, y + CH) - max(air_y, s.place == PLAIN ? s.y : y); if (x <= 0 || y <= 0) continue; a = (long)x * min(y, CH); if (a > most) { most = a; best = p; }
     }
     if (best == NONE) { drop_all(); return; }
     ReleaseCapture(); m.from = held; m.to = best; m.n = count[held] - held_i; held = NONE; dragging = 0; do_move(&m, 0, 1); settle();
@@ -275,12 +294,12 @@ BOOL FAR PASCAL __export backs(HWND w, UINT m, WPARAM p, LPARAM l)      /* the t
 {
     PAINTSTRUCT ps; u8 i; int x, y; RECT r, c; u8 was = back;
     switch (m) {
-    case WM_INITDIALOG: GetWindowRect(w, &r); GetClientRect(w, &c); x = 6 * (cw + 8) + 8 + (r.right - r.left) - c.right; y = 2 * (CH + 8) + 8 + (r.bottom - r.top) - c.bottom;
+    case WM_INITDIALOG: GetWindowRect(w, &r); GetClientRect(w, &c); x = 6 * (CW + 8) + 8 + (r.right - r.left) - c.right; y = 2 * (CH + 8) + 8 + (r.bottom - r.top) - c.bottom;
         SetWindowPos(w, NULL, max(0, (GetSystemMetrics(SM_CXSCREEN) - x) / 2), max(0, (GetSystemMetrics(SM_CYSCREEN) - y) / 2), x, y, SWP_NOZORDER); return TRUE;
     case WM_PAINT: BeginPaint(w, &ps);
-        for (i = 0; i < BACKS; i++) { x = 8 + i % 6 * (cw + 8); y = 8 + i / 6 * (CH + 8); if (i == was) { r.left = x - 4; r.top = y - 4; r.right = x + cw + 4; r.bottom = y + CH + 4; FillRect(ps.hdc, &r, GetStockObject(BLACK_BRUSH)); } back = i; draw(ps.hdc, x, y, DOWN, CH, 0); }
+        for (i = 0; i < BACKS; i++) { x = 8 + i % 6 * (CW + 8); y = 8 + i / 6 * (CH + 8); if (i == was) { r.left = x - 4; r.top = y - 4; r.right = x + CW + 4; r.bottom = y + CH + 4; FillRect(ps.hdc, &r, GetStockObject(BLACK_BRUSH)); } back = i; draw(ps.hdc, x, y, DOWN, CH, 0); }
         back = was; EndPaint(w, &ps); return TRUE;
-    case WM_LBUTTONDOWN: x = (int)LOWORD(l) - 8; y = (int)HIWORD(l) - 8; if (x >= 0 && y >= 0 && x % (cw + 8) < cw && y % (CH + 8) < CH && x / (cw + 8) < 6 && y / (CH + 8) < 2) EndDialog(w, 10 + x / (cw + 8) + y / (CH + 8) * 6); return TRUE;
+    case WM_LBUTTONDOWN: x = (int)LOWORD(l) - 8; y = (int)HIWORD(l) - 8; if (x >= 0 && y >= 0 && x % (CW + 8) < CW && y % (CH + 8) < CH && x / (CW + 8) < 6 && y / (CH + 8) < 2) EndDialog(w, 10 + x / (CW + 8) + y / (CH + 8) * 6); return TRUE;
     case WM_COMMAND: if (p == IDCANCEL) EndDialog(w, 0); return TRUE;
     }
     return FALSE;
@@ -329,7 +348,7 @@ LRESULT FAR PASCAL __export wndproc(HWND w, UINT m, WPARAM p, LPARAM l)
     case WM_CANCELMODE: drop_all(); if (peek) { peek = 0; show(0, 0, W, H); } break;
     case WM_TIMER: if (hinted) unmark(); return 0;
     case WM_SIZE: if (p != SIZE_MINIMIZED && wdc) { drop_all(); if (!resize(LOWORD(l), HIWORD(l))) { say(T_MEMORY, MB_OK | MB_ICONSTOP); DestroyWindow(w); return 0; } paint_all(); } return 0;
-    case WM_GETMINMAXINFO: ((MINMAXINFO FAR *)l)->ptMinTrackSize.x = n_cols * (SLIM + 1) + 12; ((MINMAXINFO FAR *)l)->ptMinTrackSize.y = 420; return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO FAR *)l)->ptMinTrackSize.x = min(n_cols * (CW + 2) + 12, 640); ((MINMAXINFO FAR *)l)->ptMinTrackSize.y = 420; return 0;
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: BeginPaint(w, &ps); if (board) { BitBlt(ps.hdc, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right - ps.rcPaint.left, ps.rcPaint.bottom - ps.rcPaint.top, bdc, ps.rcPaint.left, ps.rcPaint.top, SRCCOPY); if (dragging) fly(air_x, air_y); } EndPaint(w, &ps); return 0;
     case WM_ENDSESSION: if (p) save(); return 0;
@@ -352,12 +371,12 @@ int PASCAL WinMain(HINSTANCE h, HINSTANCE before, LPSTR line, int how)
     green = CreateSolidBrush(GREEN); dark = CreatePen(PS_SOLID, 1, RGB(0, 0, 0)); lit = CreatePen(PS_SOLID, 1, RGB(255, 255, 0));
     memset(&c, 0, sizeof c); c.style = CS_OWNDC | CS_DBLCLKS; c.hInstance = h; c.hIcon = LoadIcon(h, MAKEINTRESOURCE(1)); c.lpfnWndProc = wndproc; c.lpszClassName = name; c.hCursor = LoadCursor(NULL, IDC_ARROW); if (!RegisterClass(&c)) return 1;
     menu = LoadMenu(h, MAKEINTRESOURCE(lang)); accel = LoadAccelerators(h, MAKEINTRESOURCE(1));
-    x = min(n_cols * (FULL + 8) + 24, GetSystemMetrics(SM_CXSCREEN)); y = min(560, GetSystemMetrics(SM_CYSCREEN));
+    x = min(n_cols * (CW + 8) + 24, GetSystemMetrics(SM_CXSCREEN)); y = min(560, GetSystemMetrics(SM_CYSCREEN));
     win = CreateWindow(name, name, WS_OVERLAPPEDWINDOW, (GetSystemMetrics(SM_CXSCREEN) - x) / 2, 0, x, y, NULL, menu, h, NULL); if (!win) return 1;
     memset(mark, NONE, sizeof mark); srand((u16)now());
     if (!restore()) start(any(), l), counted = 0; checks();
     wdc = GetDC(win); bdc = CreateCompatibleDC(wdc); cdc = CreateCompatibleDC(wdc); sdc = CreateCompatibleDC(wdc); mdc = CreateCompatibleDC(wdc);
-    spr = CreateCompatibleBitmap(wdc, FULL, SPR_H); mix = CreateCompatibleBitmap(wdc, MIX_W, MIX_H);
+    spr = CreateCompatibleBitmap(wdc, CW, SPR_H); mix = CreateCompatibleBitmap(wdc, MIX_W, MIX_H);
     if (!bdc || !cdc || !sdc || !mdc || !spr || !mix) { say(T_MEMORY, MB_OK | MB_ICONSTOP); return 1; }
     none = SelectObject(sdc, spr); SelectObject(mdc, mix); caption();
     ShowWindow(win, how == SW_SHOWNORMAL && GetSystemMetrics(SM_CXSCREEN) <= 640 ? SW_SHOWMAXIMIZED : how);

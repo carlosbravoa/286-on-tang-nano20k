@@ -4,10 +4,8 @@
 #include <string.h>
 #include "table.h"
 #include "cards.h"
-#include "narrow.h"
 
 #define PICS 66
-int cw = FULL;
 static char path[144]; static u32 at[PICS]; static u16 size[PICS]; static HBITMAP pic[PICS];
 
 static int look(void)                   /* the table of the resources in the file */
@@ -40,17 +38,6 @@ int pics_open(HINSTANCE inst)
     n = GetSystemDirectory(path, 120); if (n && path[n - 1] != '\\') path[n++] = '\\'; strcpy(path + n, "SOL.EXE"); return look();
 }
 
-static HBITMAP slim(HDC dc, HBITMAP b, int id)  /* without 11 of its columns */
-{
-    HDC a = CreateCompatibleDC(dc), c = CreateCompatibleDC(dc); HBITMAP n = CreateCompatibleBitmap(dc, SLIM, CH); int x, from = 0, to = 0, k; u8 gone[FULL + 1];
-    if (a && c && n) {
-        HGDIOBJ oa = SelectObject(a, b), oc = SelectObject(c, n);
-        memset(gone, 0, sizeof gone); gone[35] = gone[FULL] = 1; for (k = 0; k < 5; k++) { x = out[id - 1][k]; gone[x] = gone[70 - x] = 1; }
-        for (x = 0; x <= FULL; x++) if (gone[x]) { if (x > from) { BitBlt(c, to, 0, x - from, CH, a, from, 0, SRCCOPY); to += x - from; } from = x + 1; }
-        SelectObject(a, oa); SelectObject(c, oc);
-    } else { if (n) DeleteObject(n); n = 0; }
-    if (a) DeleteDC(a); if (c) DeleteDC(c); DeleteObject(b); return n;
-}
 static HBITMAP load(int id)
 {
     HGLOBAL g; u8 FAR *p; HFILE f; HBITMAP b = 0; HDC dc, m; u16 n = 0, k;
@@ -58,8 +45,8 @@ static HBITMAP load(int id)
     if (f != HFILE_ERROR) { _llseek(f, at[id], 0); n = _lread(f, p, size[id]); _lclose(f); }
     dc = GetDC(NULL);
     if (n == size[id]) {
-        if (p[0] == 12) k = p[4] == FULL && p[6] == CH && p[10] <= 4 ? 12 + (3 << p[10]) : 0;
-        else k = p[0] == 40 && p[4] == FULL && p[8] == CH && p[14] <= 4 ? 40 + 4 * (p[32] ? p[32] : 1 << p[14]) : 0;
+        if (p[0] == 12) k = p[4] == CW && p[6] == CH && p[10] <= 4 ? 12 + (3 << p[10]) : 0;
+        else k = p[0] == 40 && p[4] == CW && p[8] == CH && p[14] <= 4 ? 40 + 4 * (p[32] ? p[32] : 1 << p[14]) : 0;
         if (k) b = CreateDIBitmap(dc, (BITMAPINFOHEADER FAR *)p, CBM_INIT, (char FAR *)p + k, (BITMAPINFO FAR *)p, DIB_RGB_COLORS);
     }
     GlobalUnlock(g); GlobalFree(g);
@@ -69,9 +56,7 @@ static HBITMAP load(int id)
         for (i = 0; i < 4; i++) PatBlt(m, i & 1 ? 69 : 1, i & 2 ? 94 : 1, 1, 1, BLACKNESS);
         SelectObject(m, o); DeleteDC(m);
     }
-    if (b && cw == SLIM) b = slim(dc, b, id);
     ReleaseDC(NULL, dc); return b;
 }
 int pic_in(HDC dc, int id) { if (!pic[id]) pic[id] = load(id); return pic[id] && SelectObject(dc, pic[id]); }
 void pics_close(void) { int i; for (i = 0; i < PICS; i++) if (pic[i]) { DeleteObject(pic[i]); pic[i] = 0; } }
-void pics_width(int w) { if (w != cw) { pics_close(); cw = w; } }
