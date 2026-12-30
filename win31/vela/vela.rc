@@ -30,6 +30,9 @@ BEGIN
     22, "No program is associated with %s."
     23, "%s cannot be started (error %d)."
     24, "Programs|*.exe;*.com;*.bat;*.pif|All files|*.*|"
+    25, "New Buttons and Icons"
+    26, "The buttons change when Windows starts again. Restart Windows now?"
+    27, "The buttons change the next time you start Windows."
 END
 
 STRINGTABLE
@@ -58,6 +61,9 @@ BEGIN
     522, "No hay ning\372n programa asociado a %s."
     523, "No se puede iniciar %s (error %d)."
     524, "Programas|*.exe;*.com;*.bat;*.pif|Todos|*.*|"
+    525, "Botones e iconos nuevos"
+    526, "Los botones cambian cuando Windows empieza de nuevo. \277Reiniciar Windows ahora?"
+    527, "Los botones cambian la pr\363xima vez que inicie Windows."
 END
 
 100 DIALOG 8, 130, 190, 62

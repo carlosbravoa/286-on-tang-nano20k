@@ -25,6 +25,9 @@
 #define S_NO_PROGRAM 22
 #define S_CANNOT 23
 #define S_FILTER 24
+#define S_LOOK 25
+#define S_LOOK_ASK 26
+#define S_LOOK_LATER 27
 #define D_RUN 100
 #define D_OFF 101
 #define ID_LINE 110
@@ -48,4 +51,5 @@
 #define ID_ENGLISH 214
 #define ID_SPANISH 215
 #define ID_QUIT 216
+#define ID_LOOK 217
 #define ID_WINDOW 220

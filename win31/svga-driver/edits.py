@@ -69,8 +69,77 @@ e.r(507,507,"""
         mov     es:[si].bmBits.sel,cx           ;fixup device pointer
 	mov	cx,__NEXTSEG
 	mov	es:[si].bmSegmentIndex,cx""",'bmBits.sel,cx')
-e.r(378,487,None,'cmp Profile_read,1','enable_read_profile_done:')
-e.r(80,133,None,'Profile_read','768').r(76,76,None,'dac_size').r(60,60,None,'GetPrivateProfileString')
+e.r(742,761,"""
+	cmp	dpi_size,96
+	jne	short GDR_Exit
+	cmp	vela_look,0			;the second set (look.py) has numbers + 4000
+	je	short GDR_Usual
+	cmp	seg_lpResType,0
+	jne	short GDR_Usual
+	mov	dx,4000
+	cmp	off_lpResType,14		;group of icons: those of messages
+	je	short GDR_Icon
+	cmp	off_lpResType,2 		;bitmap: all but the oldest
+	jne	short GDR_Usual
+	cmp	ax,32759			;check boxes
+	je	short GDR_MapIt
+	cmp	ax,32734
+	jb	short GDR_Usual
+	cmp	ax,32754
+	jbe	short GDR_MapIt
+	jmp	short GDR_Usual
+GDR_Icon:
+	cmp	ax,32513
+	jb	short GDR_Usual
+	cmp	ax,32516
+	jbe	short GDR_MapIt
+GDR_Usual:
+	mov	dx,2000
+	cmp	ax,OCR_ICOCUR			;above it, bitmaps
+	jg	short GDR_MapIt
+	cmp	ax,1
+	je	short GDR_MapIt
+	cmp	ax,3
+	jne	short GDR_Exit
+GDR_MapIt:
+        add     ax,dx""",'cmp dpi_size,96','add ax,dx')
+e.r(378,487,"""
+	cmp	look_read,0			;[286svga] look=vela in SYSTEM.INI, asked once
+	jne	look_done
+	inc	look_read
+	push	es
+	push	ds
+	lea	ax,look_section
+	push	ax
+	push	ds
+	lea	ax,look_key
+	push	ax
+	push	ds
+	lea	ax,look_none
+	push	ax
+	push	ds
+	lea	ax,look_value
+	push	ax
+	push	8
+	push	ds
+	lea	ax,aszSystemIni
+	push	ax
+	call	GetPrivateProfileString
+	pop	es
+	mov	ax,word ptr look_value
+	or	ax,2020h
+	cmp	ax,6576h			;"ve"
+	jne	look_done
+	inc	vela_look
+look_done:""",'cmp Profile_read,1','enable_read_profile_done:')
+e.r(80,133,"""
+aszSystemIni	db	"system.ini",0
+look_section	db	"286svga",0
+look_key	db	"look"
+look_none	db	0
+look_value	db	8 dup(0)
+look_read	db	0
+vela_look	db	0""",'Profile_read','768').r(76,76,None,'dac_size')
 e.done()
 
 F('3XSWITCH.ASM').r(161,162,None,'sub bx,bx','far_set_dacsize').r(123,123,None,'far_set_cursor_addr')\
@@ -456,6 +525,12 @@ for d,o in ('RES31',0),('RES96',2):
                  (45,'AppWorkspace','255,255,255'),(46,'HiliteBk','000,000,128'),(47,'HiliteText','255,255,255'):
         c.r(l+o,l+o,f'        RGB {v}     ;clr{n}',';clr'+n)
     c.done()
+
+# ---- the second set of pictures --------------------------------------------
+import subprocess
+subprocess.run([sys.executable,HERE+'/look.py',T+'/RESV'],check=True)
+q=T+'/RES31/DRV256.RC'; s=open(q,encoding='latin1',newline='').read(); k='#include "v731vga.rcv"'; assert s.count(k)==1
+open(q,'w',encoding='latin1',newline='').write(s.replace(k,open(T+'/RESV/LOOK.RC',newline='').read()+'\r\n'+k))
 
 # ---- link ------------------------------------------------------------------
 m=T+'/MAK/LNKCMD'; s=open(m,encoding='latin1',newline='').read()

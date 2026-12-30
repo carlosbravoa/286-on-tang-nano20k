@@ -1,6 +1,6 @@
 # Vela: a taskbar and a Start menu for Windows 3.1
 
-For Windows 3.1 in standard mode on a 286. It runs beside Program Manager and changes no file of Windows.
+For Windows 3.1 in standard mode on a 286. It runs beside Program Manager and changes no file of Windows, but for one line of `SYSTEM.INI` if the new buttons are turned on.
 
 **State:** the first step of a shell in the manner of Windows 95. Runs in an emulator, in a retail Windows 3.1 and in an early
 version (3.1.026), with the board's driver for 256 colours and with the VGA driver. Not tried on the board yet.
@@ -11,6 +11,9 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
   Maximised windows end above the taskbar; minimised ones are only in it. A program that takes the whole screen hides it.
 - **Shut Down:** exit Windows, restart it, or restart the computer. After a restart of Windows, Vela is there only if `WIN.INI` starts it.
 - **Right button on the clock** or on an empty place: cascade, tile, minimise all, English or Spanish, exit Vela.
+- **New Buttons and Icons**, in the same menu, if the display driver is the one of `../svga-driver`: other minimise, maximise and
+  restore buttons, arrows, check boxes and icons of messages. Windows loads them when it starts, so the change shows then, and it stays
+  when Vela is not running. The line `look=vela` in `[286svga]` of `SYSTEM.INI` is all it writes.
 
 ## Using it
 

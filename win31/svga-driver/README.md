@@ -22,6 +22,7 @@ of changes (a few single instructions in it repeat the original's), and needs yo
 | `src/btext.asm` | text, four points at a time |
 | `src/bcursor.asm` | the mouse pointer, drawn by software |
 | `edits.py` | the changes to the original, by line number |
+| `look.py` | draws the second set of buttons and icons |
 | `build.py` | copies the original, changes the copy, builds it with the tools of its time in DOSBox |
 | `setdrv.asm`, `SVGA.BAT`, `VGA.BAT` | turn the driver on and off, from DOS |
 
@@ -49,6 +50,15 @@ the "grabber" for DOS programs, stay those of VGA.
 The picture is seen as a *huge bitmap* of Windows: 307,200 bytes from physical 7B0000h in five segments of
 102 lines (65,280 bytes), so that no line is split. The original's code for bitmaps in memory draws on it, and the
 code for the banks of a card is gone. Colours are Windows' 20 fixed ones and 236 for programs (palettes work).
+
+Windows takes its buttons, arrows, check boxes and the icons of messages from the display driver, and asks it first which
+number to load (`GetDriverResourceID`). The driver has a second set of them, drawn by `look.py`, for
+[Vela](../vela/README.md); it is used only with
+
+    [286svga]
+    look=vela
+
+in `SYSTEM.INI`, read when Windows starts. Without that nothing changes. Sizes are the same in both sets.
 
 Some bugs of the original showed in the tests and are corrected in the copy: text that crossed a segment had its colours
 translated twice, lines lost points at the end of a segment, two entries of the colour table of a

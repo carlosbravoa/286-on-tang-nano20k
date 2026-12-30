@@ -165,6 +165,11 @@ class CPU:
     def i_KERNEL_189(s, n=6): assert s.arg(0) == 0xFFFF and s.arg(1) == 0; return 0
     def i_KERNEL_47(s, n=4): return 0x0777                  # GetModuleHandle
     def i_KERNEL_50(s, n=6): s.log.append(('getproc', s.arg(0), s.arg(1))); o = s.stubfor('X', 'proc%d' % s.arg(0)); s.p(dx=o[0]); return o[1]
+    look = b''                                              # what SYSTEM.INI says of look= in [286svga]
+    def i_KERNEL_128(s, n=22):                              # GetPrivateProfileString(section, key, default, buffer, size, file)
+        t = lambda i: s.read(s.arg(i + 1), s.arg(i), 16).split(b'\0')[0]
+        assert (t(9), t(7), t(5), t(0)) == (b'286svga', b'look', b'', b'system.ini') and s.arg(2) == 8
+        s.write(s.arg(4), s.arg(3), s.look[:7] + b'\0'); return len(s.look[:7])
     def i_X_proc275(s, n=0): s.repaints += 1
     def i_KEYBOARD_100(s, n=2): return 1
     # ---- the picture

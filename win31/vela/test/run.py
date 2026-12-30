@@ -44,8 +44,11 @@ def shut(s, v, *keys):                          # and Windows comes back by itse
 def restart(s, v): shut(s, v, 'down')
 def reboot(s, v): shut(s, v, 'down', 'down')
 def dos(s, v): start(v, 'command.com'); s(2); v.type('exit'); v.key('ret'); s(2.5); v.key('ctrl-esc'); s(.8)
+def look(s, v):                                 # buttons, arrows, boxes, icons of messages; then the switch of the taskbar's menu
+    start(v, 'winfile'); s(1); start(v, 'notepad'); v.type('abc'); v.key('home', 'alt-s'); time.sleep(.4); v.key('f'); s(.8); v.key('esc', 'esc', 'alt-f4'); s(1); v.key('esc'); time.sleep(.4)
+    v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1); bar(v); s(.4); v.key('up', 'up', 'ret'); s(1.2); v.key('ret'); s(2.5); s(4)
 
-tests = dict(menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos)
+tests = dict(menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name)
     try:

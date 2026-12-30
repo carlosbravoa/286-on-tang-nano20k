@@ -256,6 +256,16 @@ BOOL CALLBACK __export OffProc(HWND d, UINT msg, WPARAM w, LPARAM l)
 }
 static int dialog(int id, DLGPROC f) { FARPROC p = MakeProcInstance((FARPROC)f, inst); int r = DialogBox(inst, MAKEINTRESOURCE(lang + id), bar, (DLGPROC)p); FreeProcInstance(p); return r; }
 
+/* ---- the look: our display driver has a second set of buttons and icons, and Windows takes them from it when it starts ---- */
+static int has_look(void) { HMODULE d = GetModuleHandle("DISPLAY"); return d && FindResource(d, MAKEINTRESOURCE(36754U), RT_BITMAP) != 0; }
+static int look_on(void) { char b[8]; GetPrivateProfileString("286svga", "look", "", b, sizeof b, "SYSTEM.INI"); return (b[0] | 32) == 'v' && (b[1] | 32) == 'e'; }
+static void switch_look(void)
+{
+    WritePrivateProfileString("286svga", "look", look_on() ? NULL : (LPSTR)"vela", "SYSTEM.INI");
+    if (!get_place) MessageBox(bar, text(S_LOOK_LATER), "Vela", MB_OK | MB_ICONINFORMATION);        /* an early 3.1 cannot restart */
+    else if (MessageBox(bar, text(S_LOOK_ASK), "Vela", MB_YESNO | MB_ICONQUESTION) == IDYES) ExitWindows(EW_RESTARTWINDOWS, 0);
+}
+
 /* ---- the menus ---- */
 static HWND about;                              /* the window whose menu is open */
 void fill_menu(Menu *m, int id)
@@ -272,6 +282,7 @@ void fill_menu(Menu *m, int id)
     case ID_BAR:
         menu_add(m, text(S_CASCADE), -1, ID_CASCADE, 0); menu_add(m, text(S_TILE), -1, ID_TILE, 0); menu_add(m, text(S_ALL_DOWN), -1, ID_ALL_DOWN, 0); menu_add(m, "", -1, 0, M_LINE);
         menu_add(m, "English", -1, ID_ENGLISH, lang == ENGLISH ? M_MARK : 0); menu_add(m, "Espa\361ol", -1, ID_SPANISH, lang == SPANISH ? M_MARK : 0); menu_add(m, "", -1, 0, M_LINE);
+        if (has_look()) { menu_add(m, text(S_LOOK), -1, ID_LOOK, look_on() ? M_MARK : 0); menu_add(m, "", -1, 0, M_LINE); }
         menu_add(m, text(S_QUIT), -1, ID_QUIT, 0); break;
     case ID_WINDOW:
         s = GetWindowLong(about, GWL_STYLE);
@@ -301,6 +312,7 @@ static void command(int id)
     case ID_ALL_DOWN: for (i = 0; i < nwin; i++) if (!IsIconic(win[i].h) && GetWindowLong(win[i].h, GWL_STYLE) & WS_MINIMIZEBOX && IsWindowEnabled(win[i].h)) PostMessage(win[i].h, WM_SYSCOMMAND, SC_MINIMIZE, 0); break;
     case ID_ENGLISH: set_lang(ENGLISH); break;
     case ID_SPANISH: set_lang(SPANISH); break;
+    case ID_LOOK: switch_look(); break;
     case ID_QUIT: DestroyWindow(bar); break;
     }
 }
