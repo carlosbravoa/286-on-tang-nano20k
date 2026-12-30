@@ -1,7 +1,7 @@
 # The SVGA mode, for whoever writes a display driver
 
 What the video hardware of this machine offers in 640x480 with 256 colours, and what it leaves to the driver. It
-describes version 1.0 (BIOS v1.0). It says nothing about any operating system. Numbers ending in h are hexadecimal.
+describes versions 1.0 and 1.1 (BIOS v1.0, v1.1). It says nothing about any operating system. Numbers ending in h are hexadecimal.
 
 Sources, if something here is not clear: `rtl/pc286_core.sv` (ports, memory map), `rtl/video.sv` (picture, palette),
 `bios/video.asm` (from the line "VESA" on). A working example: `tests/svgacard.asm`.
