@@ -25,7 +25,8 @@ foreach f [lsort [glob "$spk/rtl/*.sv"]] {
     add_file $f
 }
 if {!$full} { foreach f $stand_in { add_file "$root/rtl/cpu_trim/$f" } }
-foreach f [lsort [glob "$root/rtl/jtopl/*.v"]] { add_file $f }
+add_file "$root/rtl/opl2/opl2_pkg.sv"
+foreach f [lsort [glob "$root/rtl/opl2/*.sv"]] { if {![string match *_pkg.sv $f]} { add_file $f } }
 foreach f {pic8259 pit8254 kbd8042 kbd_ch9350 spi_port adlib sblaster ega_planes pc286_core video sdram_bridge uart_tx_fifo monitor pc286_system} {
     add_file "$root/rtl/$f.sv"
 }
