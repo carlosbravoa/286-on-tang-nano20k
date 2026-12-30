@@ -2,8 +2,13 @@
    Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later
 
    One bitmap for all of them, and one for their masks: the memory of GDI for objects is 64 KB for all programs. */
+#ifdef FILES
+#include "files/files.h"
+#include "fileart.h"
+#else
 #include "vela.h"
 #include "art.h"
+#endif
 #include <stdlib.h>
 #define CLEAR 16
 
@@ -101,6 +106,12 @@ void icon_draw(HDC dc, int slot, int x, int y)
     COLORREF t = SetTextColor(dc, 0), b = SetBkColor(dc, 0xFFFFFFL);
     BitBlt(dc, x, y, 16, 16, mono, 0, slot * 16, SRCAND); BitBlt(dc, x, y, 16, 16, mem, 0, slot * 16, SRCPAINT);
     SetTextColor(dc, t); SetBkColor(dc, b);
+}
+
+void icon_grey(HDC dc, int slot, int x, int y)          /* what cannot be done now: only its shape, on light grey */
+{
+    COLORREF t = SetTextColor(dc, RGB(128, 128, 128)), b = SetBkColor(dc, RGB(192, 192, 192));
+    BitBlt(dc, x, y, 16, 16, mono, 0, slot * 16, SRCCOPY); SetTextColor(dc, t); SetBkColor(dc, b);
 }
 
 BOOL icons_open(void)

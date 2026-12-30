@@ -6,6 +6,9 @@ VELA ICON "vela.ico"
 COMPUTER ICON "computer.ico"
 DOSPROG ICON "dosprog.ico"
 PAGE ICON "page.ico"
+FOLDER ICON "f_folder.ico"
+BIN ICON "f_bin.ico"
+BINFULL ICON "f_binfull.ico"
 
 STRINGTABLE
 BEGIN
@@ -47,6 +50,8 @@ BEGIN
     36, "Remove %s from the desktop? The program or document itself stays where it is."
     37, "Remove %d icons from the desktop? The programs and documents themselves stay where they are."
     38, "Icons|*.ico;*.exe;*.dll|All files|*.*|"
+    39, "Recycle Bin"
+    40, "Empty Recycle Bin"
 END
 
 STRINGTABLE
@@ -89,6 +94,8 @@ BEGIN
     536, "\277Quitar %s del escritorio? El programa o documento sigue en su sitio."
     537, "\277Quitar %d iconos del escritorio? Los programas y documentos siguen en su sitio."
     538, "Iconos|*.ico;*.exe;*.dll|Todos|*.*|"
+    539, "Papelera"
+    540, "Vaciar papelera"
 END
 
 100 DIALOG 8, 130, 190, 62

@@ -39,6 +39,8 @@
 #define S_REMOVE_ONE 36
 #define S_REMOVE_MANY 37
 #define S_FILTER_ICON 38
+#define S_BIN 39
+#define S_EMPTY_BIN 40
 #define D_RUN 100
 #define D_OFF 101
 #define D_ITEM 102
@@ -83,3 +85,5 @@
 #define ID_BACKGROUND 234
 #define ID_REMOVE 235
 #define ID_PROPERTIES 236
+#define ID_EMPTY_BIN 237
+#define ID_FIXED 238

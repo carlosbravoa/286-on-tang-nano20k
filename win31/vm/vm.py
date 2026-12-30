@@ -9,11 +9,12 @@ import os, socket, subprocess, tempfile, time
 KEYS = {' ': 'spc', '\n': 'ret', '.': 'dot', '\\': 'backslash', ':': 'shift-semicolon', '/': 'slash', '-': 'minus', '*': 'shift-8'}   # of a US keyboard
 
 class VM:
-    def __init__(s, img, mem=7, icount=None, bios='/usr/share/seabios/bios-256k.bin'):
+    def __init__(s, img, mem=7, icount=None, floppy=None, bios='/usr/share/seabios/bios-256k.bin'):
         s.dir = tempfile.mkdtemp(); mon = s.dir + '/mon'
         cmd = ['qemu-system-i386', '-display', 'none', '-machine', 'pc', '-cpu', '486', '-m', str(mem), '-bios', bios, '-vga', 'none', '-device', 'VGA,vgamem_mb=1',
                '-drive', f'file={img},format=raw,if=ide', '-monitor', f'unix:{mon},server=on,wait=off', '-net', 'none']
         if icount: cmd += ['-icount', icount]
+        if floppy: cmd += ['-drive', f'file={floppy},format=raw,if=floppy']
         s.p = subprocess.Popen(cmd, stdout=open(s.dir + '/log', 'w'), stderr=subprocess.STDOUT)
         for _ in range(50):
             time.sleep(.1)

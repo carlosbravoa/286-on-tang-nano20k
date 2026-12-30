@@ -1,0 +1,536 @@
+/* files.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "res.h"
+
+FOLDER ICON "f_folder.ico"
+FILE ICON "f_file.ico"
+PROGRAM ICON "f_program.ico"
+DOSPROG ICON "f_dosprog.ico"
+TEXT ICON "f_text.ico"
+DOC ICON "f_doc.ico"
+PICTURE ICON "f_picture.ico"
+SOUND ICON "f_sound.ico"
+HELP ICON "f_help.ico"
+FONT ICON "f_font.ico"
+SETTINGS ICON "f_settings.ico"
+SYSTEM ICON "f_system.ico"
+ARCHIVE ICON "f_archive.ico"
+FLOPPY ICON "f_floppy.ico"
+DISK ICON "f_disk.ico"
+CD ICON "f_cd.ico"
+NET ICON "f_net.ico"
+COMPUTER ICON "f_computer.ico"
+BIN ICON "f_bin.ico"
+BINFULL ICON "f_binfull.ico"
+MOVE CURSOR "f_move.cur"
+COPY CURSOR "f_copy.cur"
+NO CURSOR "f_no.cur"
+
+STRINGTABLE
+BEGIN
+    1, "Computer"
+    2, "Recycle Bin"
+    3, "Floppy"
+    4, "Disk"
+    5, "CD-ROM"
+    6, "Network"
+    7, "Files"
+    10, "Name"
+    11, "Size"
+    12, "Type"
+    13, "Modified"
+    14, "Original Place"
+    15, "Deleted"
+    16, "Size"
+    17, "Free"
+    20, "File"
+    21, "Folder"
+    22, "Program"
+    23, "DOS program"
+    24, "Text"
+    25, "Document"
+    26, "Picture"
+    27, "Sound"
+    28, "Help"
+    29, "Font"
+    30, "Settings"
+    31, "System file"
+    32, "Archive"
+    33, "Floppy drive"
+    34, "Hard disk"
+    35, "CD-ROM drive"
+    36, "Network drive"
+    37, "Computer"
+    38, "Recycle Bin"
+    39, "Recycle Bin"
+    40, "%s file"
+    41, "%d objects"
+    42, "%d object"
+    43, "Selected: %d"
+    44, "Free: %s"
+    50, "There is no disk in drive %s, or it cannot be read."
+    51, "%s was not found."
+    52, "There is not enough memory."
+    53, "No program is associated with %s."
+    54, "%s cannot be started (error %d)."
+    55, "The disk is full."
+    56, "The disk is write-protected."
+    57, "DOS does not allow it with %s. It may be in use or protected."
+    58, "There is already something with the name %s."
+    59, "A folder cannot be put into itself."
+    60, "The path of %s would be too long for DOS (66 letters)."
+    61, "Windows is using %s now. Close the program first."
+    62, "%s cannot be a name. DOS takes up to 8 letters or digits, and after a point up to 3 more, without spaces."
+    63, "DOS reports error %d with %s."
+    64, "The Recycle Bin of this disk takes no more. Empty it first."
+    65, "%s is already there:\n%s\n\nReplace it with this one?\n%s"
+    66, "%s is a read-only or system file.\n\nMove or delete it anyway?"
+    67, "Send %s to the Recycle Bin?"
+    68, "Send these %d items to the Recycle Bin?"
+    69, "Delete %s for good? It cannot be brought back."
+    70, "Delete these %d items for good? They cannot be brought back."
+    71, "Delete everything in the Recycle Bin for good?"
+    72, "Copying"
+    73, "Moving"
+    74, "Deleting"
+    75, "NEW"
+    76, "%d items"
+    77, "Files: %lu, folders: %lu"
+    78, "Place"
+    79, "Used"
+    80, "Capacity"
+    81, " bytes"
+    82, "Contains"
+    90, "Up one level"
+    91, "Cut"
+    92, "Copy"
+    93, "Paste"
+    94, "Delete"
+    95, "Properties"
+    96, "Large icons"
+    97, "List"
+    98, "Details"
+END
+
+STRINGTABLE
+BEGIN
+    501, "Equipo"
+    502, "Papelera"
+    503, "Disquete"
+    504, "Disco"
+    505, "CD-ROM"
+    506, "Red"
+    507, "Archivos"
+    510, "Nombre"
+    511, "Tama\361o"
+    512, "Tipo"
+    513, "Modificado"
+    514, "Lugar original"
+    515, "Eliminado"
+    516, "Tama\361o"
+    517, "Libre"
+    520, "Archivo"
+    521, "Carpeta"
+    522, "Programa"
+    523, "Programa DOS"
+    524, "Texto"
+    525, "Documento"
+    526, "Imagen"
+    527, "Sonido"
+    528, "Ayuda"
+    529, "Fuente"
+    530, "Configuraci\363n"
+    531, "De sistema"
+    532, "Comprimido"
+    533, "Disquetera"
+    534, "Disco duro"
+    535, "Unidad de CD"
+    536, "Unidad de red"
+    537, "Equipo"
+    538, "Papelera"
+    539, "Papelera"
+    540, "Archivo %s"
+    541, "%d objetos"
+    542, "%d objeto"
+    543, "Seleccionados: %d"
+    544, "Libre: %s"
+    550, "No hay disco en la unidad %s, o no se puede leer."
+    551, "No se encuentra %s."
+    552, "No hay suficiente memoria."
+    553, "No hay ning\372n programa asociado a %s."
+    554, "No se puede iniciar %s (error %d)."
+    555, "El disco est\341 lleno."
+    556, "El disco est\341 protegido contra escritura."
+    557, "DOS no lo permite con %s. Puede estar en uso o protegido."
+    558, "Ya hay algo con el nombre %s."
+    559, "Una carpeta no puede ponerse dentro de s\355 misma."
+    560, "La ruta de %s ser\355a demasiado larga para DOS (66 letras)."
+    561, "Windows est\341 usando %s. Cierre antes el programa."
+    562, "%s no puede ser un nombre. DOS admite hasta 8 letras o cifras y, tras un punto, hasta 3 m\341s, sin espacios."
+    563, "DOS da el error %d con %s."
+    564, "La Papelera de este disco no admite m\341s. Vac\355ela primero."
+    565, "%s ya est\341 ah\355:\n%s\n\n\277Reemplazarlo por este?\n%s"
+    566, "%s es un archivo de s\363lo lectura o de sistema.\n\n\277Moverlo o eliminarlo de todos modos?"
+    567, "\277Enviar %s a la Papelera?"
+    568, "\277Enviar estos %d elementos a la Papelera?"
+    569, "\277Eliminar %s para siempre? No se podr\341 recuperar."
+    570, "\277Eliminar estos %d elementos para siempre? No se podr\341n recuperar."
+    571, "\277Eliminar para siempre todo lo que hay en la Papelera?"
+    572, "Copiando"
+    573, "Moviendo"
+    574, "Eliminando"
+    575, "NUEVA"
+    576, "%d elementos"
+    577, "Archivos: %lu, carpetas: %lu"
+    578, "Lugar"
+    579, "Usado"
+    580, "Capacidad"
+    581, " bytes"
+    582, "Contiene"
+    590, "Subir un nivel"
+    591, "Cortar"
+    592, "Copiar"
+    593, "Pegar"
+    594, "Eliminar"
+    595, "Propiedades"
+    596, "Iconos grandes"
+    597, "Lista"
+    598, "Detalles"
+END
+
+1 MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open\tEnter", ID_OPEN
+        MENUITEM "Open in New &Window", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "New &Folder", ID_FOLDER
+        MENUITEM SEPARATOR
+        MENUITEM "&Delete\tDel", ID_DELETE
+        MENUITEM "Rena&me\tF2", ID_RENAME
+        MENUITEM "P&roperties\tAlt+Enter", ID_PROPS
+        MENUITEM SEPARATOR
+        MENUITEM "Res&tore", ID_RESTORE
+        MENUITEM "Empty Recycle &Bin", ID_EMPTY
+        MENUITEM SEPARATOR
+        MENUITEM "&Close\tAlt+F4", ID_CLOSE
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "Cu&t\tCtrl+X", ID_CUT
+        MENUITEM "&Copy\tCtrl+C", ID_COPY
+        MENUITEM "&Paste\tCtrl+V", ID_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "Select &All\tCtrl+A", ID_SELECT
+        MENUITEM "&Invert Selection", ID_INVERT
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "Folder &Tree", ID_TREE
+        MENUITEM SEPARATOR
+        MENUITEM "Lar&ge Icons", ID_ICONS
+        MENUITEM "&List", ID_LIST
+        MENUITEM "&Details", ID_DETAILS
+        MENUITEM SEPARATOR
+        MENUITEM "By &Name", ID_BY_NAME
+        MENUITEM "By &Size", ID_BY_SIZE
+        MENUITEM "By T&ype", ID_BY_TYPE
+        MENUITEM "By D&ate", ID_BY_DATE
+        MENUITEM SEPARATOR
+        MENUITEM "&Hidden Files", ID_HIDDEN
+        MENUITEM "&Up One Level\tBackspace", ID_UP
+        MENUITEM "&Refresh\tF5", ID_REFRESH
+    END
+END
+
+2 MENU
+BEGIN
+    POPUP "x"
+    BEGIN
+        MENUITEM "Lar&ge Icons", ID_ICONS
+        MENUITEM "&List", ID_LIST
+        MENUITEM "&Details", ID_DETAILS
+        MENUITEM SEPARATOR
+        MENUITEM "&Paste", ID_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "New &Folder", ID_FOLDER
+        MENUITEM "&Refresh", ID_REFRESH
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "&Open", ID_OPEN
+        MENUITEM "Open in New &Window", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t", ID_CUT
+        MENUITEM "&Copy", ID_COPY
+        MENUITEM SEPARATOR
+        MENUITEM "&Delete", ID_DELETE
+        MENUITEM "Rena&me", ID_RENAME
+        MENUITEM SEPARATOR
+        MENUITEM "P&roperties", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "Open in New &Window", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t", ID_CUT
+        MENUITEM "&Copy", ID_COPY
+        MENUITEM "&Paste", ID_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "New &Folder", ID_FOLDER
+        MENUITEM SEPARATOR
+        MENUITEM "&Delete", ID_DELETE
+        MENUITEM "Rena&me", ID_RENAME
+        MENUITEM SEPARATOR
+        MENUITEM "P&roperties", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "Res&tore", ID_RESTORE
+        MENUITEM SEPARATOR
+        MENUITEM "&Delete", ID_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "P&roperties", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "Empty Recycle &Bin", ID_EMPTY
+        MENUITEM SEPARATOR
+        MENUITEM "P&roperties", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "&Open", ID_OPEN
+        MENUITEM "Open in New &Window", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "P&roperties", ID_PROPS
+    END
+END
+
+501 MENU
+BEGIN
+    POPUP "&Archivo"
+    BEGIN
+        MENUITEM "&Abrir\tIntro", ID_OPEN
+        MENUITEM "Abrir en otra &ventana", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "Nueva &carpeta", ID_FOLDER
+        MENUITEM SEPARATOR
+        MENUITEM "&Eliminar\tSupr", ID_DELETE
+        MENUITEM "Cambiar no&mbre\tF2", ID_RENAME
+        MENUITEM "&Propiedades\tAlt+Intro", ID_PROPS
+        MENUITEM SEPARATOR
+        MENUITEM "&Restaurar", ID_RESTORE
+        MENUITEM "Vaciar pape&lera", ID_EMPTY
+        MENUITEM SEPARATOR
+        MENUITEM "Ce&rrar\tAlt+F4", ID_CLOSE
+    END
+    POPUP "&Edici\363n"
+    BEGIN
+        MENUITEM "Cor&tar\tCtrl+X", ID_CUT
+        MENUITEM "&Copiar\tCtrl+C", ID_COPY
+        MENUITEM "&Pegar\tCtrl+V", ID_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "Seleccionar t&odo\tCtrl+A", ID_SELECT
+        MENUITEM "&Invertir selecci\363n", ID_INVERT
+    END
+    POPUP "&Ver"
+    BEGIN
+        MENUITEM "\301rbol de &carpetas", ID_TREE
+        MENUITEM SEPARATOR
+        MENUITEM "Iconos &grandes", ID_ICONS
+        MENUITEM "&Lista", ID_LIST
+        MENUITEM "&Detalles", ID_DETAILS
+        MENUITEM SEPARATOR
+        MENUITEM "Por &nombre", ID_BY_NAME
+        MENUITEM "Por &tama\361o", ID_BY_SIZE
+        MENUITEM "Por t&ipo", ID_BY_TYPE
+        MENUITEM "Por &fecha", ID_BY_DATE
+        MENUITEM SEPARATOR
+        MENUITEM "Archivos &ocultos", ID_HIDDEN
+        MENUITEM "&Subir un nivel\tRetroceso", ID_UP
+        MENUITEM "Act&ualizar\tF5", ID_REFRESH
+    END
+END
+
+502 MENU
+BEGIN
+    POPUP "x"
+    BEGIN
+        MENUITEM "Iconos &grandes", ID_ICONS
+        MENUITEM "&Lista", ID_LIST
+        MENUITEM "&Detalles", ID_DETAILS
+        MENUITEM SEPARATOR
+        MENUITEM "&Pegar", ID_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "Nueva &carpeta", ID_FOLDER
+        MENUITEM "Act&ualizar", ID_REFRESH
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "&Abrir", ID_OPEN
+        MENUITEM "Abrir en otra &ventana", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "Cor&tar", ID_CUT
+        MENUITEM "&Copiar", ID_COPY
+        MENUITEM SEPARATOR
+        MENUITEM "&Eliminar", ID_DELETE
+        MENUITEM "Cambiar no&mbre", ID_RENAME
+        MENUITEM SEPARATOR
+        MENUITEM "&Propiedades", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "Abrir en otra &ventana", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "Cor&tar", ID_CUT
+        MENUITEM "&Copiar", ID_COPY
+        MENUITEM "&Pegar", ID_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "Nueva &carpeta", ID_FOLDER
+        MENUITEM SEPARATOR
+        MENUITEM "&Eliminar", ID_DELETE
+        MENUITEM "Cambiar no&mbre", ID_RENAME
+        MENUITEM SEPARATOR
+        MENUITEM "&Propiedades", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "&Restaurar", ID_RESTORE
+        MENUITEM SEPARATOR
+        MENUITEM "&Eliminar", ID_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "&Propiedades", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "Vaciar pape&lera", ID_EMPTY
+        MENUITEM SEPARATOR
+        MENUITEM "&Propiedades", ID_PROPS
+    END
+    POPUP "x"
+    BEGIN
+        MENUITEM "&Abrir", ID_OPEN
+        MENUITEM "Abrir en otra &ventana", ID_WINDOW
+        MENUITEM SEPARATOR
+        MENUITEM "&Propiedades", ID_PROPS
+    END
+END
+
+KEYS ACCELERATORS
+BEGIN
+    VK_F2, ID_RENAME, VIRTKEY
+    VK_F4, ID_ADDRESS, VIRTKEY
+    VK_F5, ID_REFRESH, VIRTKEY
+    VK_F6, ID_NEXT_PANE, VIRTKEY
+    VK_TAB, ID_NEXT_PANE, VIRTKEY
+    VK_DELETE, ID_DELETE, VIRTKEY
+    VK_DELETE, ID_ERASE, VIRTKEY, SHIFT
+    VK_RETURN, ID_PROPS, VIRTKEY, ALT
+    "X", ID_CUT, VIRTKEY, CONTROL
+    "C", ID_COPY, VIRTKEY, CONTROL
+    "V", ID_PASTE, VIRTKEY, CONTROL
+    "A", ID_SELECT, VIRTKEY, CONTROL
+    VK_INSERT, ID_COPY, VIRTKEY, CONTROL
+    VK_INSERT, ID_PASTE, VIRTKEY, SHIFT
+END
+
+100 DIALOG 40, 60, 212, 84
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Question"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", ID_WHAT, 10, 8, 192, 50, SS_NOPREFIX
+    DEFPUSHBUTTON "&Yes", IDYES, 8, 64, 44, 14
+    PUSHBUTTON "Yes to &All", ID_ALL, 58, 64, 52, 14
+    PUSHBUTTON "&No", IDNO, 116, 64, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 162, 64, 42, 14
+END
+
+101 DIALOG 40, 60, 200, 58
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", ID_WHAT, 8, 7, 184, 9, SS_NOPREFIX
+    LTEXT "", ID_BAR, 8, 21, 184, 9
+    PUSHBUTTON "Cancel", IDCANCEL, 78, 38, 44, 14
+END
+
+102 DIALOG 40, 40, 206, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Properties"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", ID_PIC, 10, 8, 16, 16, NOT WS_VISIBLE
+    LTEXT "", ID_WHAT, 36, 13, 160, 9, SS_NOPREFIX
+    LTEXT "", 130, 10, 32, 54, 9
+    LTEXT "", 140, 66, 32, 136, 9, SS_NOPREFIX
+    LTEXT "", 131, 10, 44, 54, 9
+    LTEXT "", 141, 66, 44, 136, 9, SS_NOPREFIX
+    LTEXT "", 132, 10, 56, 54, 9
+    LTEXT "", 142, 66, 56, 136, 9, SS_NOPREFIX
+    LTEXT "", 133, 10, 68, 54, 9
+    LTEXT "", 143, 66, 68, 136, 9, SS_NOPREFIX
+    LTEXT "", 134, 10, 80, 54, 9
+    LTEXT "", 144, 66, 80, 136, 9, SS_NOPREFIX
+    LTEXT "", 135, 10, 92, 54, 9
+    LTEXT "", 145, 66, 92, 136, 9, SS_NOPREFIX
+    LTEXT "", ID_BAR, 10, 106, 186, 10, NOT WS_VISIBLE
+    CONTROL "&Read-only", ID_RO, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 104, 62, 11
+    CONTROL "&Hidden", ID_HID, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 74, 104, 40, 11
+    CONTROL "&Archive", ID_ARC, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 116, 104, 42, 11
+    CONTROL "&System", ID_SYS, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 160, 104, 42, 11
+    DEFPUSHBUTTON "OK", IDOK, 102, 130, 44, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 152, 130, 44, 14
+END
+
+600 DIALOG 40, 60, 212, 84
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Pregunta"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", ID_WHAT, 10, 8, 192, 50, SS_NOPREFIX
+    DEFPUSHBUTTON "&S\355", IDYES, 8, 64, 44, 14
+    PUSHBUTTON "S\355 a &todo", ID_ALL, 58, 64, 52, 14
+    PUSHBUTTON "&No", IDNO, 116, 64, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 162, 64, 42, 14
+END
+
+601 DIALOG 40, 60, 200, 58
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", ID_WHAT, 8, 7, 184, 9, SS_NOPREFIX
+    LTEXT "", ID_BAR, 8, 21, 184, 9
+    PUSHBUTTON "Cancelar", IDCANCEL, 78, 38, 44, 14
+END
+
+602 DIALOG 40, 40, 206, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Propiedades"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", ID_PIC, 10, 8, 16, 16, NOT WS_VISIBLE
+    LTEXT "", ID_WHAT, 36, 13, 160, 9, SS_NOPREFIX
+    LTEXT "", 130, 10, 32, 54, 9
+    LTEXT "", 140, 66, 32, 136, 9, SS_NOPREFIX
+    LTEXT "", 131, 10, 44, 54, 9
+    LTEXT "", 141, 66, 44, 136, 9, SS_NOPREFIX
+    LTEXT "", 132, 10, 56, 54, 9
+    LTEXT "", 142, 66, 56, 136, 9, SS_NOPREFIX
+    LTEXT "", 133, 10, 68, 54, 9
+    LTEXT "", 143, 66, 68, 136, 9, SS_NOPREFIX
+    LTEXT "", 134, 10, 80, 54, 9
+    LTEXT "", 144, 66, 80, 136, 9, SS_NOPREFIX
+    LTEXT "", 135, 10, 92, 54, 9
+    LTEXT "", 145, 66, 92, 136, 9, SS_NOPREFIX
+    LTEXT "", ID_BAR, 10, 106, 186, 10, NOT WS_VISIBLE
+    CONTROL "S\363lo &lectura", ID_RO, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 104, 62, 11
+    CONTROL "&Oculto", ID_HID, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 74, 104, 40, 11
+    CONTROL "&Archivo", ID_ARC, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 116, 104, 42, 11
+    CONTROL "&Sistema", ID_SYS, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 160, 104, 42, 11
+    DEFPUSHBUTTON "Aceptar", IDOK, 102, 130, 44, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 152, 130, 44, 14
+END
+

@@ -10,37 +10,17 @@
 #include <direct.h>
 #include "res.h"
 
-HINSTANCE inst; HWND bar, root; HFONT plain, bold; int cx_screen, cy_screen;
+HWND bar, root; int cx_screen, cy_screen;
 #define HIGH 28
 #define START_W 58
 #define MAX_WIN 32
 typedef struct { HWND h; int slot; char text[64]; u8 seen; } Win;
 static Win win[MAX_WIN]; static int nwin, start_down, sunk /* hidden */, tray_w = 60; static HWND active, last_active; static char now[24];
-static int lang = ENGLISH; static u8 used[MAX_WIN];
+static u8 used[MAX_WIN];
 static HINSTANCE dll; static VELAHOOK hook; static HBRUSH dither;
 static BOOL (WINAPI *get_place)(HWND, WINDOWPLACEMENT FAR *), (WINAPI *set_place)(HWND, const WINDOWPLACEMENT FAR *);     /* early versions of 3.1 do not have them */ static char ini[] = "VELA.INI", last_run[128];
 
-char *text(int id) { static char b[3][120]; static int k; k = (k + 1) % 3; b[k][0] = 0; LoadString(inst, lang + id, b[k], sizeof b[0]); return b[k]; }
-void copy(char FAR *to, char FAR *from, int most) { while (--most > 0 && *from) *to++ = *from++; *to = 0; }
-
 /* ---- drawing ---- */
-static void line(HDC dc, int x, int y, int w, int h, int gray) { SelectObject(dc, GetStockObject(gray)); PatBlt(dc, x, y, w, h, PATCOPY); }
-void draw_box(HDC dc, int x, int y, int w, int h, int down)
-{
-    line(dc, x, y, w, 1, down ? BLACK_BRUSH : WHITE_BRUSH); line(dc, x, y, 1, h, down ? BLACK_BRUSH : WHITE_BRUSH);
-    line(dc, x, y + h - 1, w, 1, down ? WHITE_BRUSH : BLACK_BRUSH); line(dc, x + w - 1, y, 1, h, down ? WHITE_BRUSH : BLACK_BRUSH);
-    if (down) { line(dc, x + 1, y + 1, w - 2, 1, GRAY_BRUSH); line(dc, x + 1, y + 1, 1, h - 2, GRAY_BRUSH); }
-    else { line(dc, x + 1, y + h - 2, w - 2, 1, GRAY_BRUSH); line(dc, x + w - 2, y + 1, 1, h - 2, GRAY_BRUSH); }
-}
-void draw_text(HDC dc, char FAR *s, int x, int y, int w)
-{
-    int n = lstrlen(s), dots;
-    if (LOWORD(GetTextExtent(dc, s, n)) <= w) { TextOut(dc, x, y, s, n); return; }
-    dots = LOWORD(GetTextExtent(dc, "...", 3));
-    while (n && (int)LOWORD(GetTextExtent(dc, s, n)) + dots > w) n--;
-    TextOut(dc, x, y, s, n); TextOut(dc, x + LOWORD(GetTextExtent(dc, s, n)), y, "...", 3);
-}
-
 static int button_width(void) { int room = cx_screen - START_W - 8 - tray_w - 6, w = nwin ? room / nwin : 0; return w > 150 ? 150 : w; }
 static void place(int i, RECT *r) { int w = button_width(); r->left = START_W + 8 + i * w; r->right = r->left + w - 3; r->top = 4; r->bottom = HIGH - 2; }
 static void place_tray(RECT *r) { r->right = cx_screen - 2; r->left = r->right - tray_w; r->top = 4; r->bottom = HIGH - 2; }
@@ -60,7 +40,7 @@ static void draw_button(HDC dc, int i)
 static void paint(HDC dc, RECT *what)
 {
     RECT r, x; int i; char *s; HFONT f = SelectObject(dc, plain);
-    FillRect(dc, what, GetStockObject(LTGRAY_BRUSH)); line(dc, 0, 1, cx_screen, 1, WHITE_BRUSH);
+    FillRect(dc, what, GetStockObject(LTGRAY_BRUSH)); paint_line(dc, 0, 1, cx_screen, 1, WHITE_BRUSH);
     SetBkMode(dc, TRANSPARENT); SetTextColor(dc, 0);
     if (what->left < 2 + START_W) {
         draw_box(dc, 2, 4, START_W, HIGH - 6, start_down); icon_draw(dc, ART_LOGO, 6 + start_down, 7 + start_down);
@@ -69,8 +49,8 @@ static void paint(HDC dc, RECT *what)
     for (i = 0; i < nwin; i++) { place(i, &r); if (IntersectRect(&x, &r, what)) draw_button(dc, i); }
     place_tray(&r);
     if (IntersectRect(&x, &r, what)) {
-        line(dc, r.left, r.top, tray_w, 1, GRAY_BRUSH); line(dc, r.left, r.top, 1, r.bottom - r.top, GRAY_BRUSH);
-        line(dc, r.left, r.bottom - 1, tray_w, 1, WHITE_BRUSH); line(dc, r.right - 1, r.top, 1, r.bottom - r.top, WHITE_BRUSH);
+        paint_line(dc, r.left, r.top, tray_w, 1, GRAY_BRUSH); paint_line(dc, r.left, r.top, 1, r.bottom - r.top, GRAY_BRUSH);
+        paint_line(dc, r.left, r.bottom - 1, tray_w, 1, WHITE_BRUSH); paint_line(dc, r.right - 1, r.top, 1, r.bottom - r.top, WHITE_BRUSH);
         SelectObject(dc, plain); i = LOWORD(GetTextExtent(dc, now, strlen(now))); TextOut(dc, r.left + (tray_w - i) / 2, r.top + 4, now, strlen(now));
     }
     SelectObject(dc, f);
@@ -199,17 +179,6 @@ static void tell_time(int always)
 /* ---- programs ---- */
 static void go_to(char *dir) { if (dir[0] && dir[1] == ':') _chdrive((dir[0] & 31)); if (dir[0]) chdir(dir); }
 
-char *first_word(char FAR *s) { static char w[128]; int i; copy(w, s, sizeof w); for (i = 0; w[i] && w[i] != ' '; i++) ; w[i] = 0; return w; }
-
-int is_program(char *p)                  /* and not a document */
-{
-    char *e = 0; static char *ends[] = { ".EXE", ".COM", ".BAT", ".PIF" }; int i;
-    for (; *p; p++) if (*p == '.') e = p; else if (*p == '\\' || *p == ':') e = 0;
-    if (!e) return 1;
-    for (i = 0; i < 4; i++) if (!lstrcmpi(e, ends[i])) return 1;
-    return 0;
-}
-
 void take_focus(void) { if (GetActiveWindow() != root) SetActiveWindow(root); if (GetFocus() != root) SetFocus(root); }
 static int asking;                              /* a message or a dialog is there */
 int say(char *what, int kind) { int r; asking++; r = MessageBox(bar, what, "Vela", kind); asking--; if (GetActiveWindow() == bar) take_focus(); return r; }
@@ -230,6 +199,13 @@ void run(char FAR *command, char FAR *dir, int how)
     } else r = (int)ShellExecute(bar, NULL, p, rest, where, how);
     SetCursor(LoadCursor(NULL, IDC_ARROW));
     if (r <= 32) { wsprintf(msg, text(r == 2 || r == 3 ? S_NOT_FOUND : r == 8 || r == 0 ? S_MEMORY : r == 31 ? S_NO_PROGRAM : S_CANNOT), (LPSTR)p, r); say(msg, MB_OK | MB_ICONEXCLAMATION); }
+}
+
+void files_window(char FAR *what)               /* VELAFILE.EXE is where VELA.EXE is; without it, File Manager */
+{
+    static char line[220]; char *p, *cut; OFSTRUCT o; GetModuleFileName(inst, line, 128); for (p = cut = line; *p; p++) if (*p == '\\') cut = p + 1;
+    strcpy(cut, "VELAFILE.EXE"); if (OpenFile(line, &o, OF_EXIST) == HFILE_ERROR) { run("WINFILE.EXE", "", SW_SHOWNORMAL); return; }
+    strcat(line, " "); copy(line + strlen(line), what, 80); run(line, "", SW_SHOWNORMAL);
 }
 
 void put_dialog(HWND d, int middle)      /* in the middle, or at the left just above the taskbar */
@@ -297,7 +273,7 @@ void fill_menu(Menu *m, int id)
     LONG s;
     if (id >= ID_GROUP) { group_menu(m, id - ID_GROUP); return; }
     switch (id) {
-    case ID_DESK: case ID_ICONS: desk_menu(m, id); break;
+    case ID_DESK: case ID_ICONS: case ID_FIXED: desk_menu(m, id); break;
     case ID_ENTRY: menu_add(m, text(S_OPEN), -1, ID_OPEN, 0); menu_add(m, text(S_TO_DESK), -1, ID_TO_DESK, 0); break;
     case 0:
         menu_add(m, text(S_PROGRAMS), ART_PROGRAMS, ID_PROGRAMS, M_SUB); menu_add(m, text(S_FILES), ART_FILES, ID_FILES, 0); menu_add(m, text(S_SETTINGS), ART_SETTINGS, ID_SETTINGS, M_SUB);
@@ -324,7 +300,7 @@ static void command(int id)
     int i;
     if (id >= ID_ITEM && id < ID_ITEM + 40 * MAX_ITEMS) { group_run(id); return; }
     switch (id) {
-    case ID_FILES: run("WINFILE.EXE", "", SW_SHOWNORMAL); break;
+    case ID_FILES: files_window(""); break;
     case ID_CONTROL: run("CONTROL.EXE", "", SW_SHOWNORMAL); break;
     case ID_PRINT: run("PRINTMAN.EXE", "", SW_SHOWNORMAL); break;
     case ID_SETUP: run("SETUP.EXE", "", SW_SHOWNORMAL); break;
@@ -424,8 +400,7 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how)
     if (!RegisterClass(&c) || !menu_init()) return failed(1);
     c.style = 0; c.lpfnWndProc = (WNDPROC)RootProc; c.lpszClassName = "VelaRoot"; if (!RegisterClass(&c)) return failed(1);
     root = CreateWindow("VelaRoot", "Vela", WS_POPUP, 0, 0, 0, 0, NULL, NULL, me, NULL); if (!root) return failed(2);       /* Alt+Tab passes by the windows of an owner that is not seen */
-    plain = CreateFont(-11, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0, 0, VARIABLE_PITCH | FF_SWISS, "MS Sans Serif");
-    bold = CreateFont(-11, 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, 0, 0, 0, VARIABLE_PITCH | FF_SWISS, "MS Sans Serif");
+    fonts_open();
     b = CreateBitmap(8, 8, 1, 1, dots); dither = CreatePatternBrush(b); DeleteObject(b);
     if (!icons_open()) { MessageBox(NULL, text(S_MEMORY), "Vela", MB_OK | MB_ICONEXCLAMATION); icons_close(); return 1; }
     bar = CreateWindowEx(WS_EX_TOPMOST, "VelaBar", "Vela", WS_POPUP, 0, cy_screen - HIGH, cx_screen, HIGH, root, NULL, me, NULL);
