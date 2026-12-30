@@ -4,8 +4,8 @@ A display driver for the machine's SVGA mode (VESA 101h, 640x480, 256 colours), 
 standard mode on the 286.
 
 **State:** runs under Windows 3.1 on the board (first time 2026-12-30), and passes the tests below, which run it on
-an emulated 286 with a small imitation of Windows. With a bitstream from before that day the picture jumps by a line now and
-then, when Windows reads much memory: the video lost a line (`tests/scanout_test.cpp`).
+an emulated 286 with a small imitation of Windows. The picture can jump by a line for a moment, when Windows
+reads much memory: a fault of the video, not of the driver. Its correction is on the branch `svga-scanout`.
 
 What to expect: Windows 3.1 draws plain colours by mixing its 20 fixed ones, also with 256 colours, and its icons and
 the cards of Solitaire have 16. The other 236 are for programs that ask for them: open a picture of 256 colours in Paintbrush.
@@ -60,10 +60,10 @@ limit says, only 286 instructions and the two palette ports are allowed, and reg
 expects. Random drawing calls are compared, point by point, with the unmodified original drawing in a small bitmap.
 
     pip install unicorn capstone numpy
-    win31/build.py WIN31 build/win31/new
-    win31/build.py WIN31 build/win31/orig --original
-    win31/test/all.sh build/win31/orig build/win31/new 40 1      # seconds for each kind, seed: under 2 minutes
-    python3 win31/test/cost.py build/win31/orig build/win31/new  # instructions for each point
+    win31/svga-driver/build.py WIN31 build/win31/new
+    win31/svga-driver/build.py WIN31 build/win31/orig --original
+    win31/svga-driver/test/all.sh build/win31/orig build/win31/new 40 1      # seconds for each kind, seed: under 2 minutes
+    python3 win31/svga-driver/test/cost.py build/win31/orig build/win31/new  # instructions for each point
 
 Now and then `setdib` reports `REFERENCE access`: the original reads one byte past the end of a bitmap (from
 one-bit to 256 colours, at the very end of a segment). The driver has that as well.

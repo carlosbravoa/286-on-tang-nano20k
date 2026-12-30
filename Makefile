@@ -87,17 +87,17 @@ card:
 	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA)
 	python3 tools/mkcard.py build/card.img --hd build/hd.img
 
-# The Windows 3.1 driver for 640x480 in 256 colours, from the source of Windows 3.1 (not here; see win31/README.md):
+# The Windows 3.1 driver for 640x480 in 256 colours, from the source of Windows 3.1 (not here; see win31/svga-driver/README.md):
 #   make windrv WIN31=directory with drivers/ and core/
 # make card puts the result on the card as C:\SVGA; there, C:\SVGA\SVGA turns it on and C:\SVGA\VGA off.
 windrv:
 	@test -n "$(WIN31)" || (echo 'make windrv WIN31=directory of the Windows 3.1 source'; false)
 	@mkdir -p build/svga
-	python3 win31/build.py $(WIN31) build/win31/new
+	python3 win31/svga-driver/build.py $(WIN31) build/win31/new
 	cp build/win31/new/OBJ/DISPLAY.DRV build/svga/286SVGA.DRV
-	nasm -f bin win31/setdrv.asm -o build/svga/SETDRV.COM
-	sed 's/$$/\r/' win31/SVGA.BAT > build/svga/SVGA.BAT
-	sed 's/$$/\r/' win31/VGA.BAT > build/svga/VGA.BAT
+	nasm -f bin win31/svga-driver/setdrv.asm -o build/svga/SETDRV.COM
+	sed 's/$$/\r/' win31/svga-driver/SVGA.BAT > build/svga/SVGA.BAT
+	sed 's/$$/\r/' win31/svga-driver/VGA.BAT > build/svga/VGA.BAT
 
 boot: sim build/card.img
 	build/sim --sd build/card.img --screen $(ARGS)
