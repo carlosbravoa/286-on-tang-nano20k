@@ -4,8 +4,9 @@ A display driver for the machine's SVGA mode (VESA 101h, 640x480, 256 colours), 
 standard mode on the 286.
 
 **State:** runs under Windows 3.1 on the board (first time 2026-12-30), and passes the tests below, which run it on
-an emulated 286 with a small imitation of Windows. The picture can jump by a line for a moment, when Windows
-reads much memory: a fault of the video, not of the driver. Its correction is on the branch `svga-scanout`.
+an emulated 286 with a small imitation of Windows. With a bitstream from before the
+scan-out fix (e3fa1f2; v1.0.0 is one) the picture jumps by a line now and then, when Windows reads much memory: a fault of the
+video, not of the driver (`tests/scanout_test.cpp`).
 
 What to expect: Windows 3.1 draws plain colours by mixing its 20 fixed ones, also with 256 colours, and its icons and
 the cards of Solitaire have 16. The other 236 are for programs that ask for them: open a picture of 256 colours in Paintbrush.
