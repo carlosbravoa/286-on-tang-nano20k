@@ -109,7 +109,9 @@ SVGA: VESA mode 101h, 640x480 in 256 colours (INT 10h, AH = 4Fh, version 1.2). O
 with the function to change them that VESA programs call directly. The picture can start at any of the first 32 lines.
 The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`tests/svgatest.asm`; `tests/svgacard.asm` is a test card to look at).
 
-For whoever writes a display driver for it: `docs/svga-driver-spec.md`.
+A Windows 3.1 display driver for it is in [win31/](win31/README.md): 640x480 in 256 colours, standard mode, for the 286.
+It passes its tests against an emulated CPU; it has not been tried on the board yet.
+For whoever writes another one: `docs/svga-driver-spec.md`.
 
 Which games run and which do not: `docs/games.md`. What is known to go wrong: `docs/open-problems.md`.
 
