@@ -1,0 +1,107 @@
+/* freecell.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "cards.h"
+1 ICON "freecell.ico"
+#include "common.rc"
+
+ENGLISH MENU
+BEGIN
+    POPUP "&Game"
+    BEGIN
+        MENUITEM "&New\tF2", M_NEW
+        MENUITEM "&Choose...\tF3", M_CHOOSE
+        MENUITEM "&Begin again\tF4", M_AGAIN
+        MENUITEM SEPARATOR
+        MENUITEM "&Undo\tCtrl+Z", M_UNDO
+        MENUITEM "&Hint\tH", M_HINT
+        MENUITEM SEPARATOR
+        MENUITEM "&Statistics...", M_STATS
+        MENUITEM "Cards &glide", M_ANIMATE
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", M_EXIT
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&How to play\tF1", M_HOW
+        MENUITEM "En &espa\361ol", M_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&About FreeCell...", M_ABOUT
+    END
+END
+SPANISH MENU
+BEGIN
+    POPUP "&Juego"
+    BEGIN
+        MENUITEM "&Nuevo\tF2", M_NEW
+        MENUITEM "&Elegir...\tF3", M_CHOOSE
+        MENUITEM "E&mpezar de nuevo\tF4", M_AGAIN
+        MENUITEM SEPARATOR
+        MENUITEM "&Deshacer\tCtrl+Z", M_UNDO
+        MENUITEM "&Pista\tH", M_HINT
+        MENUITEM SEPARATOR
+        MENUITEM "Es&tad\355sticas...", M_STATS
+        MENUITEM "Las cartas se des&lizan", M_ANIMATE
+        MENUITEM SEPARATOR
+        MENUITEM "&Salir\tAlt+F4", M_EXIT
+    END
+    POPUP "Ay&uda"
+    BEGIN
+        MENUITEM "&C\363mo se juega\tF1", M_HOW
+        MENUITEM "In &English", M_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&Acerca de FreeCell...", M_ABOUT
+    END
+END
+
+ENGLISH DIALOG 40, 40, 190, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About FreeCell"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "FreeCell for a 286", -1, 40, 10, 145, 8
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 22, 145, 8
+    LTEXT "Free software: GNU GPL, version 3 or later", -1, 40, 33, 145, 8
+    LTEXT "The cards are those of the Solitaire of your Windows. Copyright Microsoft.", -1, 40, 48, 145, 18
+    DEFPUSHBUTTON "OK", IDOK, 78, 72, 34, 14
+END
+SPANISH DIALOG 40, 40, 190, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acerca de FreeCell"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "FreeCell para un 286", -1, 40, 10, 145, 8
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 22, 145, 8
+    LTEXT "Software libre: GNU GPL 3 o posterior", -1, 40, 33, 145, 8
+    LTEXT "Las cartas son las del Solitario de su Windows. Copyright Microsoft.", -1, 40, 48, 145, 18
+    DEFPUSHBUTTON "Aceptar", IDOK, 75, 72, 40, 14
+END
+ENGLISH+D_HOW DIALOG 30, 20, 230, 158
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "How to play FreeCell"
+BEGIN
+    LTEXT "Take all the cards to the four places at the upper right, each suit from the ace to the king.", -1, 8, 8, 214, 18
+    LTEXT "In the columns a card goes on one of the other colour that is one higher. The four cells at the upper left hold one card each. Any card can go to an empty column.", -1, 8, 29, 214, 26
+    LTEXT "Several cards in order move together, if there are enough empty cells and columns to move them one by one.", -1, 8, 58, 214, 18
+    LTEXT "Drag the cards, or click on them and then on the place. Double click: home, or else to a cell. Right button: see a covered card. A card that nothing needs any more goes home by itself.", -1, 8, 79, 214, 34
+    LTEXT "The game is kept when you leave. The numbers of the games are the usual ones; nearly all can be won.", -1, 8, 113, 214, 18
+    DEFPUSHBUTTON "OK", IDOK, 98, 137, 34, 14
+END
+SPANISH+D_HOW DIALOG 30, 20, 230, 166
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "C\363mo se juega a FreeCell"
+BEGIN
+    LTEXT "Lleve todas las cartas a los cuatro lugares de arriba a la derecha, cada palo del as al rey.", -1, 8, 8, 214, 18
+    LTEXT "En las columnas una carta va sobre otra del otro color que sea una m\341s alta. Las cuatro celdas de arriba a la izquierda guardan una carta cada una. A una columna vac\355a puede ir cualquier carta.", -1, 8, 29, 214, 26
+    LTEXT "Varias cartas en orden se mueven juntas, si hay celdas y columnas vac\355as suficientes para moverlas una a una.", -1, 8, 58, 214, 18
+    LTEXT "Arrastre las cartas, o haga clic en ellas y luego en el lugar. Doble clic: a su palo, o si no a una celda. Bot\363n derecho: ver una carta tapada. Una carta que ya no hace falta va sola a su palo.", -1, 8, 79, 214, 34
+    LTEXT "La partida se guarda al salir. Los n\372meros de las partidas son los de siempre; casi todas se pueden ganar.", -1, 8, 117, 214, 18
+    DEFPUSHBUTTON "Aceptar", IDOK, 95, 145, 40, 14
+END
+
+STRINGTABLE
+BEGIN
+    ENGLISH+T_NAME, "FreeCell"
+    ENGLISH+T_CAPTION, "FreeCell - game %lu"
+    SPANISH+T_NAME, "FreeCell"
+    SPANISH+T_CAPTION, "FreeCell - partida %lu"
+END

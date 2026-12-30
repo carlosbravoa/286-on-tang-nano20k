@@ -1,0 +1,135 @@
+/* spider.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "cards.h"
+1 ICON "spider.ico"
+#include "common.rc"
+
+ENGLISH MENU
+BEGIN
+    POPUP "&Game"
+    BEGIN
+        MENUITEM "&New\tF2", M_NEW
+        MENUITEM "&Choose...\tF3", M_CHOOSE
+        MENUITEM "&Begin again\tF4", M_AGAIN
+        MENUITEM SEPARATOR
+        MENUITEM "&1 suit: easy", M_LEVEL+1
+        MENUITEM "&2 suits", M_LEVEL+2
+        MENUITEM "&4 suits: hard", M_LEVEL+4
+        MENUITEM SEPARATOR
+        MENUITEM "&Deal ten cards\tD", M_DEAL
+        MENUITEM "&Undo\tCtrl+Z", M_UNDO
+        MENUITEM "&Hint\tH", M_HINT
+        MENUITEM SEPARATOR
+        MENUITEM "Bac&k of the cards...", M_BACK
+        MENUITEM "Cards &glide", M_ANIMATE
+        MENUITEM "&Statistics...", M_STATS
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", M_EXIT
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&How to play\tF1", M_HOW
+        MENUITEM "En &espa\361ol", M_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&About Spider...", M_ABOUT
+    END
+END
+SPANISH MENU
+BEGIN
+    POPUP "&Juego"
+    BEGIN
+        MENUITEM "&Nuevo\tF2", M_NEW
+        MENUITEM "&Elegir...\tF3", M_CHOOSE
+        MENUITEM "E&mpezar de nuevo\tF4", M_AGAIN
+        MENUITEM SEPARATOR
+        MENUITEM "&1 palo: f\341cil", M_LEVEL+1
+        MENUITEM "&2 palos", M_LEVEL+2
+        MENUITEM "&4 palos: dif\355cil", M_LEVEL+4
+        MENUITEM SEPARATOR
+        MENUITEM "&Repartir diez cartas\tD", M_DEAL
+        MENUITEM "&Deshacer\tCtrl+Z", M_UNDO
+        MENUITEM "&Pista\tH", M_HINT
+        MENUITEM SEPARATOR
+        MENUITEM "Dorso de las &cartas...", M_BACK
+        MENUITEM "Las cartas se des&lizan", M_ANIMATE
+        MENUITEM "Es&tad\355sticas...", M_STATS
+        MENUITEM SEPARATOR
+        MENUITEM "&Salir\tAlt+F4", M_EXIT
+    END
+    POPUP "Ay&uda"
+    BEGIN
+        MENUITEM "&C\363mo se juega\tF1", M_HOW
+        MENUITEM "In &English", M_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&Acerca de Spider...", M_ABOUT
+    END
+END
+
+ENGLISH DIALOG 40, 40, 190, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Spider"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Spider for a 286", -1, 40, 10, 145, 8
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 22, 145, 8
+    LTEXT "Free software: GNU GPL, version 3 or later", -1, 40, 33, 145, 8
+    LTEXT "The cards are those of the Solitaire of your Windows. Copyright Microsoft.", -1, 40, 48, 145, 18
+    DEFPUSHBUTTON "OK", IDOK, 78, 72, 34, 14
+END
+SPANISH DIALOG 40, 40, 190, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acerca de Spider"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Spider para un 286", -1, 40, 10, 145, 8
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 22, 145, 8
+    LTEXT "Software libre: GNU GPL 3 o posterior", -1, 40, 33, 145, 8
+    LTEXT "Las cartas son las del Solitario de su Windows. Copyright Microsoft.", -1, 40, 48, 145, 18
+    DEFPUSHBUTTON "Aceptar", IDOK, 75, 72, 40, 14
+END
+ENGLISH+D_HOW DIALOG 30, 20, 230, 158
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "How to play Spider"
+BEGIN
+    LTEXT "Put the thirteen cards of a suit in order in a column, from the king down to the ace, and they leave the table. Eight times, and you win.", -1, 8, 8, 214, 26
+    LTEXT "A card goes on any that is one higher, but only cards of the same suit move together. Any card can go to an empty column.", -1, 8, 37, 214, 18
+    LTEXT "Click on the pile at the lower right, or press D, for ten more cards, one on each column. No column may be empty then.", -1, 8, 58, 214, 18
+    LTEXT "Drag the cards, or click on them and then on the place. Double click: to the best place. Right button: see a covered card.", -1, 8, 79, 214, 18
+    LTEXT "You begin with 500 points. Each move costs one, also undoing; each suit gives 100. The game is kept when you leave.", -1, 8, 100, 214, 26
+    DEFPUSHBUTTON "OK", IDOK, 98, 137, 34, 14
+END
+SPANISH+D_HOW DIALOG 30, 20, 230, 166
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "C\363mo se juega a Spider"
+BEGIN
+    LTEXT "Ponga en una columna las trece cartas de un palo en orden, del rey al as, y saldr\341n de la mesa. Ocho veces, y ha ganado.", -1, 8, 8, 214, 18
+    LTEXT "Una carta va sobre cualquiera que sea una m\341s alta, pero solo se mueven juntas las del mismo palo. A una columna vac\355a puede ir cualquier carta.", -1, 8, 29, 214, 26
+    LTEXT "Haga clic en el mazo de abajo a la derecha, o pulse D, para diez cartas m\341s, una en cada columna. Ninguna columna puede estar vac\355a.", -1, 8, 58, 214, 26
+    LTEXT "Arrastre las cartas, o haga clic en ellas y luego en el lugar. Doble clic: al mejor lugar. Bot\363n derecho: ver una carta tapada.", -1, 8, 87, 214, 18
+    LTEXT "Empieza con 500 puntos. Cada jugada cuesta uno, tambi\351n deshacer; cada palo da 100. La partida se guarda al salir.", -1, 8, 108, 214, 26
+    DEFPUSHBUTTON "Aceptar", IDOK, 95, 145, 40, 14
+END
+ENGLISH+D_BACK DIALOG 10, 10, 200, 100
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Click on a back"
+BEGIN
+END
+SPANISH+D_BACK DIALOG 10, 10, 200, 100
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Haga clic en un dorso"
+BEGIN
+END
+
+STRINGTABLE
+BEGIN
+    ENGLISH+T_NAME, "Spider"
+    ENGLISH+T_EMPTY, "Put a card in each empty column first."
+    ENGLISH+T_CAPTION+1, "Spider - 1 suit - game %lu - %u points"
+    ENGLISH+T_CAPTION+2, "Spider - 2 suits - game %lu - %u points"
+    ENGLISH+T_CAPTION+4, "Spider - 4 suits - game %lu - %u points"
+    SPANISH+T_NAME, "Spider"
+    SPANISH+T_EMPTY, "Ponga antes una carta en cada columna vac\355a."
+    SPANISH+T_CAPTION+1, "Spider - 1 palo - partida %lu - %u puntos"
+    SPANISH+T_CAPTION+2, "Spider - 2 palos - partida %lu - %u puntos"
+    SPANISH+T_CAPTION+4, "Spider - 4 palos - partida %lu - %u puntos"
+END
