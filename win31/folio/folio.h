@@ -95,6 +95,8 @@
 #define T_PLAINLOSES 25
 #define T_PRINTING 26
 #define T_KEYS3 27
+#define T_SIGNS 28
+#define T_MARKLOSES 29
 #define T_STYLE 30
 #define T_WORDS 36
 

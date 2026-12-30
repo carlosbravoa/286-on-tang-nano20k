@@ -190,7 +190,7 @@ u8 ansi_of(u32 u)
 {
     u8 i; if (u < 128 || (u >= 160 && u < 256)) return (u8)u; for (i = 0; i < 32; i++) if (high[i] == u) return 128 + i;
     if (u >= 0x2000 && u <= 0x200A) return ' '; if (u == 0x2010 || u == 0x2011 || u == 0x2212) return '-'; if (u == 0x2015) return 151; if (u == 0x2032) return '\''; if (u == 0x2033) return '"'; if (u == 0x202F) return 160; if (u == 0x2028) return NEWLINE;
-    if (u >= 0xF020 && u <= 0xF0FF) return u == 0xF0B7 ? 149 : (u8)u; if (u == 0x25CF || u == 0x25AA || u == 0x25A0 || u == 0x2219) return 149; if (u == 0x2192) return '>'; if (u == 0x2190) return '<';
+    if (u >= 0xF020 && u <= 0xF0FF) return u == 0xF0B7 ? 149 : (u8)u; if (u == 0x25CF || u == 0x25AA || u == 0x25A0 || u == 0x2219) return 149; if (u == 0x2192) return '>'; if (u == 0x2190) return '<'; if (u >= 0x2500 && u < 0x2580) return u < 0x2502 || u == 0x2550 ? '-' : u < 0x2504 || u == 0x2551 ? '|' : '+';
     if ((u >= 0x200B && u <= 0x200F) || (u >= 0x300 && u < 0x370) || u == 0xFEFF || (u >= 0xFE00 && u <= 0xFE0F)) return 0; return '?';
 }
 static u32 utf(int c)                           /* the rest of a character that began with c */
@@ -210,7 +210,7 @@ u8 x_next(void)
 again:
     if (c < 0) return X_END;
     if (c != '<') {
-        for (n = 0; c >= 0 && c != '<'; c = GETC()) { u32 u = c == '&' ? entity() : c < 128 ? (u32)c : utf(c); u8 a; if (c == 13) continue; a = ansi_of(u); if (a) { x_text[n++] = a; if (n == sizeof x_text) { c = GETC(); break; } } }
+        for (n = 0; c >= 0 && c != '<'; c = GETC()) { u32 u = c == '&' ? entity() : c < 128 ? (u32)c : utf(c); u8 a; if (c == 13) continue; a = ansi_of(u); if (a == '?' && u != '?') lost |= L_SIGNS; if (a) { x_text[n++] = a; if (n == sizeof x_text) { c = GETC(); break; } } }
         ahead = c; x_n = n; if (!n) goto again; return X_TEXT;
     }
     c = GETC();
@@ -230,8 +230,27 @@ char *x_attr(const char *name)                  /* name=value1name=value1... */
 void x_skip(void) { u16 deep = 1; u8 k; while (deep) { k = x_next(); if (k == X_END) return; if (k == X_OPEN) deep++; else if (k == X_CLOSE) deep--; } }
 void x_put(const u8 FAR *s, u16 n)
 {
-    for (; n; n--, s++) { u8 c = *s; u16 u; if (c == '&') puts_("&amp;"); else if (c == '<') puts_("&lt;"); else if (c == '>') puts_("&gt;"); else if (c == '"') puts_("&quot;"); else if (c < 128) { if (c >= 32) putch_(c); }
-        else { u = c < 160 ? high[c - 128] : c; if (u < 0x800) { putch_((u8)(0xC0 | u >> 6)); putch_((u8)(0x80 | (u & 63))); } else { putch_((u8)(0xE0 | u >> 12)); putch_((u8)(0x80 | (u >> 6 & 63))); putch_((u8)(0x80 | (u & 63))); } } }
+    for (; n; n--, s++) { u8 c = *s; if (c == '&') puts_("&amp;"); else if (c == '<') puts_("&lt;"); else if (c == '>') puts_("&gt;"); else if (c == '"') puts_("&quot;"); else if (c < 128) { if (c >= 32) putch_(c); }
+        else utf_put(c); }
+}
+void utf_put(u8 c)
+{
+    u16 u; if (c < 128) { putch_(c); return; } u = c < 160 ? high[c - 128] : c; if (u < 0x800) { putch_((u8)(0xC0 | u >> 6)); putch_((u8)(0x80 | (u & 63))); } else { putch_((u8)(0xE0 | u >> 12)); putch_((u8)(0x80 | (u >> 6 & 63))); putch_((u8)(0x80 | (u & 63))); }
+}
+/* ---- text ---- */
+static u8 kind_t;                               /* 0 Windows, 1 two bytes each, 2 UTF-8 */
+u8 txt_begin(void)
+{
+    int c, d; u8 bad = 0; u32 seen; kind_t = 0; in_file(); c = GETC(); d = GETC(); if (c == 0xFF && d == 0xFE) return kind_t = 1; if (c == 0xEF && d == 0xBB) { GETC(); return kind_t = 2; }
+    in_file(); for (seen = 0; seen < 60000ul && (c = GETC()) >= 0; seen++) { if (c >= 0xC2 && c < 0xF5) { u8 k = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; while (k--) { d = GETC(); if (d < 0) break; if ((d & 0xC0) != 0x80) { bad = 1; break; } } } else if (c >= 128) bad = 1; if (bad) break; } in_file(); return kind_t = bad ? 0 : 2;
+}
+int txt_get(void)                               /* the next character as Windows has it: 9, 10, 13 or from 32 on; -1: the end */
+{
+    int c, d; u32 u; for (;;) {
+        c = GETC(); if (c >= 32 && c < 128) { if (kind_t != 1) return c; } else if (c < 0) return -1; u = (u32)c; if (kind_t == 1) { d = GETC(); if (d < 0) return -1; u |= (u32)(u16)d << 8; } else if (kind_t == 2 && c >= 0xC0) { u8 k = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; u = c & (63 >> k); while (k--) { d = GETC(); if (d < 0) break; if ((d & 0xC0) != 0x80) { in_p--; u = (u32)c; break; } u = u << 6 | (d & 63); } }
+        if (u != (u32)c || kind_t == 1) { c = ansi_of(u); if ((c == '?' && u != '?') || (u >= 0x2190 && u < 0x2580 && c != 149)) lost |= L_SIGNS; if (!c) continue; }
+        if (c >= 32 || c == 9 || c == 10 || c == 13) return c; if (c == 12 || c == NEWLINE) return 32; if (c == 26) return -1;
+    }
 }
 i32 to_num(const char *s) { u8 neg = 0; i32 v = 0; if (*s == '-') { neg = 1; s++; } while (*s >= '0' && *s <= '9' && v < 100000000l) v = v * 10 + (*s++ - '0'); return neg ? -v : v; }
 u32 hex_colour(const char *s) { u32 v = 0; u8 k; for (k = 0; k < 6 && s[k]; k++) { u8 c = (u8)s[k]; v = v << 4 | (c <= '9' ? c - '0' : ((c | 32) - 'a' + 10) & 15); } return (v & 0xFF) << 16 | (v & 0xFF00) | v >> 16; }

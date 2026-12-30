@@ -8,6 +8,7 @@
 
 char fonts[FONTS][32]; u8 nfonts; u32 colours[COLOURS]; u8 ncolours;
 u8 changed, full; u16 dirty_from, dirty_n, dirty_was;
+const Shape st_[STYLES] = { { 0, 0, 0, 0 }, { 32, 1, 240, 80 }, { 28, 1, 200, 60 }, { 24, 1, 160, 60 }, { 44, 1, 0, 240 } };
 const Props plain = { 0, 0, 0, 0, 0, 240, LEFT, NORMAL, NO_LIST, 0, 0, 0, { 0 } }; Look plain_look;
 
 static u8 same_name(const char *a, const char *b) { while (*a && lower[(u8)*a] == lower[(u8)*b]) { a++; b++; } return *a == *b; }

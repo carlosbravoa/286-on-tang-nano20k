@@ -25,7 +25,7 @@ u16  lay(Rec FAR *r);                           /* how many */
 u32  para_height(Rec FAR *r, u16 n);            /* with what is above and below, as laid */
 void line_x(Rec FAR *r, Line FAR *l, u8 first, i16 *x);          /* where each of its characters begins, and the last one ends, from the left margin */
 u8   lay_begin(void);
-u16  number_of(u16 p);                          /* of a numbered paragraph */
+u16  number_next(Seq *s, const Props *p, u16 at); u16 number_of(u16 p);                          /* of a numbered paragraph */
 
 /* ---- pages ---- */
 typedef struct { u16 p, line; } Start;

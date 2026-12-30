@@ -122,7 +122,15 @@ void line_x(Rec FAR *r, Line FAR *l, u8 first, i16 *x)
     for (end = n; end > from && t[end - 1] == 32; end--) ; for (i = from; i < end; i++) if (t[i] == 32) spaces++; if (!spaces) return;
     for (i = from, w = 0, gaps = 0; i <= n; i++) { x[i] += w; if (i < end && t[i] == 32) { gaps++; w = (u16)((u32)extra * gaps / spaces); } }
 }
-u16 number_of(u16 p) { u16 n = 1; u8 lev = rec(p)->p.level; while (p) { Rec FAR *r = rec(--p); if (r->p.list == NO_LIST || r->p.level < lev) break; if (r->p.level == lev) { if (r->p.list != NUMBER) break; n++; } } return n; }
+/* what is in from the edge as much as the item belongs to the item before it: the numbers go on after it */
+u16 number_next(Seq *s, const Props *p, u16 at)  /* the number of a paragraph like that at that place, by those before it */
+{
+    Rec FAR *r; u16 n = 1; u8 lev = p->level; i16 in = p->left, side = p->right; while (at) {
+        --at; r = s == &doc ? rec(at) : ent(s, at)->r; if (r->p.list == NO_LIST && in > 0 && r->p.left - (r->p.right - side) >= in && !r->p.style) continue;
+        if (r->p.list == NO_LIST || r->p.level < lev) break; if (r->p.level == lev) { if (r->p.list != NUMBER) break; n++; }
+    } return n;
+}
+u16 number_of(u16 p) { Props q; fmemcpy(&q, &rec(p)->p, sizeof q); return number_next(&doc, &q, p); }
 
 /* ---- lines that were laid are kept: only what changed is laid again ---- */
 #define KEPT 128

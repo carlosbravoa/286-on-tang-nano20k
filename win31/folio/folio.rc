@@ -255,7 +255,7 @@ FONT 8, "Helv"
 BEGIN
     ICON "#1", -1, 10, 10, 18, 20
     LTEXT "Folio - writing on a 286", -1, 40, 10, 160, 8
-    LTEXT "RTF, Word documents and PDF for Windows 3.1", -1, 40, 21, 160, 18
+    LTEXT "RTF, Word documents, Markdown and PDF for Windows 3.1", -1, 40, 21, 160, 18
     LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 42, 160, 8
     LTEXT "Free software: GNU GPL, version 3 or later.  No warranty of any kind.", -1, 40, 53, 160, 26
     DEFPUSHBUTTON "OK", IDOK, 85, 86, 40, 14
@@ -344,7 +344,7 @@ FONT 8, "Helv"
 BEGIN
     ICON "#1", -1, 10, 10, 18, 20
     LTEXT "Folio - escribir en un 286", -1, 40, 10, 160, 8
-    LTEXT "RTF, documentos de Word y PDF para Windows 3.1", -1, 40, 21, 160, 18
+    LTEXT "RTF, documentos de Word, Markdown y PDF para Windows 3.1", -1, 40, 21, 160, 18
     LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 42, 160, 8
     LTEXT "Software libre: GNU GPL, versi\363n 3 o posterior.  Sin ninguna garant\355a.", -1, 40, 53, 160, 26
     DEFPUSHBUTTON "Aceptar", IDOK, 85, 86, 40, 14
@@ -440,19 +440,21 @@ BEGIN
     ENGLISH+T_PICTURES, "\n- pictures"
     ENGLISH+T_OTHERS, "\n- notes, columns or other parts"
     ENGLISH+T_LOST+50, "The file has tables, pictures or other things that Folio does not keep: they will be lost.  Save over it?"
-    ENGLISH+T_FILTER, "Documents|*.rtf;*.doc;*.wri;*.txt|RTF|*.rtf|Word (docx)|*.doc|Write|*.wri|Text|*.txt|All files|*.*|"
-    ENGLISH+T_SAVEFILTER, "RTF|*.rtf|Word (docx)|*.doc|Text only|*.txt|"
+    ENGLISH+T_FILTER, "Documents|*.rtf;*.doc;*.wri;*.txt;*.md|RTF|*.rtf|Word (docx)|*.doc|Write|*.wri|Text|*.txt|Markdown|*.md|All files|*.*|"
+    ENGLISH+T_SAVEFILTER, "RTF|*.rtf|Word (docx)|*.doc|Text only|*.txt|Markdown|*.md|"
     ENGLISH+T_PDFFILTER, "PDF|*.pdf|"
     ENGLISH+T_NOTFOUND, """%s"" is not in the document."
     ENGLISH+T_COUNTED, "Pages: %u\nWords: %lu\nCharacters: %lu\nParagraphs: %u"
     ENGLISH+T_PAGEOF, "Page %u of %u      %lu words      %u%%"
     ENGLISH+T_RECOVER, "Folio did not end well last time, and kept a copy of the document.  Open it?"
     ENGLISH+T_KEYS, "Ctrl + arrows: by words and paragraphs\nCtrl + Home, End: beginning and end of the document\nShift: selects     Double click: a word     Left edge: a line\nCtrl+B, I, U: bold, italic, underlined\nCtrl+L, E, R, J: left, centred, right, justified\n"
-    ENGLISH+T_KEYS2, "Shift+Enter: new line, same paragraph     Ctrl+Enter: new page\n""* "" or ""1. "" at the beginning: a list; Tab: deeper\nRuler: a click puts a tab, Shift right, Ctrl centred; pull it off to remove it\n"
+    ENGLISH+T_KEYS2, "Shift+Enter: new line, same paragraph     Ctrl+Enter: new page\n""* "" or ""1. "" at the beginning: a list; Tab: deeper; ""# "": a heading\nRuler: a click puts a tab, Shift right, Ctrl centred; pull it off to remove it\n"
     ENGLISH+T_KEYS3, "F2: preview     F3: find the next one     Ctrl+Z: undo"
     ENGLISH+T_REPLACED, "%u changed."
     ENGLISH+T_NOPRINTER, "It could not be printed.  Is there a printer in the Control Panel?"
     ENGLISH+T_PLAINLOSES, "A text file keeps no fonts nor other looks.  Save it as text?"
+    ENGLISH+T_SIGNS, "\n- letters or signs that this Windows does not have: there is a ? in their place"
+    ENGLISH+T_MARKLOSES, "Markdown keeps headings, lists, tables, bold, italic, code and links, but no other fonts, sizes, colours or margins.  Save it as Markdown?"
     ENGLISH+T_PRINTING, "Page %u of %u"
     ENGLISH+T_STYLE+0, "Normal"
     ENGLISH+T_STYLE+1, "Heading 1"
@@ -483,19 +485,21 @@ BEGIN
     SPANISH+T_PICTURES, "\n- im\341genes"
     SPANISH+T_OTHERS, "\n- notas, columnas u otras partes"
     SPANISH+T_LOST+50, "El archivo tiene tablas, im\341genes u otras cosas que Folio no conserva: se perder\341n.  \277Guardar encima?"
-    SPANISH+T_FILTER, "Documentos|*.rtf;*.doc;*.wri;*.txt|RTF|*.rtf|Word (docx)|*.doc|Write|*.wri|Texto|*.txt|Todos los archivos|*.*|"
-    SPANISH+T_SAVEFILTER, "RTF|*.rtf|Word (docx)|*.doc|Solo texto|*.txt|"
+    SPANISH+T_FILTER, "Documentos|*.rtf;*.doc;*.wri;*.txt;*.md|RTF|*.rtf|Word (docx)|*.doc|Write|*.wri|Texto|*.txt|Markdown|*.md|Todos los archivos|*.*|"
+    SPANISH+T_SAVEFILTER, "RTF|*.rtf|Word (docx)|*.doc|Solo texto|*.txt|Markdown|*.md|"
     SPANISH+T_PDFFILTER, "PDF|*.pdf|"
     SPANISH+T_NOTFOUND, """%s"" no est\341 en el documento."
     SPANISH+T_COUNTED, "P\341ginas: %u\nPalabras: %lu\nCaracteres: %lu\nP\341rrafos: %u"
     SPANISH+T_PAGEOF, "P\341gina %u de %u      %lu palabras      %u%%"
     SPANISH+T_RECOVER, "Folio no termin\363 bien la \372ltima vez, y guard\363 una copia del documento.  \277Abrirla?"
     SPANISH+T_KEYS, "Ctrl + flechas: por palabras y p\341rrafos\nCtrl + Inicio, Fin: principio y fin del documento\nMay\372s: selecciona     Doble clic: palabra     Al borde: l\355nea\nCtrl+B, I, U: negrita, cursiva, subrayado\nCtrl+L, E, R, J: izquierda, centro, derecha, justificado\n"
-    SPANISH+T_KEYS2, "May\372s+Entrar: l\355nea nueva, mismo p\341rrafo     Ctrl+Entrar: p\341gina\n""* "" o ""1. "" al principio: una lista; Tab: m\341s adentro\nRegla: un clic pone un tabulador, con May\372s derecho, con Ctrl centrado; s\341quelo para quitarlo\n"
+    SPANISH+T_KEYS2, "May\372s+Entrar: l\355nea nueva, mismo p\341rrafo     Ctrl+Entrar: p\341gina\n""* "" o ""1. "" al principio: una lista; Tab: m\341s adentro; ""# "": un t\355tulo\nRegla: un clic pone un tabulador, con May\372s derecho, con Ctrl centrado; s\341quelo para quitarlo\n"
     SPANISH+T_KEYS3, "F2: vista preliminar     F3: buscar otra vez     Ctrl+Z: deshacer"
     SPANISH+T_REPLACED, "%u cambios."
     SPANISH+T_NOPRINTER, "No se ha podido imprimir.  \277Hay una impresora en el Panel de control?"
     SPANISH+T_PLAINLOSES, "Un archivo de texto no conserva fuentes ni formatos.  \277Guardarlo como texto?"
+    SPANISH+T_SIGNS, "\n- letras o signos que este Windows no tiene: en su lugar hay un ?"
+    SPANISH+T_MARKLOSES, "Markdown conserva t\355tulos, listas, tablas, negrita, cursiva, c\363digo y enlaces, pero no otras fuentes, tama\361os, colores ni m\341rgenes.  \277Guardarlo como Markdown?"
     SPANISH+T_PRINTING, "P\341gina %u de %u"
     SPANISH+T_STYLE+0, "Normal"
     SPANISH+T_STYLE+1, "T\355tulo 1"

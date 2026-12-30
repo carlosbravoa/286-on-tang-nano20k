@@ -60,7 +60,7 @@ static FILE *in_, *out_; u32 file_size; u16 file_read(void *to, u16 n) { return 
 u8 file_write(const void *p, u16 n) { return fwrite(p, 1, n, out_) == n; } void file_back(u32 to) { fseek(out_, to, SEEK_SET); } u8 working(u16 d, u16 a) { (void)d; (void)a; return 0; }
 static char name_[40] = "test"; void t_name(char *s) { strcpy(name_, s); }
 void stamp(char c, char *s) { strcpy(s, c == 'f' ? name_ : c == 'd' ? "30/12/2026" : "12:00"); }
-int t_load(char *f) { static Seq s; int e; if (!lines) lay_begin(); in_ = fopen(f, "rb"); if (!in_) return 99; fseek(in_, 0, SEEK_END); file_size = ftell(in_); memset(&s, 0, sizeof s); e = load(&s); fclose(in_); if (!e) { doc_new(); doc_take(&s); page_all_again(); } return e; }
+int t_load(char *f) { static Seq s; int e; if (!lines) lay_begin(); in_ = fopen(f, "rb"); if (!in_) return 99; fseek(in_, 0, SEEK_END); file_size = ftell(in_); memset(&s, 0, sizeof s); { char *x = strrchr(f, '.'); e = load(&s, x && !strcasecmp(x, ".md") ? AS_MD : AS_TXT); } fclose(in_); if (!e) { doc_new(); doc_take(&s); page_all_again(); } return e; }
 int t_save(char *f, int as) { int e; out_ = fopen(f, "wb"); if (!out_) return 99; if (!lines) lay_begin(); e = save(as); fclose(out_); return e; }
 u8 t_lost(void) { return lost; } void t_paper(u16 *v, char *h, char *f) { memcpy(v, &page, 12); strcpy(h, page.head); strcpy(f, page.foot); }
 void t_paper_to(u16 *v, char *h, char *f) { if (!lines) lay_begin(); memcpy(&page, v, 12); strcpy(page.head, h); strcpy(page.foot, f); forget_heights(); page_all_again(); }
@@ -75,4 +75,5 @@ int t_same(void)
     page_all_again(); while (page_some(100)) ; if (n != npages) return 4; for (i = 0; i < n; i++) if (o[i].p != pages[i].p || o[i].line != pages[i].line) return 5; return 0;
 }
 u32 t_id(u16 p, u16 i) { u16 n; Line *l = lines_of(p, &n); return i < n ? l[i].id : 0; }
-void t_fresh(void) { doc_new(); faces_forget(); nfonts = ncolours = 0; font_of("Times New Roman"); font_of("Arial"); font_of("Courier New"); plain_look = LOOK(0, 24, 0, 0); doc_new(); }      /* as the window does before it opens a file */
+void t_fresh(void) { doc_new(); faces_forget(); nfonts = ncolours = 0; font_of("Times New Roman"); font_of("Arial"); font_of("Courier New"); plain_look = LOOK(0, 24, 0, 0); doc_new(); page.w = 11906; page.h = 16838; page.left = page.right = page.top = page.bottom = 1440; page.head[0] = page.foot[0] = 0; }      /* as the window does before it opens a file */
+u8 t_fits(void) { return md_fits(); }

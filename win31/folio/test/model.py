@@ -5,7 +5,7 @@ class Doc:
     def __init__(s, lib, fonts):
         s.L = L = C.CDLL(lib); L.t_insert.argtypes = [u32, C.c_char_p, u32, u32]; L.t_look.argtypes = [u32] * 4; L.t_fonts(fonts.encode()); L.t_fontname.restype = C.c_char_p; L.t_colour.restype = u32; L.t_colour_of.argtypes = [u32]; L.t_start()
     def load(s, f): return s.L.t_load(str(f).encode())
-    def save(s, f, kind): return s.L.t_save(str(f).encode(), 'rtf docx txt pdf'.split().index(kind))
+    def save(s, f, kind): return s.L.t_save(str(f).encode(), 'rtf docx txt md pdf'.split().index(kind))
     def paras(s):                               # text, a look for each character with names in place of numbers, properties, the look at its end
         o = []; T = (C.c_uint8 * 16100)(); K = (u32 * 16100)(); P = (C.c_uint8 * 34)(); e = u32()
         for p in range(s.L.t_count()):

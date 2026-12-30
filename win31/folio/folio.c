@@ -83,7 +83,6 @@ static i16 prop_; static void f_align(Props FAR *p) { p->align = (u8)prop_; } st
 static void f_list(Props FAR *p) { if (p->list == (u8)prop_ || !prop_) { p->list = NO_LIST; if (p->first < 0) { p->left += p->first; if (p->left < 0) p->left = 0; p->first = 0; } } else { if (!p->list && p->first >= 0) { p->left += p->first + 360; p->first = -360; } p->list = (u8)prop_; } }
 static void f_in(Props FAR *p) { i16 l = p->left + prop_; if (l > 8000) return; if (l + p->first < 0) l = -p->first; p->left = l < 0 ? 0 : l; if (p->list) p->level = (u8)MIN(3, MAX(0, (int)p->level + (prop_ > 0 ? 1 : -1))); }
 static void f_break(Props FAR *p) { p->flags |= PAGE_BEFORE; } static void f_no_break(Props FAR *p) { p->flags &= ~PAGE_BEFORE; } static void f_flat(Props FAR *p) { p->left = p->first = 0; }
-static const struct { u8 size, bold; u16 before, after; } st_[STYLES] = { { 0, 0, 0, 0 }, { 32, 1, 240, 80 }, { 28, 1, 200, 60 }, { 24, 1, 160, 60 }, { 44, 1, 0, 240 } };
 static u8 style_; static void f_style(Props FAR *p) { p->style = style_; p->before = st_[style_].before; p->after = st_[style_].after; p->align = style_ == TITLE ? CENTRE : p->align == CENTRE ? LEFT : p->align; if (style_) p->flags |= KEEP_NEXT; else p->flags &= ~KEEP_NEXT; }
 void set_style(u8 s)
 {
@@ -96,8 +95,9 @@ static u8 begin_with(Pos p, const char *s) { u16 n = (u16)strlen(s); return p.i 
 static void put_in(const u8 *s, u16 n)
 {
     Look l = look_now(); if (SELECTED) { step(K_OTHER, at); rub_out(); } else step(K_TYPE, at); at = do_insert(at, (const u8 FAR *)s, n, l); mark = at; step_done(at); now_set = 0;
-    if (n == 1 && s[0] == ' ' && at.i <= 3 && !rec(at.p)->p.list) {     /* "* " and "1. " at the beginning make a list; Ctrl+Z gives them back */
+    if (n == 1 && s[0] == ' ' && at.i <= 4 && !rec(at.p)->p.list) {     /* "* " and "1. " at the beginning make a list, "# " a heading; Ctrl+Z gives them back */
         u8 k = begin_with(at, "* ") || begin_with(at, "- ") ? BULLET : begin_with(at, "1. ") ? NUMBER : 0; if (k) { Pos o = at; step(K_OTHER, at); o.i = 0; at = do_delete(o, at); prop_ = k; do_props(at.p, at.p, f_list); step_done(at); }
+        if (rec(at.p)->p.style == NORMAL) for (k = HEAD1; k <= HEAD3; k++) if (begin_with(at, "### " + 3 - k)) { Pos o = at; step(K_OTHER, at); o.i = 0; at = mark = do_delete(o, at); step_done(at); after(); set_style(k); return; }
     }
     after();
 }
@@ -169,13 +169,16 @@ static void add_recent(const char *p)
     int i, k; char b[100]; if (!*p) return; strcpy(b, p); for (i = 0; i < 3 && strcmp(recent[i], b); i++) ; for (k = i; k; k--) strcpy(recent[k], recent[k - 1]); strcpy(recent[0], b); for (i = 0; i < 4; i++) { char n[8]; wsprintf(n, "File%d", i + 1); WritePrivateProfileString(app, n, recent[i][0] ? recent[i] : NULL, ini); }
 }
 static void menu_recent(void) { HMENU f = GetSubMenu(menu, 0); int i; char b[110]; for (i = 0; i < 4; i++) DeleteMenu(f, M_LAST + i, MF_BYCOMMAND); for (i = 0; i < 4 && recent[i][0]; i++) { wsprintf(b, "&%d %s", i + 1, (LPSTR)recent[i]); InsertMenu(f, M_EXIT, MF_BYCOMMAND | MF_STRING, M_LAST + i, b); } }
+static u8 as_of(const char *n)
+{
+    static const struct { char e[6]; u8 as; } t[] = { { ".DOC", AS_DOCX }, { ".DOCX", AS_DOCX }, { ".TXT", AS_TXT }, { ".ASC", AS_TXT }, { ".INI", AS_TXT }, { ".BAT", AS_TXT }, { ".SYS", AS_TXT }, { ".MD", AS_MD }, { ".MAR", AS_MD }, { ".MKD", AS_MD }, { ".PDF", AS_PDF } }; const char *e = strrchr(n, '.'); u8 i; if (e) for (i = 0; i < sizeof t / sizeof t[0]; i++) if (!stricmp(e, t[i].e)) return t[i].as; return AS_RTF;
+}
 static u8 open_file(const char *name)
 {
     static Seq s; int e; char n[100]; strncpy(n, name, 99); n[99] = 0; AnsiUpper(n); in_ = _lopen(n, OF_READ | OF_SHARE_DENY_WRITE); if (in_ == HFILE_ERROR) { box(T_CANTOPEN, MB_OK | MB_ICONEXCLAMATION); return 0; }
-    busy(); empty(); file_size = _llseek(in_, 0, 2); from_mem = 0; memset(&s, 0, sizeof s); e = load(&s); _lclose(in_); in_ = HFILE_ERROR; ready(); if (e) { full = 0; fresh_page(); show_new(); if (e != E_STOP) box(e == E_FORMAT ? T_FORMAT : e == E_MEMORY ? T_MEMORY : T_DAMAGED, MB_OK | MB_ICONEXCLAMATION); return 0; }
-    doc_take(&s); strcpy(path, n); must_name = (lost & L_WRITE) != 0; show_new(); add_recent(path); menu_recent(); if (lost & 7 && !quiet) { char b[400]; strcpy(b, text(T_LOST)); if (lost & L_TABLE) strcat(b, text(T_TABLES)); if (lost & L_PICTURE) strcat(b, text(T_PICTURES)); if (lost & L_OTHER) strcat(b, text(T_OTHERS)); MessageBox(frame, b, app, MB_OK | MB_ICONINFORMATION); } return 1;
+    busy(); empty(); file_size = _llseek(in_, 0, 2); from_mem = 0; memset(&s, 0, sizeof s); e = load(&s, as_of(n)); _lclose(in_); in_ = HFILE_ERROR; ready(); if (e) { full = 0; fresh_page(); show_new(); if (e != E_STOP) box(e == E_FORMAT ? T_FORMAT : e == E_MEMORY ? T_MEMORY : T_DAMAGED, MB_OK | MB_ICONEXCLAMATION); return 0; }
+    doc_take(&s); strcpy(path, n); must_name = (lost & L_WRITE) != 0; show_new(); add_recent(path); menu_recent(); if (lost & L_ASK && !quiet) { char b[400]; strcpy(b, text(T_LOST)); if (lost & L_TABLE) strcat(b, text(T_TABLES)); if (lost & L_PICTURE) strcat(b, text(T_PICTURES)); if (lost & L_OTHER) strcat(b, text(T_OTHERS)); if (lost & L_SIGNS) strcat(b, text(T_SIGNS)); MessageBox(frame, b, app, MB_OK | MB_ICONINFORMATION); } return 1;
 }
-static u8 as_of(const char *n) { const char *e = strrchr(n, '.'); if (!e) return AS_RTF; if (!stricmp(e, ".DOC") || !stricmp(e, ".DOCX")) return AS_DOCX; if (!stricmp(e, ".TXT") || !stricmp(e, ".ASC") || !stricmp(e, ".INI") || !stricmp(e, ".BAT") || !stricmp(e, ".SYS")) return AS_TXT; if (!stricmp(e, ".PDF")) return AS_PDF; return AS_RTF; }
 static u8 write_file(const char *n, u8 as)      /* first beside it, so that a mistake leaves the old one */
 {
     char t[100], *p; int e; strcpy(t, n); p = file_name(t); strcpy(p, "FOLIO$$$.TMP"); out_ = _lcreat(t, 0); if (out_ == HFILE_ERROR) { box(T_CANTSAVE, MB_OK | MB_ICONEXCLAMATION); return 0; } busy(); to_mem = 0; lay_sync(); e = save(as); if (_lclose(out_) == HFILE_ERROR && !e) e = E_OPEN; ready();
@@ -184,17 +187,17 @@ static u8 write_file(const char *n, u8 as)      /* first beside it, so that a mi
 static u8 ask_name(char *b, u8 open, int filter, int nth)
 {
     OPENFILENAME o; static char f[260]; char *p; memset(&o, 0, sizeof o); strcpy(f, text(filter)); for (p = f; *p; p++) if (*p == '|') *p = 0; o.lStructSize = sizeof o; o.hwndOwner = frame; o.lpstrFilter = f; o.nFilterIndex = nth; o.lpstrFile = b; o.nMaxFile = 99; o.Flags = OFN_HIDEREADONLY | (open ? OFN_FILEMUSTEXIST : OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOREADONLYRETURN);
-    o.lpstrDefExt = filter == T_PDFFILTER ? "PDF" : open ? NULL : nth == 2 ? "DOC" : nth == 3 ? "TXT" : "RTF"; if (!(open ? GetOpenFileName(&o) : GetSaveFileName(&o))) return 0; if (!open && filter == T_SAVEFILTER && o.nFilterIndex != (DWORD)nth && (p = strrchr(b, '.')) != NULL) { static const char *const e[] = { ".RTF", ".DOC", ".TXT" }; if (o.nFilterIndex >= 1 && o.nFilterIndex <= 3 && as_of(b) != (u8)(o.nFilterIndex - 1)) strcpy(p, e[o.nFilterIndex - 1]); } return 1;
+    o.lpstrDefExt = filter == T_PDFFILTER ? "PDF" : open ? NULL : nth == 2 ? "DOC" : nth == 3 ? "TXT" : nth == 4 ? "MD" : "RTF"; if (!(open ? GetOpenFileName(&o) : GetSaveFileName(&o))) return 0; if (!open && filter == T_SAVEFILTER && o.nFilterIndex != (DWORD)nth && (p = strrchr(b, '.')) != NULL) { static const char *const e[] = { ".RTF", ".DOC", ".TXT", ".MD" }; if (o.nFilterIndex >= 1 && o.nFilterIndex <= 4 && as_of(b) != (u8)(o.nFilterIndex - 1)) strcpy(p, e[o.nFilterIndex - 1]); } return 1;
 }
 static u8 save_as(void)
 {
-    char b[100], *p; u8 as; strcpy(b, path); as = *path ? as_of(path) : AS_RTF; if (must_name && (p = strrchr(b, '.')) != NULL) strcpy(p, ".RTF"); if (!ask_name(b, 0, T_SAVEFILTER, as == AS_DOCX ? 2 : as == AS_TXT ? 3 : 1)) return 0; AnsiUpper(b); as = as_of(b); if (!write_file(b, as)) return 0;
+    char b[100], *p; u8 as; strcpy(b, path); as = *path ? as_of(path) : AS_RTF; if (must_name && (p = strrchr(b, '.')) != NULL) strcpy(p, ".RTF"); if (!ask_name(b, 0, T_SAVEFILTER, as == AS_DOCX ? 2 : as == AS_TXT ? 3 : as == AS_MD ? 4 : 1)) return 0; AnsiUpper(b); as = as_of(b); if (!write_file(b, as)) return 0;
     if (as == AS_PDF) return 1; strcpy(path, b); changed = 0; must_name = 0; lost = 0; forget_recover(); title(); add_recent(path); menu_recent(); return 1;
 }
 static u8 is_plain(void) { u16 p; Look l = plain_look; for (p = 0; p < doc.count; p++) { Rec FAR *r = rec(p); if (r->nr > 1 || (r->nr && RUNS(r)->l != l) || fmemcmp(&r->p, &plain, 30)) return 0; } return 1; }
 static u8 save_it(void)
 {
-    if (!*path || must_name) return save_as(); if (lost & 7 && MessageBox(frame, text(T_LOST + 50), app, MB_YESNO | MB_ICONQUESTION) != IDYES) return save_as(); if (as_of(path) == AS_TXT && !is_plain() && box(T_PLAINLOSES, MB_YESNO | MB_ICONQUESTION) != IDYES) return save_as();
+    if (!*path || must_name) return save_as(); if (lost & L_ASK && MessageBox(frame, text(T_LOST + 50), app, MB_YESNO | MB_ICONQUESTION) != IDYES) return save_as(); if (as_of(path) == AS_TXT && !is_plain() && box(T_PLAINLOSES, MB_YESNO | MB_ICONQUESTION) != IDYES) return save_as(); if (as_of(path) == AS_MD && !md_fits() && box(T_MARKLOSES, MB_YESNO | MB_ICONQUESTION) != IDYES) return save_as();
     if (!write_file(path, as_of(path))) return 0; changed = 0; lost = 0; forget_recover(); title(); return 1;
 }
 static u8 may_go(void) { char b[200]; int r; if (!changed) return 1; { char n[40]; n[0] = 0; if (*path) wsprintf(n, " %s", (LPSTR)file_name(path)); wsprintf(b, text(T_SAVEIT), (LPSTR)n); } r = MessageBox(frame, b, app, MB_YESNOCANCEL | MB_ICONQUESTION); if (r == IDYES) return save_it(); if (r == IDNO) { forget_recover(); return 1; } return 0; }

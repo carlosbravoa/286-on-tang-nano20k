@@ -69,7 +69,7 @@ static void control(i32 v, u8 has, u8 star)
         case D_FS: flush(); SIZE(st.l) = (u8)(v < 2 ? 24 : v > 254 ? 254 : v); break;
         case D_CF: flush(); COLOUR(st.l) = v >= 0 && v < ncol ? colour_no[(u8)v] : 0; break;
         case D_NOSUP: flush(); FLAGS(st.l) &= ~(SUPER | SUB); break;
-        case D_U: ch(ansi_of(v < 0 ? (u32)(v + 65536l) : (u32)v)); skip_ = st.uc; break; case D_UC: st.uc = (u8)v; break;
+        case D_U: { u8 a = ansi_of(v < 0 ? (u32)(v + 65536l) : (u32)v); if (a == '?' && v != '?' && st.to == TO_TEXT) lost |= L_SIGNS; ch(a); } skip_ = st.uc; break; case D_UC: st.uc = (u8)v; break;
         case D_TQC: tq = CENTRE; break; case D_TQR: tq = RIGHT; break; case D_TX: if (st.p.ntabs < TABS && n > 0 && n < 0x3FFF) st.p.tab[st.p.ntabs++] = n | (u16)tq << 14; tq = 0; break;
         case D_SL: st.p.line = n >= 120 && n <= 1440 ? n : 240; break;
         case D_KEEP: st.p.flags |= KEEP_NEXT; break; case D_PAGEBB: st.p.flags |= PAGE_BEFORE; break; case D_LEVEL: st.p.level = (u8)(v < 0 ? 0 : v > 3 ? 3 : v); break;
@@ -153,13 +153,9 @@ void rtf_write(Pos a, Pos b, u8 whole)
 /* ---- plain text ---- */
 void txt_read(Seq *to)
 {
-    int c, d; u8 wide = 0, utf8 = 0, bad = 0, b[64], n = 0, last = 0; Props p = plain; Look l = plain_look; u32 seen; u8 many = 0; p.flags = 0; in_file(); c = GETC(); d = GETC();
-    if (c == 0xFF && d == 0xFE) wide = 1; else if (c == 0xEF && d == 0xBB) { GETC(); utf8 = 1; }
-    else { in_file(); for (seen = 0; seen < 60000ul && (c = GETC()) >= 0; seen++) { if (c >= 0xC2 && c < 0xF5) { u8 k = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; while (k--) { d = GETC(); if (d < 0) break; if ((d & 0xC0) != 0x80) { bad = 1; break; } } if (!bad) many = 1; } else if (c >= 128) bad = 1; if (bad) break; } utf8 = many && !bad; in_file(); }
-    b_begin(to);
-    while ((c = GETC()) >= 0) {
-        if (wide) { d = GETC(); if (d < 0) break; c = d ? ansi_of((u32)(u16)(c | d << 8)) : c >= 128 && c < 160 ? '?' : c; if (!c) continue; } else if (utf8 && c >= 0xC0) { u32 u; u8 k = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; u = c & (63 >> k); while (k--) { d = GETC(); u = u << 6 | (d & 63); } c = ansi_of(u); if (!c) continue; }
-        if (c == 13 || c == 10) { if (c == 10 && last == 13) { last = 0; continue; } last = (u8)c; if (n) { b_text(b, n, l); n = 0; } b_para(&p, l); if (full) fail(E_MEMORY); continue; } last = 1; if (c < 32 && c != 9) { if (c == 12) c = 32; else if (c == 26) break; else continue; } b[n++] = (u8)c; if (n == sizeof b) { b_text(b, n, l); n = 0; }
+    int c; u8 b[64], n = 0, last = 0; Props p = plain; Look l = plain_look; p.flags = 0; txt_begin(); b_begin(to);
+    while ((c = txt_get()) >= 0) {
+        if (c == 13 || c == 10) { if (c == 10 && last == 13) { last = 0; continue; } last = (u8)c; if (n) { b_text(b, n, l); n = 0; } b_para(&p, l); if (full) fail(E_MEMORY); continue; } last = 1; b[n++] = (u8)c; if (n == sizeof b) { b_text(b, n, l); n = 0; }
     }
     if (n) b_text(b, n, l); if (last == 1 || !to->count) b_para(&p, l); b_end(); if (full) fail(E_MEMORY);
 }
@@ -199,12 +195,12 @@ void wri_read(Seq *to)
 }
 
 /* ---- which of them ---- */
-int load(Seq *to)
+int load(Seq *to, u8 as)
 {
     int e, a, b; e = setjmp(bail); if (e) { seq_free(to); return e; } lost = 0; in_file(); a = GETC(); b = GETC();
-    if (a == '{' && b == '\\') { kind_read = AS_RTF; in_file(); rtf_read(to, 1); } else if (a == 'P' && b == 'K' && zip_open()) { kind_read = AS_DOCX; docx_read(to); } else if ((a == 0x31 || a == 0x32) && b == 0xBE) { kind_read = AS_RTF; wri_read(to); lost |= L_WRITE; } else if (a == 0xD0 && b == 0xCF) fail(E_FORMAT); else { kind_read = AS_TXT; txt_read(to); } return E_OK;
+    if (a == '{' && b == '\\') { kind_read = AS_RTF; in_file(); rtf_read(to, 1); } else if (a == 'P' && b == 'K' && zip_open()) { kind_read = AS_DOCX; docx_read(to); } else if ((a == 0x31 || a == 0x32) && b == 0xBE) { kind_read = AS_RTF; wri_read(to); lost |= L_WRITE; } else if (a == 0xD0 && b == 0xCF) fail(E_FORMAT); else if (as == AS_MD) { kind_read = AS_MD; md_read(to); } else { kind_read = AS_TXT; txt_read(to); } return E_OK;
 }
 int save(u8 as)
 {
-    Pos a, b; int e = setjmp(bail); if (e) return e; a.p = a.i = 0; b.p = doc.count - 1; b.i = len_of(b.p); if (as == AS_RTF) rtf_write(a, b, 1); else if (as == AS_DOCX) docx_write(); else if (as == AS_TXT) txt_write(); else pdf_write(); return E_OK;
+    Pos a, b; int e = setjmp(bail); if (e) return e; a.p = a.i = 0; b.p = doc.count - 1; b.i = len_of(b.p); if (as == AS_RTF) rtf_write(a, b, 1); else if (as == AS_DOCX) docx_write(); else if (as == AS_TXT) txt_write(); else if (as == AS_MD) md_write(); else pdf_write(); return E_OK;
 }

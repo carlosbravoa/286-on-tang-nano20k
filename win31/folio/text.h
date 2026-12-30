@@ -35,7 +35,7 @@ u16 UDIV(u32 a, u16 b);                         /* only when the result fits */
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 
 /* ---- how characters look: four bytes ---- */
-typedef u32 Look;
+typedef u32 Look;                               /* these four are for a Look in near memory: copy one out of a paragraph first */
 #define FONT(l)   (((u8 *)&(l))[0])             /* number in fonts[] */
 #define SIZE(l)   (((u8 *)&(l))[1])             /* in halves of a point */
 #define FLAGS(l)  (((u8 *)&(l))[2])
@@ -58,6 +58,7 @@ enum { NO_LIST, BULLET, NUMBER };
 #define PAGE_BEFORE 1
 #define KEEP_NEXT 2
 typedef struct { i16 left, right, first; u16 before, after, line; u8 align, style, list, level, flags, ntabs; u16 tab[TABS]; } Props;    /* line: 240 is one; tab: two high bits LEFT, CENTRE, RIGHT */
+typedef struct { u8 size, bold; u16 before, after; } Shape; extern const Shape st_[STYLES];       /* how the styles look; size 0: that of the document */
 typedef struct { u16 n; Look l; } Run;
 typedef struct { u16 cap, step, len, nr; Look last; Props p; } Rec;     /* and after it nr runs and len characters.  last: of what would be typed in an empty one */
 #pragma pack()

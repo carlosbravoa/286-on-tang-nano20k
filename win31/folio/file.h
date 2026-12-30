@@ -30,16 +30,21 @@ extern char x_name[40]; extern u8 x_text[256]; extern u16 x_n;
 u8   x_begin(void); u8 x_next(void); char *x_attr(const char *name);    /* NULL: it has none */
 void x_skip(void);                              /* the rest of the element that was opened */
 void x_put(const u8 FAR *s, u16 n);             /* text, in UTF-8 and with its entities */
+void utf_put(u8 c);                             /* a character, in UTF-8 */
+u8   txt_begin(void); int txt_get(void);        /* text, whatever its letters are kept in: Windows, UTF-8, two bytes each (1) */
 u8   ansi_of(u32 u);                            /* a character of Unicode as Windows has it, or something like it; 0: nothing */
 
 /* ---- the formats ---- */
 extern u8 lost;                                 /* what the file has and Folio does not keep */
-enum { L_TABLE = 1, L_PICTURE = 2, L_OTHER = 4, L_WRITE = 8 };              /* L_WRITE: read from a file of Write, so it needs another name */
+enum { L_TABLE = 1, L_PICTURE = 2, L_OTHER = 4, L_WRITE = 8, L_SIGNS = 16 };              /* L_WRITE: read from a file of Write, so it needs another name; L_SIGNS: letters that Windows does not have */
+#define L_ASK (L_TABLE | L_PICTURE | L_OTHER | L_SIGNS)
 void rtf_read(Seq *to, u8 whole); void rtf_write(Pos a, Pos b, u8 whole);        /* whole: with the page; else a part, for the clipboard */
 void docx_read(Seq *to); void docx_write(void);
 void wri_read(Seq *to); void txt_read(Seq *to); void txt_write(void);
+void md_read(Seq *to); void md_write(void); u8 md_fits(void);       /* Markdown; md_fits: it can hold all that the document has */
 void pdf_write(void);
-int  load(Seq *to); enum { AS_RTF, AS_DOCX, AS_TXT, AS_PDF }; int save(u8 as);     /* 0, or E_ */
+enum { AS_RTF, AS_DOCX, AS_TXT, AS_MD, AS_PDF }; int load(Seq *to, u8 as);     /* as: what its name says; only for text */
+ int save(u8 as);     /* 0, or E_ */
 extern u8 kind_read;                            /* AS_ */
 void head_tab(char *s);
 i32  to_num(const char *s); u32 hex_colour(const char *s);
