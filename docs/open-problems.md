@@ -33,6 +33,8 @@ Build 2b8d816 A, 2026-12-30, standard mode, FreeDOS with FreeCOM 0.85a. Opening 
     Invalid Opcode at 0158 0DCC 0203 CB00 063F 0C2D ...
     Invalid Opcode at 020E CB00 0206 DB87 DB87 DB87 ...
 
+With the standard VGA driver it is the same, and there the machine stood still ("System halted").
+
 Very likely FreeDOS and not this machine: others report "Invalid Opcode" for the same step
 ([issue 58](https://gitlab.com/FreeDOS/issue-reporting/-/issues/58)), and a FreeDOS developer wrote in 2006 that DOS boxes in standard
 mode work once SHARE is loaded ([request 29](https://sourceforge.net/p/freedos/feature-requests/29/)). To try: `SHARE`, then `WIN`.
