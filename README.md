@@ -98,8 +98,8 @@ Windows 3.1 runs in standard mode, on the board too (`docs/windows31-sim.png` is
 simulator's picture): on FreeDOS with Microsoft's HIMEM.SYS, which needs the CPU's LOADALL;
 VGA 640x480 in 16 colours, the PS/2 mouse driver. Windows refuses other XMS drivers.
 Type `SHARE` before `WIN`: without it the MS-DOS prompt inside Windows ends with "Invalid Opcode", as it does with FreeDOS on other
-machines ([issue 58](https://gitlab.com/FreeDOS/issue-reporting/-/issues/58)). `SHARE.COM` is in FreeDOS 1.3, but not on its boot
-floppy, from which `make card` takes the system: put it on the card yourself.
+machines ([issue 58](https://gitlab.com/FreeDOS/issue-reporting/-/issues/58)). `SHARE.COM` is on the card image from
+v1.1.0 on; a card that `make card` makes with Windows on it loads it at the start.
 The clock is the BIOS' (INT 1Ah): the time of day is its tick count, the date is kept beside it;
 both live through a reset, not through power off. The boot screen says whether they are set,
 and T in its three seconds of countdown asks for them; the PC link sets them too. Expanded memory
@@ -138,7 +138,9 @@ that is in the machine: `tools/pc286ctl.py put FILE C:/DIR` (see the PC link bel
     tools/mkcard.py build/card.img --hd build/hd.img [--floppy FLOPPY.img]
     tools/fatimg.py build/card.img@4032 put FILE        # add a file to C: (@64: to A:)
 
-Needs in `ref/dos/` (not in git): the FreeDOS 1.3 boot floppy and the FDXMS286 package.
+Needs in `ref/dos/` (not in git): the FreeDOS 1.3 boot floppy and the FDXMS286 package. More FreeDOS programs, if you want them
+on the card, go into `ref/dos/bin`: the release has CHOICE, COMP, EDIT, FIND, LABEL, MODE, MOVE, SHARE, SORT and TREE from
+the [FreeDOS 1.3 packages](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/).
 
 Windows: install it once (on a PC emulator, onto `build/hd.img`), copy its directory to
 `dos-disk/WINDOWS`, and `make card` does the rest: with `WINDOWS/HIMEM.SYS` there, the card
