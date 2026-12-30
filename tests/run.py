@@ -37,6 +37,7 @@ TESTS = {
                  r'FFFF 0003 ready 0000 0154 0068 0000 0001 0154 0068 0001 0000 0154 0068 0000'),
     'sb':       ('sbtest', [], 'simsys', ['--cycles', '32000000'], r'AA 02 01 I FF FF'),
     'sb2':      ('sbtest2', [], 'simsys', ['--cycles', '62000000'], r'AA01B[678] 00D[BCD] 01B[678]'),
+    'sb3':      ('sbtest3', [], 'simsys', ['--cycles', '32000000'], r'AA I 4[3-8] FF FF E'),
     'bench':    ('bench', [], 'simsys', ['--expect', 'DONE', '--type', ' ', '--after', '1', '--cycles', '200000000'], r'DONE'),
     'monitor':  ('kbdtest', [], 'simsys', ['--cycles', '400000000'], None),
     'remote':   ('remotetest', [], 'simsys', ['--cycles', '400000000'], None),

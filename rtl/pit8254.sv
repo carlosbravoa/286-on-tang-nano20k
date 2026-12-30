@@ -96,14 +96,14 @@ module pit8254 #(parameter int CLK_HZ = 25_312_500) (
     localparam int PIT_HZ = 1_193_182;
     logic [25:0] acc_q;
     logic        tick;
-    logic [3:0]  ref_q;
+    logic [4:0]  ref_q;            // 18 ticks, as channel 1 of an AT counts
     always_ff @(posedge clk) begin
         tick <= 1'b0;
         if (acc_q + 26'(PIT_HZ) >= 26'(CLK_HZ)) begin acc_q <= acc_q + 26'(PIT_HZ) - 26'(CLK_HZ); tick <= 1'b1; end
         else acc_q <= acc_q + 26'(PIT_HZ);
         if (tick) begin
-            ref_q <= ref_q == 4'd8 ? 4'd0 : ref_q + 4'd1;
-            if (ref_q == 4'd8) refresh_toggle <= ~refresh_toggle;
+            ref_q <= ref_q == 5'd17 ? 5'd0 : ref_q + 5'd1;
+            if (ref_q == 5'd17) refresh_toggle <= ~refresh_toggle;
         end
         if (reset) begin acc_q <= '0; ref_q <= '0; refresh_toggle <= 1'b0; end
     end
