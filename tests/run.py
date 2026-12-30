@@ -49,6 +49,7 @@ TESTS['egasplit'] = ('egatest', ['-DMODE=0x12', '-DCOLS=80', '-DLINES=480', '-DS
 TESTS['svga'] = ('svgatest', [], 'simsys', ['--cycles', '48000000'], None)
 TESTS['svgabusy'] = ('svgatest', ['-DBUSY'], 'simsys', ['--waits', '3', '--cycles', '52000000'], None)
 TESTS['svgacard'] = ('svgacard', [], 'simsys', ['--cycles', '72000000'], None)
+TESTS['svgalinear'] = ('svgalinear', [], 'simsys', ['--expect', '..E', '--type', '', '--after', '1', '--cycles', '60000000'], r'\.\.\.\.\.E')
 TESTS['svgastart'] = ('svgatest', ['-DSTART=20'], 'simsys', ['--cycles', '48000000'], None)
 TESTS['egastart'] = ('egatest', ['-DMODE=0x10', '-DCOLS=80', '-DLINES=350', '-DSTART=803'], 'simsys', ['--cycles', '28000000'], None)
 for m in ('10', '12'):
@@ -59,7 +60,7 @@ for l in (200, 240, 400, 480):
 for n, o in (('on', []), ('off', ['-DOFF']), ('back', ['-DOFF', '-DBACK'])):
     TESTS['blink' + n] = ('blinktest', o, 'simsys', ['--cycles', '28000000'], None)
 TESTS['modexsplit'] = ('modextest', ['-DLINES=240', '-DSPLIT=359'], 'simsys', ['--cycles', '28000000'], None)
-PICTURES = [n for n in TESTS if n.startswith(('gfx', 'ega', 'modex', 'blink', 'svga'))]
+PICTURES = [n for n in TESTS if n.startswith(('gfx', 'ega', 'modex', 'blink', 'svga')) and n != 'svgalinear']
 
 def sh(*a, **k): return subprocess.run(a, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', **k).stdout
 
