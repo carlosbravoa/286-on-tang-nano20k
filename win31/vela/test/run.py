@@ -39,7 +39,13 @@ def dialogs(s, v):
     v.key('ctrl-esc', 'r'); s(.8); v.type('nothere.exe'); v.key('ret'); s(1); v.key('ret'); bar(v, 'e', 'down', 'ret'); time.sleep(.5); v.key('ctrl-esc'); s(.8); v.key('up', 'ret'); s(.8); v.key('ret'); s(3)
 def full(s, v): start(v, 'iris a.bmp'); s(1.5); v.key('ret'); s(2.5); v.key('ctrl-esc'); s(.8); v.key('esc'); s(1); v.key('esc'); s(1.2); v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1.2)
 
-tests = dict(menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full)
+def shut(s, v, *keys):                          # and Windows comes back by itself
+    v.key('ctrl-esc'); time.sleep(.5); v.key('up', 'ret'); time.sleep(.8); v.key(*keys); s(.4); v.key('ret'); s(1.2); s(1.5); s(2); s.ready(); s(1); v.key('ctrl-esc'); s(.8)
+def restart(s, v): shut(s, v, 'down')
+def reboot(s, v): shut(s, v, 'down', 'down')
+def dos(s, v): start(v, 'command.com'); s(2); v.type('exit'); v.key('ret'); s(2.5); v.key('ctrl-esc'); s(.8)
+
+tests = dict(menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name)
     try:

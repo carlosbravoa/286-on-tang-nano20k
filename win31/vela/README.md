@@ -9,6 +9,7 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
   Menus follow the mouse and submenus open by themselves; arrows, Enter, Esc and first letters work too.
 - **Taskbar:** a button for each window, and the clock. A click shows a window or minimises it, the right button has its menu.
   Maximised windows end above the taskbar; minimised ones are only in it. A program that takes the whole screen hides it.
+- **Shut Down:** exit Windows, restart it, or restart the computer. After a restart of Windows, Vela is there only if `WIN.INI` starts it.
 - **Right button on the clock** or on an empty place: cascade, tile, minimise all, English or Spanish, exit Vela.
 
 ## Using it
@@ -28,9 +29,11 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
 - `icon.py` draws the pictures.
 
 Early versions of 3.1 lack `SetWindowsHookEx`, `GetWindowPlacement` and others, and their `ShellExecute` starts programs minimised;
-Vela does without. In those versions a document (not a program) given to Run may still open minimised.
+Vela does without. They cannot restart Windows or the computer either: those choices of Shut Down are grey there. In those versions a document (not a program) given to Run may still open minimised.
 
 ## Tests
 
 - `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
 - `test/run.py DISK OUTDIR`: Windows in QEMU (`../vm`); it presses keys, moves the mouse and leaves pictures to look at.
+
+The Spanish test disk crashes ("Invalid Opcode") when a DOS prompt is opened, with Vela and without it.

@@ -248,7 +248,9 @@ BOOL CALLBACK __export RunProc(HWND d, UINT msg, WPARAM w, LPARAM l)
 
 BOOL CALLBACK __export OffProc(HWND d, UINT msg, WPARAM w, LPARAM l)
 {
-    if (msg == WM_INITDIALOG) { put_dialog(d, 1); CheckRadioButton(d, ID_EXIT_WIN, ID_REBOOT, ID_EXIT_WIN); return TRUE; }
+    if (msg == WM_INITDIALOG) { put_dialog(d, 1); CheckRadioButton(d, ID_EXIT_WIN, ID_REBOOT, ID_EXIT_WIN);
+        if (!get_place) EnableWindow(GetDlgItem(d, ID_RESTART), FALSE), EnableWindow(GetDlgItem(d, ID_REBOOT), FALSE);    /* an early 3.1 can do neither */
+        return TRUE; }
     if (msg != WM_COMMAND || (w != IDOK && w != IDCANCEL)) return FALSE;
     EndDialog(d, w == IDCANCEL ? 0 : IsDlgButtonChecked(d, ID_EXIT_WIN) ? ID_EXIT_WIN : IsDlgButtonChecked(d, ID_RESTART) ? ID_RESTART : ID_REBOOT); return TRUE;
 }
