@@ -449,6 +449,14 @@ x.r(713,717,None,'F0_SRC_IS_DEV','@@:').r(678,682,None,'F0_SRC_IS_DEV','@@:')
 x.r(517,521,None,'F0_DST_IS_DEV','@@:').r(471,475,None,'F0_DST_IS_DEV','@@:')
 x.r(185,186,None,'src_bank','dst_bank').done()
 
+# ---- colors of windows as with the VGA driver: dark blue title bars, white desktop of programs ----
+for d,o in ('RES31',0),('RES96',2):
+    c=F(f'../{d}/CONFIG.ASM')
+    for l,n,v in (34,'Desktop','192,192,192'),(35,'ActiveCaption','000,000,128'),(42,'CaptionText','255,255,255'),\
+                 (45,'AppWorkspace','255,255,255'),(46,'HiliteBk','000,000,128'),(47,'HiliteText','255,255,255'):
+        c.r(l+o,l+o,f'        RGB {v}     ;clr{n}',';clr'+n)
+    c.done()
+
 # ---- link ------------------------------------------------------------------
 m=T+'/MAK/LNKCMD'; s=open(m,encoding='latin1',newline='').read()
 for o in 'blt216 bltstos bltpat vgautil hwcurs vgastate bs216 swcurs'.split():

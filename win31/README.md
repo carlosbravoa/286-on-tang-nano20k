@@ -3,8 +3,12 @@
 A display driver for the machine's SVGA mode (VESA 101h, 640x480, 256 colours), for Windows 3.1 in
 standard mode on the 286.
 
-**State:** builds, and passes the tests below, which run it on an emulated 286 with a small imitation of
-Windows. It has not run under Windows on the board yet.
+**State:** runs under Windows 3.1 on the board (first time 2026-12-30), and passes the tests below, which run it on
+an emulated 286 with a small imitation of Windows. With a bitstream from before that day the picture jumps by a line now and
+then, when Windows reads much memory: the video lost a line (`tests/scanout_test.cpp`).
+
+What to expect: Windows 3.1 draws plain colours by mixing its 20 fixed ones, also with 256 colours, and its icons and
+the cards of Solitaire have 16. The other 236 are for programs that ask for them: open a picture of 256 colours in Paintbrush.
 
 It is made from the 256-colour driver for Video 7 cards in the Windows 3.1 source. That source is
 Microsoft's and **is not here**, nor is a driver built from it: this directory has only the new parts and a list
