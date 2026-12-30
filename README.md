@@ -99,7 +99,7 @@ simulator's picture): on FreeDOS with Microsoft's HIMEM.SYS, which needs the CPU
 VGA 640x480 in 16 colours, the PS/2 mouse driver. Windows refuses other XMS drivers.
 Type `SHARE` before `WIN`: without it the MS-DOS prompt inside Windows ends with "Invalid Opcode", as it does with FreeDOS on other
 machines ([issue 58](https://gitlab.com/FreeDOS/issue-reporting/-/issues/58)). `SHARE.COM` is on the card image from
-v1.1.0 on; a card that `make card` makes with Windows on it loads it at the start.
+v1.1.0 on; with it in `ref/dos/bin`, `make card` loads it at the start of a card that has Windows.
 The clock is the BIOS' (INT 1Ah): the time of day is its tick count, the date is kept beside it;
 both live through a reset, not through power off. The boot screen says whether they are set,
 and T in its three seconds of countdown asks for them; the PC link sets them too. Expanded memory
@@ -116,7 +116,7 @@ A Windows 3.1 display driver for it is in [win31/svga-driver/](win31/svga-driver
 It runs on the board.
 For whoever writes another one: `docs/svga-driver-spec.md`.
 
-Which games run and which do not: `docs/games.md`. What is known to go wrong: `docs/open-problems.md`.
+Which games run and which do not: `docs/games.md`. Tyrian 2000, a 386 game, runs with the patch in [games/tyrian286/](games/tyrian286/README.md). What is known to go wrong: `docs/open-problems.md`.
 
 ## SD card
 
