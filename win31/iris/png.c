@@ -1,8 +1,14 @@
 /* png.c - PNG pictures: all colour types and depths, interlaced, transparent
    Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later
 
-   What is transparent is shown over white. */
+   What is transparent is shown over white; with WITH_ALPHA (Pictor) the colours stay and the cover comes beside them. */
 #include "image.h"
+#ifdef WITH_ALPHA
+static u8 FAR *cover;
+#define COVER(i,a) cover[i] = (a)
+#else
+#define COVER(i,a)
+#endif
 
 static u32 idat;            /* bytes left in this IDAT */
 static u8  over;                                /* the data has ended */
@@ -207,43 +213,54 @@ static void NEAR unfilter(void)
 
 static u8 NEAR over_white(u8 v, u8 a)
 {
+#ifdef WITH_ALPHA
+    (void)a; return v;
+#else
     u16 t;
     if (a == 255) return v;
     t = (u16)v * a + (u16)255 * (255 - a) + 128;
     return (u8)((t + (t >> 8)) >> 8);
+#endif
 }
 
 static void NEAR row_done(void)
 {
     u8 FAR *s = cur + 1, FAR *d = rgb; u16 x, v, i, st = depth == 16 ? 2 : 1; u8 a, k, mask;
     unfilter();
+#ifdef WITH_ALPHA
+    fmemset(cover, 255, pw);
+#endif
     if (depth < 8) {
         mask = (u8)((1 << depth) - 1); k = 8;
         for (x = pw; x; x--, d += 3) {
             k -= depth; v = (*s >> k) & mask; if (!k) { k = 8; s++; }
+            COVER(pw - x, ctype == 3 ? alpha[v] : has_tr && v == tr[0] ? 0 : 255);
             if (ctype == 3) { d[0] = plte[v][0]; d[1] = plte[v][1]; d[2] = plte[v][2]; }
             else { a = has_tr && v == tr[0] ? 255 : (u8)(v * (255 / mask)); d[0] = a; d[1] = a; d[2] = a; }
         }
-    } else if (ctype == 3) for (x = pw; x; x--, d += 3) { v = *s++; d[0] = plte[v][0]; d[1] = plte[v][1]; d[2] = plte[v][2]; }
+    } else if (ctype == 3) for (x = pw; x; x--, d += 3) { v = *s++; COVER(pw - x, alpha[v]); d[0] = plte[v][0]; d[1] = plte[v][1]; d[2] = plte[v][2]; }
     else if (ctype == 0 || ctype == 4) for (x = pw; x; x--, d += 3) {
         a = *s;
-        if (has_tr && (depth == 16 ? ((u16)s[0] << 8 | s[1]) : s[0]) == tr[0]) a = 255;
+        if (has_tr && (depth == 16 ? ((u16)s[0] << 8 | s[1]) : s[0]) == tr[0]) { a = 255; COVER(pw - x, 0); }
         s += st;
-        if (ctype == 4) { a = over_white(a, *s); s += st; }
+        if (ctype == 4) { COVER(pw - x, *s); a = over_white(a, *s); s += st; }
         d[0] = a; d[1] = a; d[2] = a;
     } else if (ctype == 2 && !has_tr && st == 1) d = s;         /* as they are */
     else for (x = pw; x; x--, d += 3) {
         d[0] = s[0]; d[1] = s[st]; d[2] = s[st + st];
         if (has_tr) {
             for (i = 0; i < 3 && (st == 2 ? ((u16)s[i * 2] << 8 | s[i * 2 + 1]) : s[i]) == tr[i]; i++) ;
-            if (i == 3) d[0] = d[1] = d[2] = 255;
+            if (i == 3) { d[0] = d[1] = d[2] = 255; COVER(pw - x, 0); }
         }
         s += st * 3;
         if (ctype == 6) {
-            a = *s; s += st;
+            a = *s; s += st; COVER(pw - x, a);
             if (a != 255) { d[0] = over_white(d[0], a); d[1] = over_white(d[1], a); d[2] = over_white(d[2], a); }
         }
     }
+#ifdef WITH_ALPHA
+    row_alpha = cover;
+#endif
     s = ctype == 2 && !has_tr && st == 1 ? cur + 1 : rgb;
     if (!lace) { out_row(s); y++; if (y == height) done = 1; }
     else {
@@ -291,6 +308,9 @@ void read_png(void)
     out_begin(width, height);
     n = (u16)(((u32)width * chans * depth + 7) >> 3) + 16;
     cur = getmem(n); prev = getmem(n); rgb = getmem(width * 3 + 24); win = getmem(32768u);
+#ifdef WITH_ALPHA
+    cover = getmem(width + 8);
+#endif
     fmemset(win, 0, 32768u);
     pass = lace ? 0 : 7;
     if (lace) new_pass();

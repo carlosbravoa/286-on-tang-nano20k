@@ -1,0 +1,558 @@
+/* pictor.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "pictor.h"
+
+1 ICON "pictor.ico"
+1 BITMAP "tools.bmp"
+
+1 ACCELERATORS
+BEGIN
+    "^N", M_NEW
+    "^O", M_OPEN
+    "^S", M_SAVE
+    "^Z", M_UNDO
+    "^Y", M_REDO
+    "^X", M_CUT
+    "^C", M_COPY
+    "^V", M_PASTE
+    "^A", M_ALL
+    "^D", M_NONE
+    "^I", M_INVERTSEL
+    VK_BACK, M_UNDO, VIRTKEY, ALT
+    VK_INSERT, M_COPY, VIRTKEY, CONTROL
+    VK_INSERT, M_PASTE, VIRTKEY, SHIFT
+    VK_DELETE, M_CUT, VIRTKEY, SHIFT
+    VK_DELETE, M_CLEAR, VIRTKEY
+    VK_TAB, V_PANELS, VIRTKEY
+    VK_F1, H_KEYS, VIRTKEY
+    VK_ADD, V_LARGER, VIRTKEY
+    VK_SUBTRACT, V_SMALLER, VIRTKEY
+    VK_MULTIPLY, V_ACTUAL, VIRTKEY
+    VK_DIVIDE, V_FIT, VIRTKEY
+    "+", V_LARGER, ASCII
+    "-", V_SMALLER, ASCII
+    VK_PRIOR, K_MORE, VIRTKEY
+    VK_NEXT, K_LESS, VIRTKEY
+    "[", K_LESS, ASCII
+    "]", K_MORE, ASCII
+    "B", K_TOOL+0, VIRTKEY
+    "P", K_TOOL+1, VIRTKEY
+    "A", K_TOOL+2, VIRTKEY
+    "E", K_TOOL+3, VIRTKEY
+    "F", K_TOOL+4, VIRTKEY
+    "G", K_TOOL+5, VIRTKEY
+    "L", K_TOOL+6, VIRTKEY
+    "R", K_TOOL+7, VIRTKEY
+    "O", K_TOOL+8, VIRTKEY
+    "T", K_TOOL+9, VIRTKEY
+    "I", K_TOOL+10, VIRTKEY
+    "M", K_TOOL+11, VIRTKEY
+    "C", K_TOOL+12, VIRTKEY
+    "S", K_TOOL+13, VIRTKEY
+    "W", K_TOOL+14, VIRTKEY
+    "V", K_TOOL+15, VIRTKEY
+    "H", K_TOOL+16, VIRTKEY
+    "Z", K_TOOL+17, VIRTKEY
+    "X", K_SWAP, VIRTKEY
+    "D", K_PLAIN, VIRTKEY
+    "0", K_STRENGTH+0, VIRTKEY
+    "1", K_STRENGTH+1, VIRTKEY
+    "2", K_STRENGTH+2, VIRTKEY
+    "3", K_STRENGTH+3, VIRTKEY
+    "4", K_STRENGTH+4, VIRTKEY
+    "5", K_STRENGTH+5, VIRTKEY
+    "6", K_STRENGTH+6, VIRTKEY
+    "7", K_STRENGTH+7, VIRTKEY
+    "8", K_STRENGTH+8, VIRTKEY
+    "9", K_STRENGTH+9, VIRTKEY
+END
+
+ENGLISH MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New...\tCtrl+N", M_NEW
+        MENUITEM "&Open...\tCtrl+O", M_OPEN
+        MENUITEM "Open as a &layer...", M_ADD
+        MENUITEM "&Save\tCtrl+S", M_SAVE
+        MENUITEM "Save &as...", M_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", M_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z", M_UNDO
+        MENUITEM "&Redo\tCtrl+Y", M_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X", M_CUT
+        MENUITEM "&Copy\tCtrl+C", M_COPY
+        MENUITEM "Copy all &layers", M_COPYALL
+        MENUITEM "&Paste\tCtrl+V", M_PASTE
+        MENUITEM "Cl&ear\tDel", M_CLEAR
+        MENUITEM SEPARATOR
+        MENUITEM "Select &all\tCtrl+A", M_ALL
+        MENUITEM "Select &nothing\tCtrl+D", M_NONE
+        MENUITEM "&Invert the selection\tCtrl+I", M_INVERTSEL
+    END
+    POPUP "&Image"
+    BEGIN
+        MENUITEM "&Size...", M_SCALE
+        MENUITEM "&Paper size...", M_CANVAS
+        MENUITEM "Cut to the s&election", M_CROP
+        MENUITEM SEPARATOR
+        MENUITEM "Turn &right", M_RIGHT
+        MENUITEM "Turn &left", M_LEFT
+        MENUITEM "Turn &half", M_HALF
+        MENUITEM "&Flip left and right", M_FLIPH
+        MENUITEM "Flip &upside down", M_FLIPV
+    END
+    POPUP "&Layer"
+    BEGIN
+        MENUITEM "&New", L_NEW
+        MENUITEM "Dupli&cate", L_TWICE
+        MENUITEM "&Delete", L_DELETE
+        MENUITEM "Na&me...", L_NAME
+        MENUITEM SEPARATOR
+        MENUITEM "&Up", L_UP
+        MENUITEM "D&own", L_DOWN
+        MENUITEM "&Join with the one below", L_MERGE
+    END
+    POPUP "&Colours"
+    BEGIN
+        MENUITEM "&Brightness and contrast...", A_BRIGHT
+        MENUITEM "&Hue and strength...", A_HUE
+        MENUITEM "&Greys", A_GREY
+        MENUITEM "&Sepia", A_SEPIA
+        MENUITEM "&Invert", A_INVERT
+        MENUITEM SEPARATOR
+        MENUITEM "B&lur...", A_BLUR
+        MENUITEM "Shar&pen", A_SHARPEN
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Larger\t+", V_LARGER
+        MENUITEM "&Smaller\t-", V_SMALLER
+        MENUITEM "&Actual size\t*", V_ACTUAL
+        MENUITEM "&Whole picture\t/", V_FIT
+        MENUITEM SEPARATOR
+        MENUITEM "&Panels\tTab", V_PANELS
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Keys\tF1", H_KEYS
+        MENUITEM "En &espa\361ol", H_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&About Pictor...", H_ABOUT
+    END
+END
+
+SPANISH MENU
+BEGIN
+    POPUP "&Archivo"
+    BEGIN
+        MENUITEM "&Nuevo...\tCtrl+N", M_NEW
+        MENUITEM "&Abrir...\tCtrl+O", M_OPEN
+        MENUITEM "Abrir como &capa...", M_ADD
+        MENUITEM "&Guardar\tCtrl+S", M_SAVE
+        MENUITEM "Guardar c&omo...", M_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "&Salir\tAlt+F4", M_EXIT
+    END
+    POPUP "&Edici\363n"
+    BEGIN
+        MENUITEM "&Deshacer\tCtrl+Z", M_UNDO
+        MENUITEM "&Rehacer\tCtrl+Y", M_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cor&tar\tCtrl+X", M_CUT
+        MENUITEM "&Copiar\tCtrl+C", M_COPY
+        MENUITEM "Copiar todas las ca&pas", M_COPYALL
+        MENUITEM "P&egar\tCtrl+V", M_PASTE
+        MENUITEM "&Borrar\tSupr", M_CLEAR
+        MENUITEM SEPARATOR
+        MENUITEM "Seleccionar t&odo\tCtrl+A", M_ALL
+        MENUITEM "No seleccionar &nada\tCtrl+D", M_NONE
+        MENUITEM "&Invertir la selecci\363n\tCtrl+I", M_INVERTSEL
+    END
+    POPUP "&Imagen"
+    BEGIN
+        MENUITEM "&Tama\361o...", M_SCALE
+        MENUITEM "Tama\361o del &papel...", M_CANVAS
+        MENUITEM "&Recortar a la selecci\363n", M_CROP
+        MENUITEM SEPARATOR
+        MENUITEM "Girar a la &derecha", M_RIGHT
+        MENUITEM "Girar a la &izquierda", M_LEFT
+        MENUITEM "Girar &media vuelta", M_HALF
+        MENUITEM "&Voltear de izquierda a derecha", M_FLIPH
+        MENUITEM "Voltear de arriba a&bajo", M_FLIPV
+    END
+    POPUP "&Capa"
+    BEGIN
+        MENUITEM "&Nueva", L_NEW
+        MENUITEM "D&uplicar", L_TWICE
+        MENUITEM "&Eliminar", L_DELETE
+        MENUITEM "No&mbre...", L_NAME
+        MENUITEM SEPARATOR
+        MENUITEM "&Subir", L_UP
+        MENUITEM "&Bajar", L_DOWN
+        MENUITEM "&Juntar con la de abajo", L_MERGE
+    END
+    POPUP "C&olores"
+    BEGIN
+        MENUITEM "&Brillo y contraste...", A_BRIGHT
+        MENUITEM "&Tono e intensidad...", A_HUE
+        MENUITEM "&Grises", A_GREY
+        MENUITEM "&Sepia", A_SEPIA
+        MENUITEM "&Invertir", A_INVERT
+        MENUITEM SEPARATOR
+        MENUITEM "&Desenfocar...", A_BLUR
+        MENUITEM "&Enfocar", A_SHARPEN
+    END
+    POPUP "&Ver"
+    BEGIN
+        MENUITEM "&Ampliar\t+", V_LARGER
+        MENUITEM "&Reducir\t-", V_SMALLER
+        MENUITEM "&Tama\361o real\t*", V_ACTUAL
+        MENUITEM "&Imagen entera\t/", V_FIT
+        MENUITEM SEPARATOR
+        MENUITEM "&Paneles\tTab", V_PANELS
+    END
+    POPUP "Ay&uda"
+    BEGIN
+        MENUITEM "&Teclas\tF1", H_KEYS
+        MENUITEM "In &English", H_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "A&cerca de Pictor...", H_ABOUT
+    END
+END
+
+ENGLISH+D_ABOUT DIALOG 20, 20, 200, 108
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Pictor"
+FONT 8, "Helv"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Pictor - painting on a 286", -1, 40, 10, 150, 8
+    LTEXT "Layers, soft brushes, PNG and OpenRaster for Windows 3.1", -1, 40, 21, 150, 18
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 44, 150, 8
+    LTEXT "Free software: GNU GPL, version 3 or later.  Without any warranty.", -1, 40, 55, 150, 26
+    DEFPUSHBUTTON "OK", IDOK, 80, 88, 40, 14
+END
+
+ENGLISH+D_NEW DIALOG 20, 20, 152, 104
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "New picture"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Width", -1, 8, 10, 40, 8
+    EDITTEXT I_FIRST, 50, 8, 34, 12
+    LTEXT "&Height", -1, 8, 26, 40, 8
+    EDITTEXT I_FIRST+1, 50, 24, 34, 12
+    LTEXT "points, at most 2000", -1, 90, 18, 56, 18
+    LTEXT "Paper", -1, 8, 42, 40, 8
+    CONTROL "White", I_WHITE, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 51, 130, 10
+    CONTROL "The second colour", I_COLOUR, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 61, 130, 10
+    CONTROL "None: transparent", I_CLEAR, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 71, 130, 10
+    DEFPUSHBUTTON "OK", IDOK, 33, 86, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 79, 86, 40, 14
+END
+
+ENGLISH+D_SIZE DIALOG 20, 20, 152, 78
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Size"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Width", -1, 8, 10, 40, 8
+    EDITTEXT I_FIRST, 50, 8, 34, 12
+    LTEXT "&Height", -1, 8, 26, 40, 8
+    EDITTEXT I_FIRST+1, 50, 24, 34, 12
+    LTEXT "points, at most 2000", -1, 90, 18, 56, 18
+    CONTROL "&Keep the proportions", I_KEEP, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 43, 130, 10
+    DEFPUSHBUTTON "OK", IDOK, 33, 59, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 79, 59, 40, 14
+END
+
+ENGLISH+D_BRIGHT DIALOG 20, 20, 190, 66
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Brightness and contrast"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "Brightness", -1, 8, 10, 52, 8
+    SCROLLBAR I_FIRST+0, 62, 9, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+0, 164, 10, 20, 8
+    LTEXT "Contrast", -1, 8, 26, 52, 8
+    SCROLLBAR I_FIRST+1, 62, 25, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+1, 164, 26, 20, 8
+    DEFPUSHBUTTON "OK", IDOK, 52, 46, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 98, 46, 40, 14
+END
+
+ENGLISH+D_HUE DIALOG 20, 20, 190, 82
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Hue and strength"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "Hue", -1, 8, 10, 52, 8
+    SCROLLBAR I_FIRST+0, 62, 9, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+0, 164, 10, 20, 8
+    LTEXT "Strength", -1, 8, 26, 52, 8
+    SCROLLBAR I_FIRST+1, 62, 25, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+1, 164, 26, 20, 8
+    LTEXT "Light", -1, 8, 42, 52, 8
+    SCROLLBAR I_FIRST+2, 62, 41, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+2, 164, 42, 20, 8
+    DEFPUSHBUTTON "OK", IDOK, 52, 62, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 98, 62, 40, 14
+END
+
+ENGLISH+D_BLUR DIALOG 20, 20, 190, 50
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Blur"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "Points", -1, 8, 10, 52, 8
+    SCROLLBAR I_FIRST+0, 62, 9, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+0, 164, 10, 20, 8
+    DEFPUSHBUTTON "OK", IDOK, 52, 30, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 98, 30, 40, 14
+END
+
+ENGLISH+D_TEXT DIALOG 20, 20, 190, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Text"
+FONT 8, "Helv"
+BEGIN
+    EDITTEXT I_FIRST, 8, 8, 174, 44, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL
+    PUSHBUTTON "&Letters...", I_FONT, 8, 56, 44, 14
+    LTEXT "", I_SAYS, 58, 59, 124, 8
+    DEFPUSHBUTTON "OK", IDOK, 52, 74, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 98, 74, 40, 14
+END
+
+ENGLISH+D_NAME DIALOG 20, 20, 130, 46
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Name of the layer"
+FONT 8, "Helv"
+BEGIN
+    EDITTEXT I_FIRST, 8, 8, 114, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK", IDOK, 22, 26, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 68, 26, 40, 14
+END
+
+SPANISH+D_ABOUT DIALOG 20, 20, 200, 108
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acerca de Pictor"
+FONT 8, "Helv"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Pictor - pintar en un 286", -1, 40, 10, 150, 8
+    LTEXT "Capas, pinceles suaves, PNG y OpenRaster para Windows 3.1", -1, 40, 21, 150, 18
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 44, 150, 8
+    LTEXT "Software libre: GNU GPL, versi\363n 3 o posterior.  Sin ninguna garant\355a.", -1, 40, 55, 150, 26
+    DEFPUSHBUTTON "Aceptar", IDOK, 80, 88, 40, 14
+END
+
+SPANISH+D_NEW DIALOG 20, 20, 152, 104
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Imagen nueva"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Ancho", -1, 8, 10, 40, 8
+    EDITTEXT I_FIRST, 50, 8, 34, 12
+    LTEXT "A&lto", -1, 8, 26, 40, 8
+    EDITTEXT I_FIRST+1, 50, 24, 34, 12
+    LTEXT "puntos, 2000 como m\341ximo", -1, 90, 18, 56, 18
+    LTEXT "Papel", -1, 8, 42, 40, 8
+    CONTROL "Blanco", I_WHITE, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 51, 130, 10
+    CONTROL "El segundo color", I_COLOUR, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 61, 130, 10
+    CONTROL "Ninguno: transparente", I_CLEAR, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 71, 130, 10
+    DEFPUSHBUTTON "Aceptar", IDOK, 33, 86, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 79, 86, 40, 14
+END
+
+SPANISH+D_SIZE DIALOG 20, 20, 152, 78
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Tama\361o"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Ancho", -1, 8, 10, 40, 8
+    EDITTEXT I_FIRST, 50, 8, 34, 12
+    LTEXT "A&lto", -1, 8, 26, 40, 8
+    EDITTEXT I_FIRST+1, 50, 24, 34, 12
+    LTEXT "puntos, 2000 como m\341ximo", -1, 90, 18, 56, 18
+    CONTROL "&Mantener las proporciones", I_KEEP, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 43, 130, 10
+    DEFPUSHBUTTON "Aceptar", IDOK, 33, 59, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 79, 59, 40, 14
+END
+
+SPANISH+D_BRIGHT DIALOG 20, 20, 190, 66
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Brillo y contraste"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "Brillo", -1, 8, 10, 52, 8
+    SCROLLBAR I_FIRST+0, 62, 9, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+0, 164, 10, 20, 8
+    LTEXT "Contraste", -1, 8, 26, 52, 8
+    SCROLLBAR I_FIRST+1, 62, 25, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+1, 164, 26, 20, 8
+    DEFPUSHBUTTON "Aceptar", IDOK, 52, 46, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 98, 46, 40, 14
+END
+
+SPANISH+D_HUE DIALOG 20, 20, 190, 82
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Tono e intensidad"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "Tono", -1, 8, 10, 52, 8
+    SCROLLBAR I_FIRST+0, 62, 9, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+0, 164, 10, 20, 8
+    LTEXT "Intensidad", -1, 8, 26, 52, 8
+    SCROLLBAR I_FIRST+1, 62, 25, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+1, 164, 26, 20, 8
+    LTEXT "Luz", -1, 8, 42, 52, 8
+    SCROLLBAR I_FIRST+2, 62, 41, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+2, 164, 42, 20, 8
+    DEFPUSHBUTTON "Aceptar", IDOK, 52, 62, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 98, 62, 40, 14
+END
+
+SPANISH+D_BLUR DIALOG 20, 20, 190, 50
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Desenfocar"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "Puntos", -1, 8, 10, 52, 8
+    SCROLLBAR I_FIRST+0, 62, 9, 100, 10, SBS_HORZ | WS_TABSTOP
+    RTEXT "", I_SAYS+0, 164, 10, 20, 8
+    DEFPUSHBUTTON "Aceptar", IDOK, 52, 30, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 98, 30, 40, 14
+END
+
+SPANISH+D_TEXT DIALOG 20, 20, 190, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Texto"
+FONT 8, "Helv"
+BEGIN
+    EDITTEXT I_FIRST, 8, 8, 174, 44, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL
+    PUSHBUTTON "&Letra...", I_FONT, 8, 56, 44, 14
+    LTEXT "", I_SAYS, 58, 59, 124, 8
+    DEFPUSHBUTTON "Aceptar", IDOK, 52, 74, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 98, 74, 40, 14
+END
+
+SPANISH+D_NAME DIALOG 20, 20, 130, 46
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Nombre de la capa"
+FONT 8, "Helv"
+BEGIN
+    EDITTEXT I_FIRST, 8, 8, 114, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "Aceptar", IDOK, 22, 26, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 68, 26, 40, 14
+END
+
+STRINGTABLE
+BEGIN
+    ENGLISH+T_TOOL+0, "Brush  (Shift: a straight line; the right button takes a colour)"
+    ENGLISH+T_TOOL+1, "Pencil, without soft edges"
+    ENGLISH+T_TOOL+2, "Airbrush"
+    ENGLISH+T_TOOL+3, "Eraser"
+    ENGLISH+T_TOOL+4, "Fill what has the same colour"
+    ENGLISH+T_TOOL+5, "Gradient, from the first colour to the second"
+    ENGLISH+T_TOOL+6, "Line"
+    ENGLISH+T_TOOL+7, "Rectangle  (Shift: a square)"
+    ENGLISH+T_TOOL+8, "Ellipse  (Shift: a circle)"
+    ENGLISH+T_TOOL+9, "Text, on a layer of its own"
+    ENGLISH+T_TOOL+10, "Take a colour from the picture"
+    ENGLISH+T_TOOL+11, "Select a rectangle  (Shift adds, Ctrl takes away)"
+    ENGLISH+T_TOOL+12, "Select an ellipse  (Shift adds, Ctrl takes away)"
+    ENGLISH+T_TOOL+13, "Select by drawing around it  (Shift adds, Ctrl takes away)"
+    ENGLISH+T_TOOL+14, "Select what has the same colour  (Shift adds, Ctrl takes away)"
+    ENGLISH+T_TOOL+15, "Move the layer, or what is selected of it"
+    ENGLISH+T_TOOL+16, "Move the view  (also with the space bar)"
+    ENGLISH+T_TOOL+17, "Larger; with the right button smaller"
+    ENGLISH+T_ERROR+1, "This file cannot be opened."
+    ENGLISH+T_ERROR+2, "This is not a picture that Pictor can read."
+    ENGLISH+T_ERROR+3, "There is not enough memory for this."
+    ENGLISH+T_ERROR+4, "This picture is damaged."
+    ENGLISH+T_ERROR+5, "This picture is too large."
+    ENGLISH+T_ERROR+7, "The file could not be written.  Is the disk full?"
+    ENGLISH+T_OPENS, "Pictures|*.ora;*.png;*.jpg;*.gif;*.bmp|All files|*.*|"
+    ENGLISH+T_SAVES, "With layers (OpenRaster)|*.ora|PNG|*.png|BMP|*.bmp|"
+    ENGLISH+T_CHANGED, "The picture has changed.  Do you want to save it?"
+    ENGLISH+T_NONAME, "(no name)"
+    ENGLISH+T_FLAT, "The file has all the layers as one.  To keep them apart, save it as .ORA"
+    ENGLISH+T_MEMORY, "There is not enough memory for this.  Joining layers makes room."
+    ENGLISH+T_KEYS, "B brush, P pencil, A airbrush, E eraser\nF fill, G gradient, L line\nR rectangle, O ellipse, T text\nSelections: M rectangle, C ellipse, S by hand, W colour\nV move, H hand, Z larger, I take a colour\n"
+    ENGLISH+T_KEYS+1, "\n[ and ] (or Page Down and Up): size of the brush\n1 to 9, 0: strength     X: swap the colours\nD: black and white\nSpace and drag: move the view     Tab: the panels\nEsc: stop what is being done"
+    ENGLISH+T_LAYER, "Layer %d"
+    ENGLISH+T_PASTED, "Pasted"
+    ENGLISH+T_EXISTS, "%s already exists.  Replace it?"
+    ENGLISH+T_NOTHING, "There is no picture on the clipboard."
+    ENGLISH+T_SIZE, "Size"
+    ENGLISH+T_HARD, "Hardness"
+    ENGLISH+T_OP, "Strength"
+    ENGLISH+T_TOL, "Likeness"
+    ENGLISH+T_FILLED, "Filled"
+    ENGLISH+T_ROUND, "Round"
+    ENGLISH+T_TONONE, "To transparent"
+    ENGLISH+T_MIRROR, "Mirror: no"
+    ENGLISH+T_MIRROR+1, "Mirror: left, right"
+    ENGLISH+T_MIRROR+2, "Mirror: up, down"
+    ENGLISH+T_MIRROR+3, "Mirror: both"
+    ENGLISH+T_LAYERS, "Layer"
+    ENGLISH+T_MODE, "Normal"
+    ENGLISH+T_MODE+1, "Multiply (darker)"
+    ENGLISH+T_MODE+2, "Screen (lighter)"
+    SPANISH+T_TOOL+0, "Pincel  (May\372s: una l\355nea recta; el bot\363n derecho toma un color)"
+    SPANISH+T_TOOL+1, "L\341piz, sin bordes suaves"
+    SPANISH+T_TOOL+2, "Aer\363grafo"
+    SPANISH+T_TOOL+3, "Goma"
+    SPANISH+T_TOOL+4, "Rellenar lo que tiene el mismo color"
+    SPANISH+T_TOOL+5, "Degradado, del primer color al segundo"
+    SPANISH+T_TOOL+6, "L\355nea"
+    SPANISH+T_TOOL+7, "Rect\341ngulo  (May\372s: un cuadrado)"
+    SPANISH+T_TOOL+8, "Elipse  (May\372s: un c\355rculo)"
+    SPANISH+T_TOOL+9, "Texto, en una capa propia"
+    SPANISH+T_TOOL+10, "Tomar un color de la imagen"
+    SPANISH+T_TOOL+11, "Seleccionar un rect\341ngulo  (May\372s a\361ade, Ctrl quita)"
+    SPANISH+T_TOOL+12, "Seleccionar una elipse  (May\372s a\361ade, Ctrl quita)"
+    SPANISH+T_TOOL+13, "Seleccionar rode\341ndolo  (May\372s a\361ade, Ctrl quita)"
+    SPANISH+T_TOOL+14, "Seleccionar lo que tiene el mismo color  (May\372s a\361ade, Ctrl quita)"
+    SPANISH+T_TOOL+15, "Mover la capa, o lo que est\341 seleccionado de ella"
+    SPANISH+T_TOOL+16, "Mover la vista  (tambi\351n con la barra espaciadora)"
+    SPANISH+T_TOOL+17, "Ampliar; con el bot\363n derecho, reducir"
+    SPANISH+T_ERROR+1, "No se puede abrir este archivo."
+    SPANISH+T_ERROR+2, "Pictor no reconoce esta imagen."
+    SPANISH+T_ERROR+3, "No hay memoria suficiente para esto."
+    SPANISH+T_ERROR+4, "Esta imagen est\341 da\361ada."
+    SPANISH+T_ERROR+5, "Esta imagen es demasiado grande."
+    SPANISH+T_ERROR+7, "No se ha podido escribir el archivo.  \277Est\341 lleno el disco?"
+    SPANISH+T_OPENS, "Im\341genes|*.ora;*.png;*.jpg;*.gif;*.bmp|Todos los archivos|*.*|"
+    SPANISH+T_SAVES, "Con capas (OpenRaster)|*.ora|PNG|*.png|BMP|*.bmp|"
+    SPANISH+T_CHANGED, "La imagen ha cambiado.  \277Quiere guardarla?"
+    SPANISH+T_NONAME, "(sin nombre)"
+    SPANISH+T_FLAT, "El archivo tiene todas las capas en una.  Para conservarlas, gu\341rdelo como .ORA"
+    SPANISH+T_MEMORY, "No hay memoria suficiente para esto.  Juntar capas deja sitio."
+    SPANISH+T_KEYS, "B pincel, P l\341piz, A aer\363grafo, E goma\nF rellenar, G degradado, L l\355nea\nR rect\341ngulo, O elipse, T texto\nSelecciones: M rect\341ngulo, C elipse, S a mano, W color\nV mover, H mano, Z ampliar, I tomar un color\n"
+    SPANISH+T_KEYS+1, "\nAv P\341g y Re P\341g (o [ y ]): tama\361o del pincel\n1 a 9, 0: fuerza     X: intercambiar los colores\nD: negro y blanco\nEspacio y arrastrar: mover la vista     Tab: los paneles\nEsc: parar lo que se est\341 haciendo"
+    SPANISH+T_LAYER, "Capa %d"
+    SPANISH+T_PASTED, "Pegado"
+    SPANISH+T_EXISTS, "%s ya existe.  \277Reemplazarlo?"
+    SPANISH+T_NOTHING, "No hay ninguna imagen en el Portapapeles."
+    SPANISH+T_SIZE, "Tama\361o"
+    SPANISH+T_HARD, "Dureza"
+    SPANISH+T_OP, "Fuerza"
+    SPANISH+T_TOL, "Parecido"
+    SPANISH+T_FILLED, "Relleno"
+    SPANISH+T_ROUND, "Redondo"
+    SPANISH+T_TONONE, "A transparente"
+    SPANISH+T_MIRROR, "Espejo: no"
+    SPANISH+T_MIRROR+1, "Espejo: izq., der."
+    SPANISH+T_MIRROR+2, "Espejo: arr., abajo"
+    SPANISH+T_MIRROR+3, "Espejo: ambos"
+    SPANISH+T_LAYERS, "Capa"
+    SPANISH+T_MODE, "Normal"
+    SPANISH+T_MODE+1, "Multiplicar (oscuro)"
+    SPANISH+T_MODE+2, "Trama (claro)"
+END

@@ -86,7 +86,7 @@ card:
 	@mkdir -p dos-disk
 	nasm -f bin dos/mouse.asm -o build/MOUSE.COM
 	nasm -f bin dos/ems.asm -o build/EMS.SYS
-	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) $(if $(wildcard $(DOSBIN)),--bin $(DOSBIN)) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA) $(if $(wildcard build/iris/IRIS.EXE),--dir build/iris=IRIS) $(if $(wildcard build/lyra/LYRA.EXE),--dir build/lyra=LYRA)
+	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) $(if $(wildcard $(DOSBIN)),--bin $(DOSBIN)) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA) $(if $(wildcard build/iris/IRIS.EXE),--dir build/iris=IRIS) $(if $(wildcard build/lyra/LYRA.EXE),--dir build/lyra=LYRA) $(if $(wildcard build/pictor/PICTOR.EXE),--dir build/pictor=PICTOR)
 	python3 tools/mkcard.py build/card.img --hd build/hd.img
 
 # The Windows 3.1 driver for 640x480 in 256 colours, from the source of Windows 3.1 (not here; see win31/svga-driver/README.md):
@@ -106,6 +106,11 @@ iris:
 	@test -n "$(WATCOM)" || (echo 'make iris WATCOM=directory of Open Watcom 2'; false)
 	WATCOM=$(abspath $(WATCOM)) win31/iris/build.sh build/iris
 
+# Pictor, the paint program for Windows 3.1 (win31/pictor), the same way: C:\PICTOR
+pictor:
+	@test -n "$(WATCOM)" || (echo 'make pictor WATCOM=directory of Open Watcom 2'; false)
+	WATCOM=$(abspath $(WATCOM)) win31/pictor/build.sh build/pictor
+
 # Lyra, the music player for Windows 3.1 (win31/lyra), the same way: C:\LYRA
 lyra:
 	@test -n "$(WATCOM)" || (echo 'make lyra WATCOM=directory of Open Watcom 2'; false)
@@ -116,4 +121,4 @@ boot: sim build/card.img
 
 clean:
 	rm -rf build
-.PHONY: sim boot clean bitstream card windrv iris lyra
+.PHONY: sim boot clean bitstream card windrv iris lyra pictor

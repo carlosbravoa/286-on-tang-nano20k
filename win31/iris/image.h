@@ -103,6 +103,9 @@ void out_begin(u16 w, u16 h);           /* what will come */
 void out_row(u8 FAR *rgb);              /* the next row; may be changed */
 void out_some(u16 y, u16 x, u16 dx, u16 n, u8 FAR *rgb);        /* n points of row y, dx apart: interlaced pictures */
 void out_end(void);
+#ifdef WITH_ALPHA
+extern u8 FAR *row_alpha;               /* how much the points that come cover, or NULL: all */
+#endif
 
 /* ---- the readers ---- */
 void read_jpeg(void); void read_png(void); void read_gif(void); void read_bmp(void);

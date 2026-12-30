@@ -2,23 +2,26 @@
 ; Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later
 ;
 ; Each does exactly what the C under "#ifdef HOST" next to its call does; test/test16.py compares them.
+; With -dREADERS (Pictor) only what the readers of JPEG and PNG need is there.
 ; SS is DGROUP all the time: DS and ES are free for the points, and what is near is reached through SS or BP.
 ; To load a segment register takes about 20 clocks in protected mode, so it is done once in a row.
 
         .286
         .model medium
 
+ifndef READERS
         extrn   _limit_:byte, _below:byte, _obuf:byte, _palr:byte, _palg:byte, _palb:byte
         extrn   _hir:word, _hig:word, _lob:byte, _near_:dword
         extrn   _lo:word, _best:word, _who:byte
-        extrn   _cr_r:word, _cb_b:word, _cr_g:word, _cb_g:word, _clamp:byte, _adds:word
-        extrn   _run:byte
+        extrn   _run:byte, _bins:word
         extrn   find_near_:far
+endif
+        extrn   _cr_r:word, _cb_b:word, _cr_g:word, _cb_g:word, _clamp:byte, _adds:word
 
         extrn   _in_ptr:word, _in_end:word, _bb:word, _nx:word, _nb:byte, _coef:word, _zz:byte, _marker:byte
         extrn   entropy_byte_:far
         extrn   _zb:word, _zn:byte, _wpos:word, _win:dword, _lit:byte, _dist:byte, _lbase:word, _lext:byte, _dbase:word
-        extrn   _rev8:byte, _bins:word
+        extrn   _rev8:byte
 
         .data
 pow2    dw      1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768
@@ -40,6 +43,7 @@ outstep dw      ?
         .code
         assume  ds:nothing, es:nothing, ss:DGROUP
 
+ifndef READERS
 ; ---- a row in 256 colours: void h_map(u8 far *s, u16 w, i16 dir)
 ; SI the point, BP its place in _below, DX its place in _obuf, ES the nearest colours
 first   macro   i
@@ -253,6 +257,7 @@ i       =       i+1
         pop     bp
         ret
 _h_cand endp
+endif
 
 ; ---- what the colour adds to red, green and blue: void h_chroma(u8 far *cb, u8 far *cr, u16 n)
         public  _h_chroma
@@ -349,6 +354,7 @@ yc9:    pop     es
         ret
 _h_ycc  endp
 
+ifndef READERS
 ; ---- a row made narrower: void h_narrow(u8 far *s, u8 far *d, u16 w)   _run says how many points make each
         public  _h_narrow
 _h_narrow proc  far
@@ -526,6 +532,7 @@ me9:    pop     es
         pop     bp
         ret
 _h_mean endp
+endif
 
 ; ---- a block of a JPEG picture: u8 h_block(Huff *dc, Huff *ac, i16 *q, i16 *pred), the place of the last coefficient
 ; DI the next 16 bits of the file, BP the 16 after them, of which CH (8 to 15) are there; SI = _in_ptr
@@ -1093,6 +1100,7 @@ lc3:    add     bx,di
 _h_inflate endp
         assume  ds:nothing
 
+ifndef READERS
 ; ---- counting colours of 5 bits: void h_count(u8 far *p, u16 far *counts, u16 n, u16 step), step in bytes
         public  _h_count
 _h_count proc   far
@@ -1214,4 +1222,5 @@ sp3:    mov     ax,si
         pop     bp
         ret
 _h_split endp
+endif
         end

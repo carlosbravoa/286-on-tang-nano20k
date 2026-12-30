@@ -6,6 +6,9 @@ static u8 pal_[256][3];
 static u16 blk;                                 /* bytes left in this block; 0xFFFF: no more */
 static u16 iw, ih, ix, iy, sw, sh, gx, gy; static u8 lace, pass;
 static u8 FAR *row, FAR *rgb;
+#ifdef WITH_ALPHA
+static u8 FAR *cover; static i16 clear_;                /* what is transparent has no cover */
+#endif
 
 static u8 NEAR gbyte(void)
 {
@@ -23,6 +26,9 @@ static void NEAR colors(u16 n)
 
 static void NEAR blank(u16 n)                        /* rows of the screen that the image does not cover */
 {
+#ifdef WITH_ALPHA
+    fmemset(cover, 0, sw); row_alpha = cover;
+#endif
     for (; n; n--) { fmemset(rgb, 255, sw * 3); out_row(rgb); }
 }
 
@@ -32,6 +38,9 @@ static void NEAR line_done(void)
     static const u8 start[4] = { 0, 4, 2, 1 }, step[4] = { 8, 8, 4, 2 };
     u8 FAR *s = row, FAR *d; u16 x, n; u8 *p;
     n = iw; if (gx >= sw) n = 0; else if (n > sw - gx) n = sw - gx;
+#ifdef WITH_ALPHA
+    fmemset(cover, 0, sw); row_alpha = cover; for (x = 0; x < n; x++) if ((i16)row[x] != clear_) cover[(lace ? 0 : gx) + x] = 255;
+#endif
     if (!lace) {
         if (n != sw) fmemset(rgb, 255, sw * 3);
         for (d = rgb + gx * 3, x = n; x; x--, d += 3) { p = pal_[*s++]; d[0] = p[0]; d[1] = p[1]; d[2] = p[2]; }
@@ -75,6 +84,9 @@ void read_gif(void)
     out_begin(sw, sh);
     if (iw > 65000u) fail(E_SIZE);
     row = getmem(iw + 1); rgb = getmem(sw * 3 + 3);
+#ifdef WITH_ALPHA
+    cover = getmem(sw + 1); clear_ = trans;
+#endif
     pre = getmem(8192); suf = getmem(4096); stack = getmem(4097);
     ix = iy = 0; pass = 0; finished = 0; blk = 0;
     if (!lace) blank(gy);
