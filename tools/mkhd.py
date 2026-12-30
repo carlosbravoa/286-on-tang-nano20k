@@ -8,10 +8,11 @@
   --dir DIR[=NAME] copy a directory of this computer to C:\\NAME (default: its own name)
   --root DIR       copy everything in a directory of this computer to C:\\ (its
                    subdirectories become C:\\GAME1, C:\\GAME2, ...)
+  --bin DIR        copy the files of a directory of this computer to C:\\FREEDOS\\BIN
   --xms FILE       an XMS driver for a 286 (FDXMS286.SYS): DOS then loads itself high and
                    programs get about 100 KB more
 If a --root directory has WINDOWS/HIMEM.SYS (an installed Windows 3.x), that driver is used
-instead and C:\\WINDOWS goes on the path.
+instead, C:\\WINDOWS goes on the path, and SHARE is loaded if --bin has it.
 
 The partition starts at sector 4032, which leaves room for the floppy image that
 mkcard.py puts at sector 64. Then:  mkcard.py CARD.img --hd OUT.img [--floppy A.img]
@@ -42,13 +43,14 @@ def asm(name, tmp):
 def main():
     a = sys.argv[1:]
     if not a or a[0].startswith('-'): raise SystemExit(__doc__)
-    out = a.pop(0); size = 64; floppies = []; dirs = []; roots = []; xms = None
+    out = a.pop(0); size = 64; floppies = []; dirs = []; roots = []; xms = extra = None
     while a:
         k = a.pop(0)
         if k == '--size-mb': size = int(a.pop(0))
         elif k == '--from': floppies.append(a.pop(0))
         elif k == '--dir': dirs.append(a.pop(0))
         elif k == '--xms': xms = a.pop(0)
+        elif k == '--bin': extra = a.pop(0)
         elif k == '--root': roots.append(a.pop(0))
         else: raise SystemExit(__doc__)
     global HEADS
@@ -71,6 +73,7 @@ def main():
             fs.copy_from(Fat(fl))
         fs.remove('SETUP.BAT')                      # the floppy's installer: of no use here
         config = CONFIG
+        if extra: fs.mkdir('FREEDOS'); fs.mkdir('FREEDOS/BIN'); fs.copy_host(extra, 'FREEDOS/BIN/')
         if os.path.exists('build/MOUSE.COM'): fs.write('FREEDOS/BIN/MOUSE.COM', open('build/MOUSE.COM', 'rb').read())
         if xms:
             name = os.path.basename(xms).upper()
@@ -83,6 +86,8 @@ def main():
             # an installed Windows 3.x: it wants its own HIMEM.SYS, and to be on the path
             config = b"DEVICE=C:\\WINDOWS\\HIMEM.SYS\r\nDOS=HIGH\r\n" + CONFIG
             auto = auto.replace(b"path C:\\FREEDOS\\BIN", b"path C:\\FREEDOS\\BIN;C:\\WINDOWS")
+            if extra and os.path.exists(os.path.join(extra, 'SHARE.COM')):      # for the MS-DOS prompt of Windows
+                auto = auto.replace(b"mouse\r\n", b"share\r\nmouse\r\n")
         # expanded memory: ready, but off (it takes its memory from the XMS driver, so its line comes after that one)
         if os.path.exists('build/EMS.SYS') and b'DOS=HIGH\r\n' in config:
             config = config.replace(b'DOS=HIGH\r\n', b'REM DEVICE=C:\\FREEDOS\\BIN\\EMS.SYS 1024\r\nDOS=HIGH\r\n')

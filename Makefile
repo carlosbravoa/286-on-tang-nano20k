@@ -80,11 +80,13 @@ bitstream: build/bios16.hex build/hid_table.hex $(filter $(C)/%,$(CPU))
 #   sudo dd if=build/card.img of=/dev/sdX bs=1M conv=fsync
 FDBOOT := ref/dos/144m/x86BOOT.img
 XMS := ref/dos/xms/fdxms286/BIN/FDXMS286.SYS
+# more of FreeDOS than its boot floppy has (SHARE.COM, EDIT.EXE...): what is in this directory goes to C:\FREEDOS\BIN
+DOSBIN := ref/dos/bin
 card:
 	@mkdir -p dos-disk
 	nasm -f bin dos/mouse.asm -o build/MOUSE.COM
 	nasm -f bin dos/ems.asm -o build/EMS.SYS
-	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA)
+	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) $(if $(wildcard $(DOSBIN)),--bin $(DOSBIN)) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA)
 	python3 tools/mkcard.py build/card.img --hd build/hd.img
 
 # The Windows 3.1 driver for 640x480 in 256 colours, from the source of Windows 3.1 (not here; see win31/svga-driver/README.md):
