@@ -81,6 +81,7 @@ int  mod_open(void); int s3m_open(void); int wav_open(void);
 extern u16 FAR *opl_list[OPL_BLOCKS];
 int  imf_open(u16 hz); int dro_open(void); int vgm_open(void); int cmf_open(void); int mid_open(void); int mus_open(void);
 int  opl_begin(void);                   /* 0, or an error */
+int  opl_again(void);                   /* the same, for a song that is made once more */
 void opl_put(u8 reg, u8 val);           /* a register that has this value already is left out */
 void opl_time(u32 ms);                  /* what is put from now on comes at this time */
 int  opl_end(void);

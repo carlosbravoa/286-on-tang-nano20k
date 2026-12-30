@@ -70,6 +70,17 @@ def main():
         check(f'r{s}.mid', midi(tr, R.choice([24, 96, 480, 1000])), [])
     b = midi([[(0, b'\xC0\x49'), (0, b'\xE0\x00\x60'), (0, b'\x90\x45\x64'), (96, b'\x80\x45\0'), (96, b'\xB0\x65\0'), (96, b'\xB0\x64\0'), (96, b'\xB0\x06\x0C'), (100, b'\x90\x45\x64'), (196, b'\x80\x45\0')]])
     check('bend.mid', b, [(0, 500, freq(73, 69, 1)), (100 * 500 / 96, 196 * 500 / 96, freq(73, 69, 6))]); check('bend.rmi', b'RIFF' + struct.pack('<I', len(b) + 12) + b'RMIDdata' + struct.pack('<I', len(b)) + b, [(0, 500, freq(73, 69, 1))])
+    # the song twice, for large and small synthesizers: only channels 13 to 16 are played, with the drums of 16; and songs that look like it
+    def pair(low, high, extra=()):
+        t = [(0, bytes([0xC0, 40])), (0, b'\xCC\x49'), (0, b'\xCF\x05')] + list(extra); big = []; small = []
+        for i in range(32):
+            a = i * 48; q = 60 + i % 12; hz = freq(73, q)
+            for c, k in ((0, q), (1, q + 7), (9, low(i)), (12, q), (15, high(i))): t += [(a, bytes([0x90 | c, k, 100])), (a + 30, bytes([0x80 | c, k, 0]))]
+            small += [(i * 250, i * 250 + 156.25, hz), (i * 250, i * 250 + 156.25, freq(128 + high(i) - 35, 0))]; big += [(i * 250, i * 250 + 156.25, freq(40, q)), (i * 250, i * 250 + 156.25, freq(0, q + 7))]
+        return midi([t]), big, small
+    beat = lambda i: (36, 42, 38, 42)[i % 4]; b, big, small = pair(beat, beat); g = check('twice.mid', b, small)
+    if g is not None and any(abs(x[2] / freq(0, 67 + i) - 1) < .006 and abs(x[0] - i * 250) < 3 for x in g for i in range(12)): bad += 1; print('BAD twice.mid: channel 2 is heard')
+    check('drums_differ.mid', pair(beat, lambda i: 50 + i % 7)[0], big); check('has11.mid', pair(beat, beat, [(5, b'\x9A\x40\x40'), (9, b'\x8A\x40\0')])[0], big)
     # the same registers written by each of the other kinds
     regs = []; want = []
     for i in range(40):

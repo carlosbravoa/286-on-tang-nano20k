@@ -10,16 +10,18 @@ static i16 shadow[256];
 static void word(u16 w)
 {
     if (at == OPL_BLOCK - 1 || !blocks) {       /* the last word of a block is not used */
-        if (blocks == OPL_BLOCKS || !(opl_list[blocks] = (u16 FAR *)getmem(OPL_BLOCK * 2L))) { full = 1; if (blocks) opl_list[blocks - 1][at] = STOP; return; }
+        if (blocks == OPL_BLOCKS || (!opl_list[blocks] && !(opl_list[blocks] = (u16 FAR *)getmem(OPL_BLOCK * 2L)))) { full = 1; if (blocks) opl_list[blocks - 1][at] = STOP; return; }
         blocks++; at = 0;
     }
     opl_list[blocks - 1][at++] = w;
 }
 
-int opl_begin(void)
+int opl_begin(void) { memset(opl_list, 0, sizeof opl_list); return opl_again(); }
+
+int opl_again(void)                             /* from the start, in the same memory */
 {
     u16 i;
-    blocks = at = 0; full = 0; now = then = 0; memset(opl_list, 0, sizeof opl_list);
+    blocks = at = 0; full = 0; now = then = 0;
     for (i = 0; i < 256; i++) shadow[i] = -1;
     song.kind = K_OPL; opl_put(1, 0x20);
     return full ? E_MEMORY : OK;

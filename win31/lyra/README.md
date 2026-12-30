@@ -38,6 +38,9 @@ on this board). The AdLib is played directly, and needs none.
   5 ms (`adlib.c`) writes it: it does not notice what Windows does. Going to another place is reading the list until there.
 - **MIDI**: nine voices, instruments of two when there is a voice free. The instruments (`gm.op2`) are those of
   [Freedoom](https://github.com/freedoom/freedoom), made by `bank.py` from its files.
+  Files made for Windows 3.1, as its own `CANYON.MID`, have the song twice: channels 1 to 10 for large synthesizers, 13 to 16 for small
+  ones as the AdLib. Of these only 13 to 16 are played, with the drums of 16. They are known by their notes (11 and 12 are empty, and
+  13 to 16 repeat what 1 to 10 play), not by the channels alone: ordinary songs use those as well.
 - **The bars** of what is mixed are a transform of 128 points in 16 bits (`bars.c`); those of the AdLib show the notes.
 - The hot loops are 286 assembly (`hot.asm`); next to each call, under `#ifdef HOST`, is the same thing in C.
 

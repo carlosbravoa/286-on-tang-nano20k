@@ -122,11 +122,34 @@ typedef struct { u32 at, end, tick; u8 st, done; } Track;
 static u8 one(Track *t) { u8 b; if (t->at >= t->end) return 0; b = *AT(all, t->at); t->at++; return b; }   /* AT is a macro: it looks twice */
 static u32 var(Track *t) { u32 n = 0; u8 b, k = 0; do { b = one(t); n = n << 7 | (b & 127); } while (b & 128 && ++k < 4); return n; }
 
+/* Files made for Windows 3.1, as CANYON.MID, have the song twice: channels 1 to 10 for large synthesizers, and 13 to 16, with the
+   drums in 16, for small ones as the AdLib.  Few others leave only 11 and 12 empty, and those do not repeat their notes */
+static u32 hit[2][140], count[2], same[2]; static u16 used;
+static void twice(u8 chan, u8 key, u32 tick)
+{
+    u8 low = chan < 12, drum = chan == 9 || chan == 15, k = drum ? key : 128 + key % 12;
+    used |= 1 << chan; tick++;
+    if (hit[low][k] == tick) return;            /* a chord counts once */
+    hit[low][k] = tick; if (!low) count[drum]++;
+    if (hit[!low][k] == tick) same[drum]++;
+}
+static int is_twice(void) { return !(used & 0x0C00) && count[0] && count[1] && same[0] * 4 >= count[0] * 3 && same[1] * 8 >= count[1] * 3; }
+
+static int mid_play(u8 small);
 int mid_open(void)
 {
-    static Track tr[TRACKS]; Track *t; u16 n = 0, i, div; u32 p = 0, len, now = 0, tempo = 500000ul, us = 0, rem = 0, ms = 0, d; int e; u8 h[24], b, k, v;
-    in_read(0, h, 24); if (h[0] == 'R') p = 20;
+    int e; u32 p = 0; u8 h[4];
+    in_read(0, h, 4); if (h[0] == 'R') p = 20;
     if ((e = whole(p, in_size - p)) != 0) return e;
+    memset(hit, 0, sizeof hit); memset(count, 0, sizeof count); memset(same, 0, sizeof same); used = 0;
+    if ((e = mid_play(0)) == OK && is_twice()) e = mid_play(1);
+    if (e) return e;
+    strcpy(song.what, "MIDI, AdLib"); return opl_end();
+}
+
+static int mid_play(u8 small)                   /* small: only channels 13 to 16 */
+{
+    static Track tr[TRACKS]; Track *t; u16 n = 0, i, div; u32 p = 0, len, now = 0, tempo = 500000ul, us = 0, rem = 0, ms = 0, d; int e; u8 h[24], b, k, v;
     fmemcpy(h, all, 14); div = BE16(h + 12); if (!div || memcmp(h, "MThd", 4)) return E_FORMAT;
     if (div & 0x8000) { div = (u16)((256 - (div >> 8)) * (div & 255)); tempo = 1000000ul; if (!div) return E_FORMAT; }       /* parts of a second */
     p = 8 + BE32(h + 4);
@@ -137,7 +160,7 @@ int mid_open(void)
         p += len;
     }
     if (!n) return E_FORMAT;
-    if ((e = opl_begin()) != 0) return e;
+    if ((e = small ? opl_again() : opl_begin()) != 0) return e;
     syn_reset();
     for (;;) {
         for (t = NULL, i = 0; i < n; i++) if (!tr[i].done && (!t || tr[i].tick < t->tick)) t = tr + i;
@@ -160,6 +183,9 @@ int mid_open(void)
         else if (b >= 0x80) {
             v = b >> 4 == 12 || b >> 4 == 13 ? 0 : one(t);
             opl_time(ms + us / 1000);
+            if (!small) { if (b >> 4 == 9 && v & 127) twice(b & 15, k & 127, now); }
+            else if ((b & 15) < 12) b = 0;
+            else if ((b & 15) == 15) b -= 6;    /* the drums, to channel 10 */
             switch (b >> 4) {
             case 8: syn_note(b, k, 0); break;
             case 9: syn_note(b, k, v & 127); break;
@@ -172,7 +198,7 @@ int mid_open(void)
         if (!t->done) t->tick += var(t);
     }
     opl_time(ms + us / 1000); for (i = 0; i < VOICES; i++) off((u8)i);
-    strcpy(song.what, "MIDI, AdLib"); return opl_end();
+    return OK;
 }
 
 int mus_open(void)                              /* 140 ticks in a second */
