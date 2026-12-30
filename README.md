@@ -84,7 +84,7 @@ below), and the machine boots FreeDOS.
 | Keyboard | CH9350 (or a Pico acting as one) on pin 53, as on the Atari816; turned into set 1 scancodes at ports 60h/64h |
 | Mouse | the same CH9350; the driver (INT 33h) is in the BIOS, and so is the interface of a PS/2 mouse (INT 15h AH=C2h), which Windows uses |
 | Disk | SD card on an SPI port (E0h/E1h); the BIOS reads and writes sectors itself. Drive B: is served by another computer over the PC link |
-| AdLib | OPL2 at 388h/389h ([JTOPL](https://github.com/jotego/jtopl), `rtl/jtopl`), mixed with the speaker into the HDMI sound |
+| AdLib | OPL2 at 388h/389h (Greg Taylor's [opl2_fpga](https://github.com/gtaylormb/opl2_fpga) with fixes, [`rtl/opl2`](rtl/opl2/README.md); nearly every sample the same as Nuked-OPL3's), mixed with the speaker into the HDMI sound |
 | Sound Blaster | version 2.0 at 220h, IRQ 7, DMA 1: 8-bit sound, direct or through DMA (`rtl/sblaster.sv`, with the one DMA channel it needs); no recording, MIDI or compressed sound |
 | Timer, interrupts, speaker | 8254 (channels 0 and 2), two 8259s, port 61h; the speaker is heard over HDMI |
 | PC link | a monitor on the USB serial port types keys, moves the mouse, reads and writes RAM, resets the machine and copies files to and from its disk (`rtl/monitor.sv`, `tools/pc286ctl.py`; see below and [docs/pc-link.md](docs/pc-link.md)) |
@@ -192,6 +192,7 @@ memory). The same tool talks to the simulator: `build/simsys --pty build/pty ...
 - `tests/` small boot sectors that test one thing each (video modes, mouse, memory move,
   protected mode, sound, the clock, the PC link and its drive B:), and `tests/run.py`, which runs them all
   in the simulator
+- `tests/opl2_test.cpp` compares the AdLib with Nuked-OPL3 sample by sample (how to build it is in the file)
 - `tests/cputest.asm` a DOS program that checks the CPU on the machine itself (how to build it is in the file)
 - `tests/cputrace/compare.py` runs random programs on the CPU as built and on SPK286 as it comes, and compares the bus cycles
 - `docs/` the PC link guide, [benchmarks](docs/benchmarks.md) against real 286 machines, the [optimisations](docs/optimizations.md) and where they leave the specification, pictures
@@ -218,7 +219,7 @@ Needs: Verilator 5, NASM, Python 3, the Gowin IDE (for the bitstream).
 The project is free software under the GNU General Public License, version 3 or (at your
 option) any later version; the text is in `LICENSE`. Parts by others keep their own licences, all
 compatible with it: `rtl/board/sdram_nestang.v` is Apache-2.0
-(nand2mario), `rtl/board/hdmi/` is MIT (hdl-util/hdmi), `rtl/jtopl/` is GPL-3.0 (Jose Tejada), `rtl/board/gw2ar_sdram.sv` is GPL-3.0-or-later (or CC-BY-NC-SA-4.0),
+(nand2mario), `rtl/board/hdmi/` is MIT (hdl-util/hdmi), `rtl/opl2/` is LGPL-3.0-or-later (Greg Taylor), `rtl/board/gw2ar_sdram.sv` is GPL-3.0-or-later (or CC-BY-NC-SA-4.0),
 SPK286 (not in this repository: clone it into `ref/SPK286`) is MIT, the fonts come from the
 SeaBIOS VGA BIOS (see `fonts/README.md`).
 
@@ -229,8 +230,9 @@ This machine stands on the work of others. The hard parts were theirs; thank you
 - **Aitor Gómez García**, for [SPK286](https://github.com/aitorgomez-net/SPK286): a complete
   80286 with its own microcode, checked against captures from real chips. It is the heart of
   this machine, used with changes for speed, and the reason it can run protected mode and Windows.
-- **Jose Tejada** (jotego), for [JTOPL](https://github.com/jotego/jtopl): the OPL2 behind the
-  AdLib and Sound Blaster music.
+- **Greg Taylor**, for [opl3_fpga and opl2_fpga](https://github.com/gtaylormb/opl2_fpga): the OPL2 behind the
+  AdLib and Sound Blaster music; and **Nuke.YKT**, for [Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3), which it is checked against.
+- **Jose Tejada** (jotego), for [JTOPL](https://github.com/jotego/jtopl), the OPL2 of this machine up to version 1.1.
 - **nand2mario**, for the SDRAM controller of [NESTang](https://github.com/nand2mario/nestang),
   which makes the Tang Nano 20K's memory fast enough to sit behind a CPU.
 - **Sameer Puri** and the [hdl-util/hdmi](https://github.com/hdl-util/hdmi) contributors, for

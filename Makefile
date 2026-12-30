@@ -29,7 +29,7 @@ MICRO := $(addprefix $(C)/microcode/generated/spk286_microcode_,pkg.sv rom.sv sy
 CPU := $(MICRO) $(C)/rtl/spk286_protected_pkg.sv $(C)/rtl/spk286_tss_pkg.sv \
        $(patsubst $(S)/%,$(C)/%,$(filter-out %_pkg.sv $(CPU_OUT),$(wildcard $(S)/rtl/*.sv))) $(CPU_IN)
 SYS := rtl/video.sv rtl/sdram_bridge.sv rtl/uart_tx_fifo.sv rtl/monitor.sv rtl/pc286_system.sv
-RTL := rtl/pic8259.sv rtl/pit8254.sv rtl/kbd8042.sv rtl/kbd_ch9350.sv rtl/spi_port.sv $(wildcard rtl/jtopl/*.v) rtl/adlib.sv rtl/sblaster.sv rtl/ega_planes.sv rtl/pc286_core.sv
+RTL := rtl/pic8259.sv rtl/pit8254.sv rtl/kbd8042.sv rtl/kbd_ch9350.sv rtl/spi_port.sv rtl/opl2/opl2_pkg.sv $(filter-out %_pkg.sv,$(wildcard rtl/opl2/*.sv)) rtl/adlib.sv rtl/sblaster.sv rtl/ega_planes.sv rtl/pc286_core.sv
 BIOS_SRC := $(wildcard bios/*.asm)
 
 sim: build/sim build/bios16.hex build/hid_table.hex
