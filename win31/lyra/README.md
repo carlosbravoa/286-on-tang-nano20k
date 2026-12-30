@@ -8,8 +8,8 @@ A music player for Windows 3.1 in standard mode on an 80286 without a coprocesso
 | for the AdLib | MID, RMI, MUS (Doom), IMF and WLF (id Software), CMF (Creative), DRO (DOSBox), VGM (YM3812, YM3526) |
 | lists | M3U |
 
-**State:** runs in Windows 3.1 in an emulator (with a Sound Blaster 2.0 and an AdLib), also in an early 3.1. Not tried on the
-board yet, nor dropping files on the window or the mouse anywhere. Not read: S3M with AdLib instruments, XM, IT, VGZ, MP3.
+**State:** runs in Windows 3.1 in an emulator (with a Sound Blaster 2.0 and an AdLib), also in an early 3.1, and on the
+board. Not tried: dropping files on the window or the mouse anywhere. Not read: S3M with AdLib instruments, XM, IT, VGZ, MP3.
 
 | Key | | Key | |
 |---|---|---|---|

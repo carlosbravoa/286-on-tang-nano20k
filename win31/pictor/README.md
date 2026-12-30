@@ -11,7 +11,7 @@ A paint program for Windows 3.1 in standard mode on an 80286 without a coprocess
 
 It works in 24 bits and with 256 steps of transparency; the screen shows it with 216 colours and a pattern. The file has the full colours.
 
-**State:** runs in Windows 3.1 in an emulator, English and Spanish, in 256 and in 16 colours. Not tried on the board yet, nor dropping files
+**State:** runs in Windows 3.1 in an emulator, English and Spanish, in 256 and in 16 colours, and on the board. Not tried: dropping files
 on the window. Pictures larger than 2000 points are read smaller.
 
 | Key | | Key | |
