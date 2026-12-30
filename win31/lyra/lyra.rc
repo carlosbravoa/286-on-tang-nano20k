@@ -1,0 +1,168 @@
+/* lyra.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "lyra.h"
+
+1 ICON "lyra.ico"
+1 RCDATA "gm.op2"
+
+1 ACCELERATORS
+BEGIN
+    "^O", M_OPEN
+    "^A", M_ADD
+    "^S", M_SAVE
+    VK_SPACE, M_PLAY, VIRTKEY
+    VK_ESCAPE, M_STOP, VIRTKEY
+    "S", M_STOP, VIRTKEY
+    "N", M_NEXT, VIRTKEY
+    "P", M_PREV, VIRTKEY
+    VK_LEFT, M_BACK, VIRTKEY
+    VK_RIGHT, M_AHEAD, VIRTKEY
+    VK_ADD, M_LOUDER, VIRTKEY
+    VK_SUBTRACT, M_QUIETER, VIRTKEY
+    "+", M_LOUDER, ASCII
+    "-", M_QUIETER, ASCII
+    "R", M_REPEAT, VIRTKEY
+    "Z", M_SHUFFLE, VIRTKEY
+    VK_RETURN, M_THIS, VIRTKEY
+    VK_DELETE, M_REMOVE, VIRTKEY
+END
+
+ENGLISH MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open...\tCtrl+O", M_OPEN
+        MENUITEM "&Add to the list...\tCtrl+A", M_ADD
+        MENUITEM "&Save the list...\tCtrl+S", M_SAVE
+        MENUITEM SEPARATOR
+        MENUITEM "Open music from File &Manager with Lyra", M_FILES
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", M_EXIT
+    END
+    POPUP "&Play"
+    BEGIN
+        MENUITEM "&Play or pause\tSpace", M_PLAY
+        MENUITEM "&Stop\tEsc", M_STOP
+        MENUITEM "&Next\tN", M_NEXT
+        MENUITEM "Pre&vious\tP", M_PREV
+        MENUITEM SEPARATOR
+        MENUITEM "&Ahead 10 seconds\tRight", M_AHEAD
+        MENUITEM "&Back 10 seconds\tLeft", M_BACK
+        MENUITEM SEPARATOR
+        MENUITEM "&Louder\t+", M_LOUDER
+        MENUITEM "&Quieter\t-", M_QUIETER
+        MENUITEM SEPARATOR
+        MENUITEM "&Repeat the list\tR", M_REPEAT
+        MENUITEM "S&huffle\tZ", M_SHUFFLE
+    END
+    POPUP "&List"
+    BEGIN
+        MENUITEM "&Play this one\tEnter", M_THIS
+        MENUITEM "&Remove\tDel", M_REMOVE
+        MENUITEM "&Clear", M_CLEAR
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "En &espa\361ol", M_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&About Lyra...", M_ABOUT
+    END
+END
+
+SPANISH MENU
+BEGIN
+    POPUP "&Archivo"
+    BEGIN
+        MENUITEM "&Abrir...\tCtrl+O", M_OPEN
+        MENUITEM "A\361a&dir a la lista...\tCtrl+A", M_ADD
+        MENUITEM "&Guardar la lista...\tCtrl+S", M_SAVE
+        MENUITEM SEPARATOR
+        MENUITEM "Abrir m\372sica del Ad&ministrador de archivos con Lyra", M_FILES
+        MENUITEM SEPARATOR
+        MENUITEM "&Salir\tAlt+F4", M_EXIT
+    END
+    POPUP "&Reproducir"
+    BEGIN
+        MENUITEM "&Reproducir o pausa\tEspacio", M_PLAY
+        MENUITEM "&Detener\tEsc", M_STOP
+        MENUITEM "&Siguiente\tN", M_NEXT
+        MENUITEM "A&nterior\tP", M_PREV
+        MENUITEM SEPARATOR
+        MENUITEM "&Adelantar 10 segundos\tDerecha", M_AHEAD
+        MENUITEM "Re&troceder 10 segundos\tIzquierda", M_BACK
+        MENUITEM SEPARATOR
+        MENUITEM "&M\341s volumen\t+", M_LOUDER
+        MENUITEM "M&enos volumen\t-", M_QUIETER
+        MENUITEM SEPARATOR
+        MENUITEM "Re&petir la lista\tR", M_REPEAT
+        MENUITEM "Orden a&leatorio\tZ", M_SHUFFLE
+    END
+    POPUP "&Lista"
+    BEGIN
+        MENUITEM "&Reproducir esta\tEntrar", M_THIS
+        MENUITEM "&Quitar\tSupr", M_REMOVE
+        MENUITEM "&Vaciar", M_CLEAR
+    END
+    POPUP "Ay&uda"
+    BEGIN
+        MENUITEM "In &English", M_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "A&cerca de Lyra...", M_ABOUT
+    END
+END
+
+ENGLISH DIALOG 20, 20, 210, 118
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Lyra"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Lyra - music on a 286", -1, 40, 10, 165, 8
+    LTEXT "MOD, S3M, WAV, and MID, IMF, CMF, DRO, VGM and MUS on the AdLib", -1, 40, 21, 165, 18
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 43, 165, 8
+    LTEXT "Free software: GNU GPL, version 3 or later", -1, 40, 54, 165, 8
+    LTEXT "AdLib instruments: Copyright (C) 2001-2027 contributors to the Freedoom project.  Without any warranty.  The licences are in LYRA.TXT.", -1, 40, 68, 165, 26
+    DEFPUSHBUTTON "OK", IDOK, 88, 99, 34, 14
+END
+
+SPANISH DIALOG 20, 20, 210, 118
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acerca de Lyra"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Lyra - m\372sica en un 286", -1, 40, 10, 165, 8
+    LTEXT "MOD, S3M, WAV, y MID, IMF, CMF, DRO, VGM y MUS en la AdLib", -1, 40, 21, 165, 18
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 43, 165, 8
+    LTEXT "Software libre: GNU GPL, versi\363n 3 o posterior", -1, 40, 54, 165, 8
+    LTEXT "Instrumentos de la AdLib: Copyright (C) 2001-2027 colaboradores del proyecto Freedoom.  Sin garant\355a.  Las licencias est\341n en LYRA.TXT.", -1, 40, 68, 165, 26
+    DEFPUSHBUTTON "Aceptar", IDOK, 85, 99, 40, 14
+END
+
+STRINGTABLE
+BEGIN
+    ENGLISH+T_HINT, "Press Ctrl+O to open music, or drop some here"
+    ENGLISH+T_FILTER, "Music and lists|*.mod;*.s3m;*.wav;*.mid;*.rmi;*.imf;*.wlf;*.cmf;*.dro;*.vgm;*.mus;*.m3u|All files|*.*|"
+    ENGLISH+T_LISTS, "Lists|*.m3u|"
+    ENGLISH+T_FILES, "From now on File Manager opens MOD, S3M, MID, RMI, IMF, CMF, DRO, VGM, MUS and M3U files with Lyra.  Close and open File Manager to see it."
+    ENGLISH+T_SONG, "%u song.  Press the space bar to play it."
+    ENGLISH+T_SONGS, "%u songs.  Press the space bar to play them."
+    ENGLISH+T_ERROR+1, "This file cannot be opened."
+    ENGLISH+T_ERROR+2, "This is not music that Lyra can play."
+    ENGLISH+T_ERROR+3, "There is not enough memory for this song."
+    ENGLISH+T_ERROR+4, "This file is damaged."
+    ENGLISH+T_BUSY, "Another program is using the sound card."
+    ENGLISH+T_NOWAVE, "Windows has no driver for the sound card.  Install it in Control Panel, Drivers."
+    ENGLISH+T_NOADLIB, "This music needs an AdLib or a Sound Blaster."
+    SPANISH+T_HINT, "Pulse Ctrl+O para abrir m\372sica, o arr\341strela hasta aqu\355"
+    SPANISH+T_FILTER, "M\372sica y listas|*.mod;*.s3m;*.wav;*.mid;*.rmi;*.imf;*.wlf;*.cmf;*.dro;*.vgm;*.mus;*.m3u|Todos los archivos|*.*|"
+    SPANISH+T_LISTS, "Listas|*.m3u|"
+    SPANISH+T_FILES, "Desde ahora el Administrador de archivos abre con Lyra los archivos MOD, S3M, MID, RMI, IMF, CMF, DRO, VGM, MUS y M3U.  Ci\351rrelo y vuelva a abrirlo para verlo."
+    SPANISH+T_SONG, "%u canci\363n.  Pulse la barra espaciadora para o\355rla."
+    SPANISH+T_SONGS, "%u canciones.  Pulse la barra espaciadora para o\355rlas."
+    SPANISH+T_ERROR+1, "No se puede abrir este archivo."
+    SPANISH+T_ERROR+2, "Lyra no reconoce esta m\372sica."
+    SPANISH+T_ERROR+3, "No hay memoria suficiente para esta m\372sica."
+    SPANISH+T_ERROR+4, "Este archivo est\341 da\361ado."
+    SPANISH+T_BUSY, "Otro programa est\341 usando la tarjeta de sonido."
+    SPANISH+T_NOWAVE, "Windows no tiene un controlador para la tarjeta de sonido.  Inst\341lelo en el Panel de control, Controladores."
+    SPANISH+T_NOADLIB, "Esta m\372sica necesita una AdLib o una Sound Blaster."
+END

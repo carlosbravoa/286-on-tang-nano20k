@@ -115,6 +115,7 @@ The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`test
 A Windows 3.1 display driver for it is in [win31/svga-driver/](win31/svga-driver/README.md): 640x480 in 256 colours, standard mode, for the 286.
 It runs on the board.
 [win31/iris/](win31/iris/README.md) is a picture viewer for Windows 3.1 on the 286: JPEG, PNG, GIF and BMP.
+[win31/lyra/](win31/lyra/README.md) is a music player for it: MOD, S3M and WAV, and MIDI and the music of games on the AdLib.
 For whoever writes another one: `docs/svga-driver-spec.md`.
 
 Which games run and which do not: `docs/games.md`. Tyrian 2000, a 386 game, runs with the patch in [games/tyrian286/](games/tyrian286/README.md). What is known to go wrong: `docs/open-problems.md`.
