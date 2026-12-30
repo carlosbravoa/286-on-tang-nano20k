@@ -13,6 +13,7 @@
 #define M_ESC 24
 #define M_FILES 30
 #define M_ABOUT 31
+#define M_LANGUAGE 32
 /* menus, dialogs and texts: English, and Spanish after it */
 #define ENGLISH 100
 #define SPANISH 200

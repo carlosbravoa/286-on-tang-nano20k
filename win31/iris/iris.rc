@@ -53,6 +53,8 @@ BEGIN
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "En &espa\361ol", M_LANGUAGE
+        MENUITEM SEPARATOR
         MENUITEM "&About Iris...", M_ABOUT
     END
 END
@@ -83,6 +85,8 @@ BEGIN
     END
     POPUP "Ay&uda"
     BEGIN
+        MENUITEM "In &English", M_LANGUAGE
+        MENUITEM SEPARATOR
         MENUITEM "A&cerca de Iris...", M_ABOUT
     END
 END

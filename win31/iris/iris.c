@@ -95,7 +95,7 @@ static u8  few_colors;                          /* a screen of 16 colours, or fe
 static HWND win; static HINSTANCE inst; static HMENU menu; static HPALETTE hpal_; static HACCEL accel;
 static int lang = ENGLISH, panx, pany, dragx, dragy, cw, ch; static u8 dragging;
 static int bar;                                 /* how long the line of progress is */
-static WINDOWPLACEMENT place;
+static RECT place; static u8 zoomed;            /* the window before it filled the screen */
 
 static char *text(int id) { static char b[200]; b[0] = 0; LoadString(inst, lang + id, b, sizeof b); return b; }
 
@@ -347,10 +347,16 @@ static int order(char FAR *a, char FAR *b)      /* names as people sort them: IM
     }
 }
 
+static void copy(char *to, char FAR *from, int most)     /* lstrcpyn: early versions of Windows 3.1 do not have it */
+{
+    while (--most && *from) *to++ = *from++;
+    *to = 0;
+}
+
 static void open_path(char FAR *path)           /* a file, or a directory */
 {
     struct find_t f; char b[100], want[NAME], t[NAME]; u16 i, j, gap, k; char *p, *q; u8 isdir;
-    lstrcpyn(b, path, 80); AnsiUpper(b);
+    copy(b, path, 80); AnsiUpper(b);
     for (p = b; *p == ' ' || *p == '"'; p++) ;
     for (q = p + strlen(p); q > p && (q[-1] == ' ' || q[-1] == '"'); ) *--q = 0;
     if (!*p) return;
@@ -359,7 +365,7 @@ static void open_path(char FAR *path)           /* a file, or a directory */
     if (isdir) { if (q[-1] != '\\' && q[-1] != ':') { *q++ = '\\'; *q = 0; } }
     else {
         for (q = p + strlen(p); q > p && q[-1] != '\\' && q[-1] != ':'; q--) ;
-        lstrcpyn(want, q, NAME); *q = 0;
+        copy(want, q, NAME); *q = 0;
     }
     if (p[0] && p[1] == ':' && p[2] == '\\') lstrcpy(dir, p);
     else if (p[0] && p[1] == ':') { _getdcwd(p[0] - 'A' + 1, dir, 66); if (dir[strlen(dir) - 1] != '\\') strcat(dir, "\\"); lstrcat(dir, p + 2); }
@@ -422,16 +428,17 @@ static void set_full(u8 on)
     if (on == full_screen || changing) return;
     changing = 1; full_screen = on;
     if (on) {
-        place.length = sizeof place; GetWindowPlacement(win, &place);
+        zoomed = IsZoomed(win) != 0; if (zoomed) ShowWindow(win, SW_SHOWNORMAL);
+        GetWindowRect(win, &place);             /* early versions of Windows 3.1 have no GetWindowPlacement */
         SetMenu(win, NULL);
         SetWindowLong(win, GWL_STYLE, WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN);
-        SetWindowPos(win, HWND_TOPMOST, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_FRAMECHANGED);
+        SetWindowPos(win, HWND_TOP, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_FRAMECHANGED);
         ShowCursor(FALSE);
     } else {
         SetWindowLong(win, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN);
         SetMenu(win, menu);
-        SetWindowPos(win, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
-        SetWindowPlacement(win, &place);
+        SetWindowPos(win, 0, place.left, place.top, place.right - place.left, place.bottom - place.top, SWP_NOZORDER | SWP_FRAMECHANGED);
+        if (zoomed) ShowWindow(win, SW_SHOWMAXIMIZED);
         ShowCursor(TRUE);
     }
     changing = 0;
@@ -464,6 +471,17 @@ BOOL FAR PASCAL __export about(HWND d, UINT m, WPARAM w, LPARAM l)
     return FALSE;
 }
 
+static void language(void)                      /* the other one, also from the next start on */
+{
+    HMENU old = menu;
+    lang = lang == ENGLISH ? SPANISH : ENGLISH;
+    menu = LoadMenu(inst, MAKEINTRESOURCE(lang)); checks();
+    if (!full_screen) SetMenu(win, menu);
+    DestroyMenu(old);
+    WritePrivateProfileString("Iris", "Language", lang == SPANISH ? "es" : "en", "IRIS.INI");
+    title(); InvalidateRect(win, NULL, FALSE);
+}
+
 static void command(u16 id)
 {
     FARPROC p;
@@ -480,6 +498,7 @@ static void command(u16 id)
     case M_FULL: set_full(!full_screen); break;
     case M_ESC: if (full_screen) set_full(0); break;
     case M_FILES: files(); break;
+    case M_LANGUAGE: language(); break;
     case M_ABOUT: p = MakeProcInstance((FARPROC)about, inst); DialogBox(inst, MAKEINTRESOURCE(lang), win, (DLGPROC)p); FreeProcInstance(p); break;
     case M_EXIT: SendMessage(win, WM_CLOSE, 0, 0); break;
     }
@@ -527,8 +546,8 @@ int PASCAL WinMain(HINSTANCE h, HINSTANCE before, LPSTR line, int how)
 {
     WNDCLASS c; MSG m; HDC dc; char b[8]; u8 i; int x, y;
     inst = h;
-    GetProfileString("intl", "sLanguage", "", b, sizeof b);
-    if (!lstrcmpi(b, "esp") || !lstrcmpi(b, "esn")) lang = SPANISH;
+    GetPrivateProfileString("Iris", "Language", "en", b, sizeof b, "IRIS.INI");
+    if (!lstrcmpi(b, "es")) lang = SPANISH;
     if (!before) {
         memset(&c, 0, sizeof c);
         c.style = CS_DBLCLKS; c.lpfnWndProc = wndproc; c.hInstance = h; c.hIcon = LoadIcon(h, MAKEINTRESOURCE(1));

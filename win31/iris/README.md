@@ -17,7 +17,8 @@ Not tried on the board yet, nor dropping a file on the window anywhere.
 | Ctrl+O | open |
 
 A file can also be dropped on the window or given as a parameter. *File, Open pictures from File Manager with Iris* makes
-File Manager open JPG, PNG and GIF files with it. The menus are in Spanish if Windows is, and otherwise in English.
+File Manager open JPG, PNG and GIF files with it. It speaks English; *Help, En español* changes it to Spanish and is
+remembered (in `IRIS.INI`, in the directory of Windows).
 
 ## How it works
 
