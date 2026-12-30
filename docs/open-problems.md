@@ -26,23 +26,6 @@ after it. What was there at the crash is not known. The game may simply need a 3
 race starts, and its manual speaks of 486 and Pentium machines only. The bytes at the address at the moment of the
 crash would tell (66h, 67h, 0Fh 80h-BFh: 386 code). No sign so far that the CPU is wrong.
 
-## Windows 3.1: the MS-DOS prompt ends Windows
-
-Build 2b8d816 A, 2026-12-30, standard mode, FreeDOS with FreeCOM 0.85a. Opening the MS-DOS icon gives a plain DOS prompt, Windows is gone:
-
-    Invalid Opcode at 0158 0DCC 0203 CB00 063F 0C2D ...
-    Invalid Opcode at 020E CB00 0206 DB87 DB87 DB87 ...
-
-With the standard VGA driver it is the same, and there the machine stood still ("System halted").
-
-Very likely FreeDOS and not this machine: others report "Invalid Opcode" for the same step
-([issue 58](https://gitlab.com/FreeDOS/issue-reporting/-/issues/58)), and a FreeDOS developer wrote in 2006 that DOS boxes in standard
-mode work once SHARE is loaded ([request 29](https://sourceforge.net/p/freedos/feature-requests/29/)). To try: `SHARE`, then `WIN`.
-
-A valid instruction (`test ax,ax`) stands at 0DCC:0158 afterwards, but that is the shell, loaded again. While a program runs its
-memory belongs to that program (the stack pointed into WIN.COM's), so what was executed is not known. The same holds for
-Micro Machines 2 above.
-
 ## Three undocumented instruction forms stop the CPU
 
 Found in the simulator, in SPK286 as it is and so also with `rtl/cpu_fast`. The CPU neither runs them nor raises INT 6:

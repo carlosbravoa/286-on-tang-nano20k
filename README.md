@@ -97,6 +97,9 @@ A program can come back from protected mode by a CPU reset, as on the AT: CMOS b
 Windows 3.1 runs in standard mode, on the board too (`docs/windows31-sim.png` is the
 simulator's picture): on FreeDOS with Microsoft's HIMEM.SYS, which needs the CPU's LOADALL;
 VGA 640x480 in 16 colours, the PS/2 mouse driver. Windows refuses other XMS drivers.
+Type `SHARE` before `WIN`: without it the MS-DOS prompt inside Windows ends with "Invalid Opcode", as it does with FreeDOS on other
+machines ([issue 58](https://gitlab.com/FreeDOS/issue-reporting/-/issues/58)). `SHARE.COM` is in FreeDOS 1.3, but not on its boot
+floppy, from which `make card` takes the system: put it on the card yourself.
 The clock is the BIOS' (INT 1Ah): the time of day is its tick count, the date is kept beside it;
 both live through a reset, not through power off. The boot screen says whether they are set,
 and T in its three seconds of countdown asks for them; the PC link sets them too. Expanded memory
