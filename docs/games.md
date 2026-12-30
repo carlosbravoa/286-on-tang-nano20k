@@ -4,6 +4,7 @@ What has been seen on the real machine, not in the simulator. A game that does n
 unless it shows a fault of the machine that other programs could meet too: those are in `open-problems.md`.
 
 - **Runs**: played, nothing wrong seen
+- **Runs, with a patch**: the same, but not as sold: the game's files had to be changed for this machine
 - **Starts**: gets into the game; not played for long
 - **Faulty**: starts, with something wrong
 - **Does not run**
@@ -14,7 +15,7 @@ unless it shows a fault of the machine that other programs could meet too: those
 | Lotus | Runs | (1) | arrow keys work (they need a keyboard answer as slow as a real one's) |
 | Monkey Island | Runs | (1) | |
 | SkyRoads | Runs | (1) | with Sound Blaster sound |
-| Tyrian 2000 | Runs | 2026-12-29, build not noted | the original needs a 386: this is a copy with those instructions replaced by 286 code. Right speed with low detail and normal speed; slow with Pentium detail, as it comes. Sound not tried yet |
+| Tyrian 2000 | Runs, with a patch | 2026-12-29, build not noted | the original needs a 386: this is a copy with those instructions replaced by 286 code. Right speed with low detail and normal speed; slow with Pentium detail, as it comes. Sound not tried yet |
 | Civilization | Starts | 0bcc48a, 2026-12-29 | intro, menu, a new game begins. Needs the BIOS from 830c649 on; it hung after the intro before |
 | Lemmings 2 | Faulty | df99058, 2026-12-29 | picture there twice, one above the other; the mouse pointer flickers. Did not run before, as far as remembered |
 | Micro Machines 2 | Faulty | df99058, 2026-12-29 | "Invalid Opcode" when a race is started; may need a 386. Did not run before |
