@@ -1,4 +1,4 @@
-/* vela.c - a taskbar and a Start menu for Windows 3.1 on a 286
+/* vela.c - a taskbar, a Start menu and a desktop for Windows 3.1 on a 286
    Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later
 
    Runs beside Program Manager, as any program.  Minimised windows are put just below the screen, where Windows takes
@@ -10,8 +10,7 @@
 #include <direct.h>
 #include "res.h"
 
-DWORD WINAPI DoEnvironmentSubst(LPSTR, WORD);    /* SHELL.DLL */
-HINSTANCE inst; HWND bar; HFONT plain, bold; int cx_screen, cy_screen;
+HINSTANCE inst; HWND bar, root; HFONT plain, bold; int cx_screen, cy_screen;
 #define HIGH 28
 #define START_W 58
 #define MAX_WIN 32
@@ -143,13 +142,15 @@ static void look(void)                          /* what windows are there, and w
     nwin = k;
     for (a = GetActiveWindow(); a && (o = GetWindow(a, GW_OWNER)) != 0; a = o) ;
     if (a && IsIconic(a)) a = 0;
-    if (a && a != bar) last_active = a;
+    if (a == bar || a == root || a && !IsWindowVisible(a) && GetWindowTask(a) == GetCurrentTask()) a = 0;
+    if (a) last_active = a;
     if (a != active) { for (i = 0; i < nwin; i++) if (win[i].h == a || win[i].h == active) redraw(i); active = a; }
     if (change) { SetRect(&r, START_W + 4, 0, cx_screen - tray_w - 4, HIGH); InvalidateRect(bar, &r, FALSE); }
-    if (a && a != bar) {                        /* a program that wants the whole screen gets it */
+    if (a) {                                    /* a program that wants the whole screen gets it */
         GetWindowRect(a, &r); i = (GetWindowLong(a, GWL_STYLE) & WS_CAPTION) != WS_CAPTION && r.left <= 0 && r.top <= 0 && r.right >= cx_screen && r.bottom >= cy_screen;
         if (i != sunk) { sunk = i; ShowWindow(bar, i ? SW_HIDE : SW_SHOWNA); }
     }
+    desk_down();
     busy = 0;
 }
 
@@ -198,7 +199,9 @@ static void tell_time(int always)
 /* ---- programs ---- */
 static void go_to(char *dir) { if (dir[0] && dir[1] == ':') _chdrive((dir[0] & 31)); if (dir[0]) chdir(dir); }
 
-static int is_program(char *p)                  /* and not a document */
+char *first_word(char FAR *s) { static char w[128]; int i; copy(w, s, sizeof w); for (i = 0; w[i] && w[i] != ' '; i++) ; w[i] = 0; return w; }
+
+int is_program(char *p)                  /* and not a document */
 {
     char *e = 0; static char *ends[] = { ".EXE", ".COM", ".BAT", ".PIF" }; int i;
     for (; *p; p++) if (*p == '.') e = p; else if (*p == '\\' || *p == ':') e = 0;
@@ -206,6 +209,10 @@ static int is_program(char *p)                  /* and not a document */
     for (i = 0; i < 4; i++) if (!lstrcmpi(e, ends[i])) return 1;
     return 0;
 }
+
+void take_focus(void) { if (GetActiveWindow() != root) SetActiveWindow(root); if (GetFocus() != root) SetFocus(root); }
+static int asking;                              /* a message or a dialog is there */
+int say(char *what, int kind) { int r; asking++; r = MessageBox(bar, what, "Vela", kind); asking--; if (GetActiveWindow() == bar) take_focus(); return r; }
 
 void run(char FAR *command, char FAR *dir, int how)
 {
@@ -222,10 +229,10 @@ void run(char FAR *command, char FAR *dir, int how)
         r = WinExec(msg, how); go_to(home);
     } else r = (int)ShellExecute(bar, NULL, p, rest, where, how);
     SetCursor(LoadCursor(NULL, IDC_ARROW));
-    if (r <= 32) { wsprintf(msg, text(r == 2 || r == 3 ? S_NOT_FOUND : r == 8 || r == 0 ? S_MEMORY : r == 31 ? S_NO_PROGRAM : S_CANNOT), (LPSTR)p, r); MessageBox(bar, msg, "Vela", MB_OK | MB_ICONEXCLAMATION); }
+    if (r <= 32) { wsprintf(msg, text(r == 2 || r == 3 ? S_NOT_FOUND : r == 8 || r == 0 ? S_MEMORY : r == 31 ? S_NO_PROGRAM : S_CANNOT), (LPSTR)p, r); say(msg, MB_OK | MB_ICONEXCLAMATION); }
 }
 
-static void put_dialog(HWND d, int middle)      /* in the middle, or at the left just above the taskbar */
+void put_dialog(HWND d, int middle)      /* in the middle, or at the left just above the taskbar */
 {
     RECT r; int w, h; GetWindowRect(d, &r); w = r.right - r.left; h = r.bottom - r.top;
     SetWindowPos(d, NULL, middle ? (cx_screen - w) / 2 : 8, middle ? (cy_screen - HIGH - h) / 2 : cy_screen - HIGH - h - 8, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -254,7 +261,24 @@ BOOL CALLBACK __export OffProc(HWND d, UINT msg, WPARAM w, LPARAM l)
     if (msg != WM_COMMAND || (w != IDOK && w != IDCANCEL)) return FALSE;
     EndDialog(d, w == IDCANCEL ? 0 : IsDlgButtonChecked(d, ID_EXIT_WIN) ? ID_EXIT_WIN : IsDlgButtonChecked(d, ID_RESTART) ? ID_RESTART : ID_REBOOT); return TRUE;
 }
-static int dialog(int id, DLGPROC f) { FARPROC p = MakeProcInstance((FARPROC)f, inst); int r = DialogBox(inst, MAKEINTRESOURCE(lang + id), bar, (DLGPROC)p); FreeProcInstance(p); return r; }
+int dialog(int id, DLGPROC f) { FARPROC p = MakeProcInstance((FARPROC)f, inst); int r; asking++; r = DialogBox(inst, MAKEINTRESOURCE(lang + id), bar, (DLGPROC)p); asking--; FreeProcInstance(p); if (GetActiveWindow() == bar) take_focus(); return r; }
+
+/* ---- the page of Control Panel for the desktop; early versions of 3.1 have no MAIN.CPL, and get all of Control Panel ---- */
+typedef LONG (CALLBACK *APPLET)(HWND, UINT, LONG, LONG);
+#define PAGE_DESKTOP 4
+void background(void)
+{
+    static struct { int icon, name, info; LONG data; } page;
+    HINSTANCE d; APPLET f; UINT old = SetErrorMode(SEM_NOOPENFILEERRORBOX); int ok = 0;
+    if (asking) return;
+    d = LoadLibrary("MAIN.CPL"); SetErrorMode(old);
+    if (d >= HINSTANCE_ERROR) {
+        f = (APPLET)GetProcAddress(d, "CPlApplet"); asking++;
+        if (f && f(bar, 1, 0, 0)) { ok = f(bar, 2, 0, 0) > PAGE_DESKTOP; if (ok) { f(bar, 3, PAGE_DESKTOP, (LONG)(LPVOID)&page); f(bar, 5, PAGE_DESKTOP, page.data); f(bar, 6, PAGE_DESKTOP, page.data); } f(bar, 7, 0, 0); }        /* init, count, inquire, double click, stop, exit */
+        asking--; FreeLibrary(d); if (GetActiveWindow() == bar) take_focus();
+    }
+    if (!ok) run("CONTROL.EXE", "", SW_SHOWNORMAL);
+}
 
 /* ---- the look: our display driver has a second set of buttons and icons, and Windows takes them from it when it starts ---- */
 static int has_look(void) { HMODULE d = GetModuleHandle("DISPLAY"); return d && FindResource(d, MAKEINTRESOURCE(36754U), RT_BITMAP) != 0; }
@@ -262,8 +286,8 @@ static int look_on(void) { char b[8]; GetPrivateProfileString("286svga", "look",
 static void switch_look(void)
 {
     WritePrivateProfileString("286svga", "look", look_on() ? NULL : (LPSTR)"vela", "SYSTEM.INI");
-    if (!get_place) MessageBox(bar, text(S_LOOK_LATER), "Vela", MB_OK | MB_ICONINFORMATION);        /* an early 3.1 cannot restart */
-    else if (MessageBox(bar, text(S_LOOK_ASK), "Vela", MB_YESNO | MB_ICONQUESTION) == IDYES) ExitWindows(EW_RESTARTWINDOWS, 0);
+    if (!get_place) say(text(S_LOOK_LATER), MB_OK | MB_ICONINFORMATION);        /* an early 3.1 cannot restart */
+    else if (say(text(S_LOOK_ASK), MB_YESNO | MB_ICONQUESTION) == IDYES) ExitWindows(EW_RESTARTWINDOWS, 0);
 }
 
 /* ---- the menus ---- */
@@ -273,6 +297,8 @@ void fill_menu(Menu *m, int id)
     LONG s;
     if (id >= ID_GROUP) { group_menu(m, id - ID_GROUP); return; }
     switch (id) {
+    case ID_DESK: case ID_ICONS: desk_menu(m, id); break;
+    case ID_ENTRY: menu_add(m, text(S_OPEN), -1, ID_OPEN, 0); menu_add(m, text(S_TO_DESK), -1, ID_TO_DESK, 0); break;
     case 0:
         menu_add(m, text(S_PROGRAMS), ART_PROGRAMS, ID_PROGRAMS, M_SUB); menu_add(m, text(S_FILES), ART_FILES, ID_FILES, 0); menu_add(m, text(S_SETTINGS), ART_SETTINGS, ID_SETTINGS, M_SUB);
         menu_add(m, text(S_HELP), ART_HELP, ID_HELP, 0); menu_add(m, text(S_RUN), ART_RUN, ID_RUN, 0); menu_add(m, "", -1, 0, M_LINE); menu_add(m, text(S_OFF), ART_OFF, ID_OFF, 0); break;
@@ -291,7 +317,7 @@ void fill_menu(Menu *m, int id)
     }
 }
 
-static void set_lang(int to) { RECT r; lang = to; WritePrivateProfileString("Vela", "Language", to == SPANISH ? "es" : "en", ini); SetRect(&r, 0, 0, START_W + 4, HIGH); InvalidateRect(bar, &r, FALSE); }
+static void set_lang(int to) { RECT r; lang = to; WritePrivateProfileString("Vela", "Language", to == SPANISH ? "es" : "en", ini); SetRect(&r, 0, 0, START_W + 4, HIGH); InvalidateRect(bar, &r, FALSE); desk_words(); }
 
 static void command(int id)
 {
@@ -321,14 +347,32 @@ static void start_menu(void)
 {
     RECT r; int id;
     if (start_down) { menu_cancel(); return; }
+    if (asking) { MessageBeep(0); return; }
     SetRect(&r, 0, 0, START_W + 4, HIGH); if (sunk) { ShowWindow(bar, SW_SHOWNA); sunk = 0; }
     start_down = 1; InvalidateRect(bar, &r, FALSE); UpdateWindow(bar);
-    id = menu_track(bar, 0, 2, cy_screen - HIGH + 2);
+    id = menu_track(0, 2, cy_screen - HIGH + 2, 0);
     start_down = 0; InvalidateRect(bar, &r, FALSE); UpdateWindow(bar);
+    if (id >= ID_ITEM && menu_right) {          /* the right button on a program: what to do with it */
+        static Shortcut s; POINT p; int what; GetCursorPos(&p); what = menu_track(ID_ENTRY, p.x, p.y, 1);
+        if (what == ID_TO_DESK && group_item(id, &s)) desk_add(&s);
+        if (what != ID_OPEN) return;
+    }
     if (id) command(id);
 }
 
 static int button_at(POINT p) { int i; RECT r; for (i = 0; i < nwin; i++) { place(i, &r); if (PtInRect(&r, p)) return i; } return -1; }
+
+LRESULT CALLBACK __export RootProc(HWND w, UINT msg, WPARAM a, LPARAM b)       /* the keyboard */
+{
+    switch (msg) {
+    case WM_ACTIVATE: if (!a) menu_cancel(); desk_focus(a != 0); return a ? DefWindowProc(w, msg, a, b) : 0;
+    case WM_VELA: if (a == V_FOCUS && ((HWND)b == GetActiveWindow())) take_focus(); return 0;      /* another program may have it by now */
+    case WM_KEYDOWN: case WM_CHAR: desk_key(msg, a); return 0;
+    case WM_SYSKEYDOWN: if (a == VK_RETURN) { desk_key(WM_KEYDOWN, a); return 0; } break;
+    case WM_CLOSE: if (!asking) PostMessage(bar, WM_COMMAND, ID_OFF, 0); return 0;     /* Alt+F4 with no window */
+    }
+    return DefWindowProc(w, msg, a, b);
+}
 
 LRESULT CALLBACK __export BarProc(HWND w, UINT msg, WPARAM a, LPARAM b)
 {
@@ -337,7 +381,8 @@ LRESULT CALLBACK __export BarProc(HWND w, UINT msg, WPARAM a, LPARAM b)
     case WM_PAINT: BeginPaint(w, &p); paint(p.hdc, &p.rcPaint); EndPaint(w, &p); return 0;
     case WM_ERASEBKGND: return 1;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-    case WM_ACTIVATE: if (!a) menu_cancel(); return 0;
+    case WM_ACTIVATE: if (a && !HIWORD(b)) PostMessage(root, WM_VELA, V_FOCUS, (LPARAM)(WORD)w); return 0;
+    case WM_COMMAND: command(a); return 0;
     case WM_TIMER: look(); tell_time(0); return 0;
     case WM_VELA:
         if (a == V_START) { start_menu(); return 0; }
@@ -348,9 +393,9 @@ LRESULT CALLBACK __export BarProc(HWND w, UINT msg, WPARAM a, LPARAM b)
         if (at.x < START_W + 4) start_menu(); else if ((i = button_at(at)) >= 0) press(i);
         return 0;
     case WM_RBUTTONUP:
-        at = MAKEPOINT(b); i = button_at(at); about = i >= 0 ? win[i].h : 0;
-        i = menu_track(w, about ? ID_WINDOW : ID_BAR, at.x, cy_screen - HIGH + 2);
-        if (i && !about) command(i);
+        at = MAKEPOINT(b); i = button_at(at); about = i >= 0 ? win[i].h : 0; if (asking) return 0;
+        i = menu_track(about ? ID_WINDOW : ID_BAR, at.x, cy_screen - HIGH + 2, 0);
+        if (i && !about) { command(i); if ((i == ID_CASCADE || i == ID_TILE || i == ID_ENGLISH || i == ID_SPANISH) && last_active && IsWindow(last_active) && !IsIconic(last_active)) SetActiveWindow(last_active); }     /* back to work */
         else if (i && IsWindow(about)) { if (i == SC_CLOSE || i == SC_MINIMIZE) PostMessage(about, WM_SYSCOMMAND, i, 0); else { show(about); PostMessage(about, WM_SYSCOMMAND, i, 0); } }
         return 0;
     case WM_WININICHANGE: tell_time(1); return 0;
@@ -377,15 +422,18 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how)
     if (dll < HINSTANCE_ERROR || !(hook = (VELAHOOK)GetProcAddress(dll, "HookVela"))) { MessageBox(NULL, path, "Vela", MB_OK | MB_ICONEXCLAMATION); return 1; }
     memset(&c, 0, sizeof c); c.style = CS_DBLCLKS; c.lpfnWndProc = (WNDPROC)BarProc; c.hInstance = me; c.hIcon = LoadIcon(me, "VELA"); c.hCursor = LoadCursor(NULL, IDC_ARROW); c.lpszClassName = "VelaBar";
     if (!RegisterClass(&c) || !menu_init()) return failed(1);
+    c.style = 0; c.lpfnWndProc = (WNDPROC)RootProc; c.lpszClassName = "VelaRoot"; if (!RegisterClass(&c)) return failed(1);
+    root = CreateWindow("VelaRoot", "Vela", WS_POPUP, 0, 0, 0, 0, NULL, NULL, me, NULL); if (!root) return failed(2);       /* Alt+Tab passes by the windows of an owner that is not seen */
     plain = CreateFont(-11, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0, 0, VARIABLE_PITCH | FF_SWISS, "MS Sans Serif");
     bold = CreateFont(-11, 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, 0, 0, 0, VARIABLE_PITCH | FF_SWISS, "MS Sans Serif");
     b = CreateBitmap(8, 8, 1, 1, dots); dither = CreatePatternBrush(b); DeleteObject(b);
     if (!icons_open()) { MessageBox(NULL, text(S_MEMORY), "Vela", MB_OK | MB_ICONEXCLAMATION); icons_close(); return 1; }
-    bar = CreateWindowEx(WS_EX_TOPMOST, "VelaBar", "Vela", WS_POPUP, 0, cy_screen - HIGH, cx_screen, HIGH, NULL, NULL, me, NULL);
+    bar = CreateWindowEx(WS_EX_TOPMOST, "VelaBar", "Vela", WS_POPUP, 0, cy_screen - HIGH, cx_screen, HIGH, root, NULL, me, NULL);
     if (!bar) return failed(2);
+    if (!desk_open(cy_screen - HIGH)) return failed(3);
     tell_time(1); look(); resize_big(-HIGH); hook(bar, HIGH); SetTimer(bar, 1, 1000, NULL);
     ShowWindow(bar, SW_SHOWNA); UpdateWindow(bar);
     while (GetMessage(&m, NULL, 0, 0)) { TranslateMessage(&m); DispatchMessage(&m); }
-    FreeLibrary(dll); icons_close(); menu_close(); DeleteObject(plain); DeleteObject(bold); DeleteObject(dither);
+    desk_close(); DestroyWindow(root); FreeLibrary(dll); icons_close(); menu_close(); DeleteObject(plain); DeleteObject(bold); DeleteObject(dither);
     return 0;
 }

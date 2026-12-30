@@ -42,6 +42,8 @@ class VM:
         s.mouse(x - s.at[0], y - s.at[1]); s.at = (x, y); time.sleep(.05)
     def click(s, x, y, button=1):               # 1 left, 2 right (as QEMU counts them)
         s.to(x, y); s.cmd(f'mouse_button {button}'); time.sleep(.08); s.cmd('mouse_button 0'); time.sleep(.08)
+    def drag(s, a, b, stop=lambda: 0):           # stop: something to do before the button is let go
+        s.to(*a); s.cmd('mouse_button 1'); time.sleep(.08); s.to(*b); time.sleep(.1); stop(); s.cmd('mouse_button 0'); time.sleep(.1)
     def shot(s, name):
         from PIL import Image
         p = s.dir + '/screen.ppm'

@@ -24,6 +24,7 @@ class Sheet:
         for k, i in enumerate(s.pics): W.paste(i, (k % 3 * 640, k // 3 * 480))
         W.save(f'{s.out}/{s.name}.png')
 
+spanish = os.path.basename(sys.argv[1]).startswith('es')
 def start(v, what):
     v.key('ctrl-esc'); time.sleep(.5); v.key('r'); time.sleep(.7); v.type(what); v.key('ret'); time.sleep(1.2)
 def bar(v, *keys):                              # the menu of the taskbar
@@ -48,7 +49,30 @@ def look(s, v):                                 # buttons, arrows, boxes, icons 
     start(v, 'winfile'); s(1); start(v, 'notepad'); v.type('abc'); v.key('home', 'alt-s'); time.sleep(.4); v.key('f'); s(.8); v.key('esc', 'esc', 'alt-f4'); s(1); v.key('esc'); time.sleep(.4)
     v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1); bar(v); s(.4); v.key('up', 'up', 'ret'); s(1.2); v.key('ret'); s(2.5); s(4)
 
-tests = dict(menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
+def desk(s, v):                                 # select, open, move, band, menus, a new one from the Start menu
+    s(.5); v.click(40, 100); s(.4); v.key('down', 'down'); s(.4); v.key('ret'); s(2); v.key('alt-f4'); time.sleep(.8)
+    v.drag((40, 100), (330, 170)); s(.6); v.drag((3, 3), (90, 260), stop=lambda: s(.2)); s(.4); v.drag((40, 30), (200, 105), stop=lambda: s(.2)); s(.6)
+    v.click(420, 380, 2); s(.5); v.key('a'); s(.8); v.click(40, 100, 2); s(.5); v.key('esc', 'esc')
+def desk_new(s, v):
+    v.click(420, 380, 2); time.sleep(.5); v.key('n'); s(1); v.type('Games'); v.key('tab'); v.type('sol.exe'); v.key('tab', 'tab'); s(1); v.key('ret'); s(1); v.click(420, 380, 1); v.key('g', 'ret'); s(2); v.key('alt-f4'); time.sleep(.6)
+    v.click(420, 380, 1); v.key('g', 'f2'); s(1); v.key('tab', 'tab', 'tab', 'tab'); v.type('progman.exe'); v.key('tab', 'tab'); s(1); v.key('spc', 'spc', 'spc'); s(.8); v.key('tab', 'ret'); s(.8); v.key('delete'); s(.8); v.key('ret'); s(.8)
+    v.key('ctrl-esc'); time.sleep(.4); v.key('p'); time.sleep(.6); v.key('ret'); time.sleep(.6); v.key('down', 'down'); s(.5)
+def desk_top(s, v):                             # it stays below, Alt+Tab passes it by, Alt+F4 on it shuts down
+    start(v, 'notepad'); start(v, 'calc'); v.click(500, 300); s(.7); v.key('alt-tab'); s(.8); v.key('alt-tab'); s(.8); bar(v, 'm'); s(1.2); v.click(500, 300); v.key('alt-f4'); s(.8); v.key('esc'); s(.5);
+def paper(s, v):                                # the page of Control Panel: another pattern
+    v.click(420, 380, 2); time.sleep(.5); v.key('up', 'ret'); s(2.5); v.key('down', 'down', 'down'); s(.4); v.key('ret'); s(1.5); v.click(420, 380); v.key('n', 'ret'); s(1.5)
+def wall(s, v):                                 # C:\\WINDOWS\\WIN.INI of this disk has a wallpaper
+    s(.5); start(v, 'calc'); v.drag((300, 120), (450, 60)); s(1.5); v.key('alt-f4'); s(1); v.drag((40, 30), (200, 105)); s(.8)
+
+def desk_add(s, v):                             # the right button on a program of the Start menu; then Vela ends and starts again
+    v.key('ctrl-esc'); time.sleep(.4); v.key('p'); time.sleep(.6); v.key('ret'); time.sleep(.6); s(0); v.click(300, 390, 2); s(.7); v.key('down', 'down', 'ret'); s(1)
+    v.drag((40, 30), (350, 180)); time.sleep(.4); bar(v, 'up', 'ret'); s(1.2); v.key('alt-tab'); s(1); v.key('alt-a' if spanish else 'alt-f', 'up', 'up', 'ret'); time.sleep(.8); slash = 'alt_r-grave_accent' if spanish else 'backslash'; v.key('c', 'shift-dot' if spanish else 'shift-semicolon', slash); v.type('vela'); v.key(slash); v.type('vela.exe'); v.key('ret'); s(3)
+def desk_drop(s, v):                            # from File Manager: a program, a document, and a document on a program
+    start(v, 'winfile'); s(1.5); v.drag((310, 225), (520, 430)); s(1); v.drag((310, 160), (440, 430)); s(1); v.key('alt-spc'); time.sleep(.3); v.key('m'); time.sleep(.2)
+    for _ in range(14): v.key('right')
+    v.key('ret'); s(1); v.drag((420, 160), (40, 100)); s(2)
+
+tests = dict(desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, paper=paper, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name)
     try:
@@ -56,5 +80,5 @@ def one(name):
         tests[name](s, s.v); return name + ': done, look at ' + f'{sys.argv[2]}/{name}.png'
     finally: s.done()
 os.makedirs(sys.argv[2], exist_ok=True)
-with ThreadPoolExecutor() as e:
+with ThreadPoolExecutor(8) as e:
     r = list(e.map(one, sys.argv[3:] or tests)); print('\n'.join(r)); sys.exit(any('NO TASKBAR' in x for x in r))

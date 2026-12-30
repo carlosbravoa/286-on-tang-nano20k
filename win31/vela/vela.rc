@@ -3,6 +3,9 @@
 #include "res.h"
 
 VELA ICON "vela.ico"
+COMPUTER ICON "computer.ico"
+DOSPROG ICON "dosprog.ico"
+PAGE ICON "page.ico"
 
 STRINGTABLE
 BEGIN
@@ -33,6 +36,17 @@ BEGIN
     25, "New Buttons and Icons"
     26, "The buttons change when Windows starts again. Restart Windows now?"
     27, "The buttons change the next time you start Windows."
+    28, "Computer"
+    29, "Open"
+    30, "Put on Desktop"
+    31, "Arrange Icons"
+    32, "New Shortcut..."
+    33, "Desktop Background..."
+    34, "Remove from Desktop"
+    35, "Properties..."
+    36, "Remove %s from the desktop? The program or document itself stays where it is."
+    37, "Remove %d icons from the desktop? The programs and documents themselves stay where they are."
+    38, "Icons|*.ico;*.exe;*.dll|All files|*.*|"
 END
 
 STRINGTABLE
@@ -64,6 +78,17 @@ BEGIN
     525, "Botones e iconos nuevos"
     526, "Los botones cambian cuando Windows empieza de nuevo. \277Reiniciar Windows ahora?"
     527, "Los botones cambian la pr\363xima vez que inicie Windows."
+    528, "Equipo"
+    529, "Abrir"
+    530, "Poner en el escritorio"
+    531, "Ordenar iconos"
+    532, "Nuevo acceso directo..."
+    533, "Fondo del escritorio..."
+    534, "Quitar del escritorio"
+    535, "Propiedades..."
+    536, "\277Quitar %s del escritorio? El programa o documento sigue en su sitio."
+    537, "\277Quitar %d iconos del escritorio? Los programas y documentos siguen en su sitio."
+    538, "Iconos|*.ico;*.exe;*.dll|Todos|*.*|"
 END
 
 100 DIALOG 8, 130, 190, 62
@@ -112,4 +137,48 @@ BEGIN
     CONTROL "Reiniciar el &equipo", ID_REBOOT, "BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 30, 34, 110, 12
     DEFPUSHBUTTON "Aceptar", IDOK, 50, 54, 44, 14, WS_GROUP
     PUSHBUTTON "Cancelar", IDCANCEL, 98, 54, 44, 14
+END
+
+102 DIALOG 50, 50, 218, 122
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Shortcut"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "&Name:", -1, 8, 10, 46, 9
+    EDITTEXT ID_NAME, 56, 8, 154, 12, ES_AUTOHSCROLL
+    LTEXT "&Program:", -1, 8, 27, 46, 9
+    EDITTEXT ID_PROG, 56, 25, 104, 12, ES_AUTOHSCROLL
+    PUSHBUTTON "&Browse...", ID_BROWSE, 164, 24, 46, 14
+    LTEXT "&Directory:", -1, 8, 44, 46, 9
+    EDITTEXT ID_DIR, 56, 42, 154, 12, ES_AUTOHSCROLL
+    LTEXT "&Icon file:", -1, 8, 61, 46, 9
+    EDITTEXT ID_ICON, 56, 59, 104, 12, ES_AUTOHSCROLL
+    PUSHBUTTON "B&rowse...", ID_BROWSE_ICON, 164, 58, 46, 14
+    PUSHBUTTON "<", ID_PREV, 56, 82, 14, 14
+    LTEXT "", ID_PIC, 74, 79, 17, 21, NOT WS_VISIBLE
+    PUSHBUTTON ">", ID_NEXT, 94, 82, 14, 14
+    DEFPUSHBUTTON "OK", IDOK, 116, 102, 44, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 166, 102, 44, 14
+END
+
+602 DIALOG 50, 50, 218, 122
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acceso directo"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "&Nombre:", -1, 8, 10, 46, 9
+    EDITTEXT ID_NAME, 56, 8, 154, 12, ES_AUTOHSCROLL
+    LTEXT "&Programa:", -1, 8, 27, 46, 9
+    EDITTEXT ID_PROG, 56, 25, 104, 12, ES_AUTOHSCROLL
+    PUSHBUTTON "E&xaminar...", ID_BROWSE, 164, 24, 46, 14
+    LTEXT "&Directorio:", -1, 8, 44, 46, 9
+    EDITTEXT ID_DIR, 56, 42, 154, 12, ES_AUTOHSCROLL
+    LTEXT "Archivo &icono:", -1, 8, 61, 46, 9
+    EDITTEXT ID_ICON, 56, 59, 104, 12, ES_AUTOHSCROLL
+    PUSHBUTTON "Exa&minar...", ID_BROWSE_ICON, 164, 58, 46, 14
+    PUSHBUTTON "<", ID_PREV, 56, 82, 14, 14
+    LTEXT "", ID_PIC, 74, 79, 17, 21, NOT WS_VISIBLE
+    PUSHBUTTON ">", ID_NEXT, 94, 82, 14, 14
+    DEFPUSHBUTTON "Aceptar", IDOK, 116, 102, 44, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 166, 102, 44, 14
 END

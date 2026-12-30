@@ -111,7 +111,7 @@ lyra:
 	@test -n "$(WATCOM)" || (echo 'make lyra WATCOM=directory of Open Watcom 2'; false)
 	WATCOM=$(abspath $(WATCOM)) win31/lyra/build.sh build/lyra
 
-# Vela, a taskbar and a Start menu for Windows 3.1 (win31/vela), the same way: C:\VELA
+# Vela, a taskbar, a Start menu and a desktop for Windows 3.1 (win31/vela), the same way: C:\VELA
 vela:
 	@test -n "$(WATCOM)" || (echo 'make vela WATCOM=directory of Open Watcom 2'; false)
 	WATCOM=$(abspath $(WATCOM)) win31/vela/build.sh build/vela

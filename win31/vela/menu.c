@@ -11,7 +11,7 @@
 #define NAME_H 18
 static HBITMAP name;                            /* "Vela", standing up */
 static Menu lev[DEEP]; static int opened[DEEP];         /* the item whose submenu is the next level */
-static int depth, chosen, done; static HWND owner;
+static int depth, chosen, done; int menu_right; static HWND owner;
 
 void menu_add(Menu *m, char FAR *s, int icon, int id, int flags)
 {
@@ -83,13 +83,13 @@ static void select(Menu *m, int i)
     SelectObject(dc, f); ReleaseDC(m->win, dc);
 }
 
-static void open(int id, int x, int y, int right)       /* right: of a menu whose left side is there; -1: x, y is the lower left corner */
+static void open(int id, int x, int y, int right)       /* right: of a menu whose left side is there; -1: x, y is the lower left corner, -2: the upper */
 {
     Menu *m; int i, h, hmax = 0, wide = 0, most; HDC dc; HFONT f;
     if (depth == DEEP) return;
     m = &lev[depth]; memset(m, 0, sizeof *m); m->sel = -1; fill_menu(m, id);
     if (!m->n) menu_add(m, text(1), -1, 0, M_GREY);
-    m->banner = depth || right != -1 || id ? 0 : BANNER; m->row = m->banner ? 26 : 20;
+    m->banner = depth || right >= 0 || id ? 0 : BANNER; m->row = m->banner ? 26 : 20;
     dc = GetDC(NULL); f = SelectObject(dc, plain);
     for (i = 0; i < m->n; i++) { int t = LOWORD(GetTextExtent(dc, m->item[i].text, strlen(m->item[i].text))); if (t > wide) wide = t; }
     SelectObject(dc, f); ReleaseDC(NULL, dc);
@@ -98,7 +98,7 @@ static void open(int id, int x, int y, int right)       /* right: of a menu whos
     m->w = m->cols * m->colw + 6 + m->banner; m->h = hmax + 6;
     if (right == -1) y -= m->h;
     if (x + m->w > cx_screen) x = right > 0 ? right - m->w : cx_screen - m->w;
-    if (y + m->h > cy_screen) y = cy_screen - m->h;
+    if (y + m->h > cy_screen) y = right == -2 && y >= m->h ? y - m->h : cy_screen - m->h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
     m->r.left = x; m->r.top = y; m->r.right = x + m->w; m->r.bottom = y + m->h;
@@ -176,12 +176,13 @@ static void letter(WPARAM c)                    /* the next item that begins wit
 
 void menu_cancel(void) { if (depth && !done) { done = 1; PostMessage(owner, WM_NULL, 0, 0); } }
 
-int menu_track(HWND w, int id, int x, int y)
+int menu_track(int id, int x, int y, int below)
 {
+    HWND w = root;
     MSG m; int n, i; HWND before = GetActiveWindow();
     if (depth) return 0;
-    owner = w; chosen = done = 0;
-    SetActiveWindow(w); SetFocus(w); open(id, x, y, -1);
+    owner = w; chosen = done = menu_right = 0;
+    SetActiveWindow(w); SetFocus(w); open(id, x, y, below ? -2 : -1);
     if (!depth) return 0;
     SetCapture(lev[0].win); SetTimer(lev[0].win, 1, WAIT, NULL);
     while (!done) {
@@ -197,7 +198,7 @@ int menu_track(HWND w, int id, int x, int y)
             i = hit(m.pt, &n); if (n < 0) done = 1; else { select(&lev[n], i); if (i >= 0 && lev[n].item[i].flags & M_SUB) open_sub(n); }
             break;
         case WM_LBUTTONUP: case WM_RBUTTONUP:
-            i = hit(m.pt, &n); if (n >= 0 && i >= 0 && !(lev[n].item[i].flags & M_SUB)) { select(&lev[n], i); choose(n); }
+            i = hit(m.pt, &n); if (n >= 0 && i >= 0 && !(lev[n].item[i].flags & M_SUB)) { select(&lev[n], i); menu_right = m.message == WM_RBUTTONUP; choose(n); }
             break;
         case WM_TIMER:
             if (m.hwnd == lev[0].win) { POINT p; GetCursorPos(&p); i = hit(p, &n); if (n >= 0 && i >= 0 && i == lev[n].sel) open_sub(n); }

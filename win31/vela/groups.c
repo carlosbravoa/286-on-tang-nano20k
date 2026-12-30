@@ -82,11 +82,11 @@ void group_menu(Menu *m, int number)
 }
 
 /* The command in a group is "working directory\program arguments"; where the program is stands in a tag at the end. */
-void group_run(int id)
+static int find(int id, Shortcut *s, char *line, int most, char *dir, int room)       /* 0: there is none; 1; 2: it starts minimised */
 {
     Group *g = &grp[(id - ID_ITEM) / MAX_ITEMS]; int i = (id - ID_ITEM) % MAX_ITEMS, small = 0, k; Def FAR *d; u16 p;
-    static char line[200], dir[128]; char FAR *c; char *cut;
-    if (!g->mem || !(d = item(g, i))) return;
+    char FAR *c; char *cut;
+    if (!g->mem || !(d = item(g, i))) return 0;
     line[0] = 0;
     for (p = ((Head FAR *)at(g, 0))->size; p < g->size && g->size - p >= 6; ) {
         Tag FAR *t = (Tag FAR *)at(g, p);
@@ -96,9 +96,12 @@ void group_run(int id)
         if (t->size > g->size - p) break;
         p += t->size;
     }
-    c = at(g, d->command); copy(dir, c, sizeof dir);
+    c = at(g, d->command); copy(dir, c, room);
     for (k = 0, cut = dir; dir[k] && dir[k] != ' '; k++) if (dir[k] == '\\' || dir[k] == ':') cut = dir + k + 1;
-    k = cut - dir; copy(line + strlen(line), c + k, sizeof line - strlen(line));
+    k = cut - dir; copy(line + strlen(line), c + k, most - strlen(line));
     *cut = 0; if (k > 3 && dir[k - 1] == '\\') dir[k - 1] = 0;
-    run(line, dir, small ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL);
+    if (s) { copy(s->name, at(g, d->name), sizeof s->name); copy(s->icon, at(g, d->icon_path), sizeof s->icon); s->index = d->index; }
+    return 1 + small;
 }
+void group_run(int id) { static char line[200], dir[128]; int r = find(id, 0, line, sizeof line, dir, sizeof dir); if (r) run(line, dir, r == 2 ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL); }
+BOOL group_item(int id, Shortcut *s) { memset(s, 0, sizeof *s); return find(id, s, s->command, sizeof s->command, s->dir, sizeof s->dir); }

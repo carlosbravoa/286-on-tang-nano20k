@@ -176,3 +176,37 @@ for y in range(31, -1, -1):
     mask += int(''.join('1' if c == 16 else '0' for c in px[y]), 2).to_bytes(4, 'big')
 img = struct.pack('<IiiHHIIiiII', 40, 32, 64, 1, 4, 0, len(xor) + len(mask), 0, 0, 0, 0) + b''.join(bytes((b, g, r, 0)) for r, g, b in IP) + xor + mask
 open(out + '/vela.ico', 'wb').write(struct.pack('<HHHBBBBHHII', 0, 1, 1, 32, 32, 16, 0, 1, 4, len(img), 22) + img)
+
+# ---- icons of 32 x 32 ----
+class Pic:
+    def __init__(s): s.p = [['.'] * 32 for _ in range(32)]
+    def box(s, x, y, w, h, c):
+        for j in range(y, y + h):
+            for i in range(x, x + w): s.p[j][i] = c
+        return s
+    def frame(s, x, y, w, h, light, dark, inside):      # with light from the upper left
+        return s.box(x, y, w, h, dark).box(x, y, w - 1, 1, light).box(x, y, 1, h - 1, light).box(x + 1, y + 1, w - 2, h - 2, inside)
+    def save(s, name):
+        xor = mask = b''
+        for r in reversed(s.p):
+            v = [0 if c == '.' else KEY[c] for c in r]; xor += bytes(v[i] << 4 | v[i + 1] for i in range(0, 32, 2))
+            mask += int(''.join('1' if c == '.' else '0' for c in r), 2).to_bytes(4, 'big')
+        img = struct.pack('<IiiHHIIiiII', 40, 32, 64, 1, 4, 0, len(xor) + len(mask), 0, 0, 0, 0) + b''.join(bytes((b, g, r, 0)) for r, g, b in P) + xor + mask
+        open(f'{out}/{name}.ico', 'wb').write(struct.pack('<HHHBBBBHHII', 0, 1, 1, 32, 32, 16, 0, 1, 4, len(img), 22) + img)
+c = Pic().box(4, 2, 24, 19, 'k').frame(4, 2, 23, 18, 'w', 'g', 'l').frame(7, 5, 17, 12, 'g', 'w', 'c')     # the computer: screen, foot, case
+for i in range(5): c.box(9, 7 + i, 6 - i, 1, 'C')                                                              # light on the glass
+c.box(21, 18, 3, 1, 'n').box(12, 21, 9, 2, 'g').box(12, 21, 8, 1, 'l')
+c.box(2, 23, 29, 8, 'k').frame(2, 23, 28, 7, 'w', 'g', 'l').box(17, 25, 10, 1, 'k').box(17, 26, 10, 1, 'w').box(21, 24, 2, 1, 'g').box(5, 26, 2, 1, 'N').box(9, 26, 2, 1, 'g').save('computer')
+d = Pic().box(2, 4, 29, 25, 'k').frame(2, 4, 28, 24, 'w', 'g', 'l').box(4, 6, 24, 4, 'b').box(24, 7, 3, 2, 'l').box(4, 11, 24, 15, 'k')
+for y, r in enumerate(('w........', '.w.......', '..w......', '.w.......', 'w...wwww.')):                 # a prompt
+    for x, ch in enumerate(r):
+        if ch != '.': d.p[14 + y][7 + x] = ch
+d.save('dosprog')
+g = Pic()                                       # a sheet with a folded corner
+for y in range(3, 29):
+    e = 18 + min(y - 3, 6)                      # its right edge
+    g.box(6, y, e - 5, 1, 'k').box(7, y, e - 7, 1, 'w')
+    if y <= 9: g.box(18, y, 1, 1, 'k').box(19, y, max(0, e - 19), 1, 'l')
+g.box(6, 2, 13, 1, 'k').box(18, 9, 7, 1, 'k').box(6, 29, 19, 1, 'k')
+for y in range(11, 26, 3): g.box(10, y, 11 if y < 23 else 7, 1, 'b')
+g.save('page')
