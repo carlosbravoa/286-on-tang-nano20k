@@ -43,7 +43,7 @@ static char dir_[200];
 void t_fonts(char *d) { strcpy(dir_, d); }
 u32 font_table(u8 font, u8 style, const char *tag, u32 at, void FAR *to, u16 n)
 {
-    char b[300]; FILE *f; u8 h[16]; u16 k, c; u32 o = 0, z = 0; sprintf(b, "%s/%s-%d.ttf", dir_, fonts[font], style); if (!(f = fopen(b, "rb"))) return 0;
+    char b[300]; FILE *f; u8 h[16]; u16 k, c; u32 o = 0, z = 0; sprintf(b, "%s/%s-%d.ttf", dir_, fonts[font], style); if (!(f = fopen(b, "rb"))) { sprintf(b, "%s/%s-0.ttf", dir_, fonts[font]); if (!(f = fopen(b, "rb"))) return 0; }      /* as Windows makes them */
     if (fread(h, 1, 12, f) != 12) h[5] = 0; c = h[4] << 8 | h[5]; for (k = 0; k < c && fread(h, 1, 16, f) == 16; k++) if (tag && !memcmp(h, tag, 4)) { o = h[8] << 24 | h[9] << 16 | h[10] << 8 | h[11]; z = h[12] << 24 | h[13] << 16 | h[14] << 8 | h[15]; }
     if (!tag) { o = 0; fseek(f, 0, SEEK_END); z = ftell(f); } k = 0; if (z > at) { if (n > z - at) n = z - at; fseek(f, o + at, SEEK_SET); k = fread(to, 1, n, f); } fclose(f); return k;
 }
@@ -58,7 +58,8 @@ u8 t_font(char *s) { return font_of(s); }
 /* ---- files ---- */
 static FILE *in_, *out_; u32 file_size; u16 file_read(void *to, u16 n) { return (u16)fread(to, 1, n, in_); } void file_seek(u32 to) { fseek(in_, to, SEEK_SET); }
 u8 file_write(const void *p, u16 n) { return fwrite(p, 1, n, out_) == n; } void file_back(u32 to) { fseek(out_, to, SEEK_SET); } u8 working(u16 d, u16 a) { (void)d; (void)a; return 0; }
-void stamp(char c, char *s) { strcpy(s, c == 'f' ? "test" : c == 'd' ? "30/12/2026" : "12:00"); }
+static char name_[40] = "test"; void t_name(char *s) { strcpy(name_, s); }
+void stamp(char c, char *s) { strcpy(s, c == 'f' ? name_ : c == 'd' ? "30/12/2026" : "12:00"); }
 int t_load(char *f) { static Seq s; int e; if (!lines) lay_begin(); in_ = fopen(f, "rb"); if (!in_) return 99; fseek(in_, 0, SEEK_END); file_size = ftell(in_); memset(&s, 0, sizeof s); e = load(&s); fclose(in_); if (!e) { doc_new(); doc_take(&s); page_all_again(); } return e; }
 int t_save(char *f, int as) { int e; out_ = fopen(f, "wb"); if (!out_) return 99; if (!lines) lay_begin(); e = save(as); fclose(out_); return e; }
 u8 t_lost(void) { return lost; } void t_paper(u16 *v, char *h, char *f) { memcpy(v, &page, 12); strcpy(h, page.head); strcpy(f, page.foot); }
@@ -74,3 +75,4 @@ int t_same(void)
     page_all_again(); while (page_some(100)) ; if (n != npages) return 4; for (i = 0; i < n; i++) if (o[i].p != pages[i].p || o[i].line != pages[i].line) return 5; return 0;
 }
 u32 t_id(u16 p, u16 i) { u16 n; Line *l = lines_of(p, &n); return i < n ? l[i].id : 0; }
+void t_fresh(void) { doc_new(); faces_forget(); nfonts = ncolours = 0; font_of("Times New Roman"); font_of("Arial"); font_of("Courier New"); plain_look = LOOK(0, 24, 0, 0); doc_new(); }      /* as the window does before it opens a file */

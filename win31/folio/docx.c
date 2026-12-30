@@ -142,7 +142,7 @@ static void paragraph(void)                     /* w:p is open */
     if (k == X_OPEN && IS("w:pPr")) { para_in(&own); k = x_next(); }
     if (own.base[0]) with(&now_, own.base, 0); else if (normal_ != NOBODY) { char id[28]; fmemcpy(id, styles[normal_].id, 28); with(&now_, id, 0); }
     plook = now_.look; { Style o = own; o.mask = 0; now_.has &= ~(S_LEFT | S_FIRST) | (own.has & S_LIST ? 0 : S_LEFT | S_FIRST); add_(&now_, &o); } end_look = (plook & ~own.mask) | (own.look & own.mask); listed(&now_);
-    if (to_line) { if (to_line[0]) return x_skip(); if (now_.p.align == CENTRE) add_to("&c"); else if (now_.p.align == RIGHT) add_to("&r"); }
+    if (to_line) { if (to_line[0]) { x_skip(); return; } if (now_.p.align == CENTRE) add_to("&c"); else if (now_.p.align == RIGHT) add_to("&r"); }
     else if (!in_cell) { k = k | (par.flags & PAGE_BEFORE ? 128 : 0); par = now_.p; if (k & 128) par.flags |= PAGE_BEFORE; k &= 127; } else if (!cell_text) { cell_text = 1; if (!cell_n) { par = now_.p; par.left = par.right = par.first = 0; par.list = NO_LIST; par.ntabs = 0; } } else one(NEWLINE, plook);
     if (k == X_OPEN) { if (IS("w:r")) run_in(&plook); else if (IS("w:hyperlink")) inside("w:hyperlink"); else if (IS("w:ins")) inside("w:ins"); else if (IS("w:sdt") || IS("w:smartTag") || IS("mc:AlternateContent")) ; else x_skip(); }
     if (!(k == X_CLOSE && IS("w:p"))) inside("w:p");
@@ -193,16 +193,19 @@ void docx_read(Seq *to)
 static void val(const char *tag, i32 v) { puts_("<w:"); puts_(tag); puts_(" w:val=\""); putn(v); puts_("\"/>"); }
 static void sval(const char *tag, const char *v) { puts_("<w:"); puts_(tag); puts_(" w:val=\""); puts_(v); puts_("\"/>"); }
 static void hex6(u32 c) { static const char d[] = "0123456789ABCDEF"; u8 i, b; for (i = 0; i < 3; i++) { b = (u8)c; c >>= 8; putch_(d[b >> 4]); putch_(d[b & 15]); } }
-static void look_out(Look l)
+static void flag_out(const char *tag, u8 is, u8 was) { if (is && !was) { puts_("<w:"); puts_(tag); puts_("/>"); } else if (was && !is) sval(tag, "0"); }
+static void look_out(Look l, u8 whole)          /* only what is not as in the rest of the document, or all of it */
 {
-    u8 f = FLAGS(l); puts_("<w:rPr><w:rFonts w:ascii=\""); { char *s = fonts[FONT(l)]; u8 k; for (k = 0; k < 2; k++) { x_put((u8 *)s, (u16)strlen(s)); puts_(k ? "\"/>" : "\" w:hAnsi=\""); } }
-    if (f & BOLD) puts_("<w:b/>"); if (f & ITALIC) puts_("<w:i/>"); if (f & STRIKE) puts_("<w:strike/>"); if (COLOUR(l)) { puts_("<w:color w:val=\""); hex6(colours[COLOUR(l)]); puts_("\"/>"); } else if (COLOUR(plain_look)) sval("color", "auto"); val("sz", SIZE(l)); val("szCs", SIZE(l)); if (f & UNDER) sval("u", "single"); if (f & SUPER) sval("vertAlign", "superscript"); if (f & SUB) sval("vertAlign", "subscript"); puts_("</w:rPr>");
+    Look o = plain_look; u8 f = FLAGS(l), g = whole ? 0 : FLAGS(o); if (!whole && l == o) return; puts_("<w:rPr>");
+    if (whole || FONT(l) != FONT(o)) { char *s = fonts[FONT(l)]; u8 k; puts_("<w:rFonts w:ascii=\""); for (k = 0; k < 2; k++) { x_put((u8 *)s, (u16)strlen(s)); puts_(k ? "\"/>" : "\" w:hAnsi=\""); } }
+    flag_out("b", f & BOLD, g & BOLD); flag_out("i", f & ITALIC, g & ITALIC); flag_out("strike", f & STRIKE, g & STRIKE); if (COLOUR(l) != (whole ? 0 : COLOUR(o))) { if (COLOUR(l)) { puts_("<w:color w:val=\""); hex6(colours[COLOUR(l)]); puts_("\"/>"); } else sval("color", "auto"); }
+    if (whole || SIZE(l) != SIZE(o)) { val("sz", SIZE(l)); val("szCs", SIZE(l)); } if ((f ^ g) & UNDER) sval("u", f & UNDER ? "single" : "none"); if ((f ^ g) & (SUPER | SUB)) sval("vertAlign", f & SUPER ? "superscript" : f & SUB ? "subscript" : "baseline"); puts_("</w:rPr>");
 }
 static const char *const style_id[STYLES] = { "", "Heading1", "Heading2", "Heading3", "Title" };
 static const char *const side[4] = { "left", "center", "right", "both" };
 static void run_out(const u8 FAR *s, u16 n, Look l)
 {
-    u16 k; puts_("<w:r>"); look_out(l);
+    u16 k; puts_("<w:r>"); look_out(l, 0);
     while (n) { for (k = 0; k < n && s[k] != 9 && s[k] != NEWLINE; k++) ; if (k) { puts_("<w:t xml:space=\"preserve\">"); x_put(s, k); puts_("</w:t>"); s += k; n -= k; } if (n && (*s == 9 || *s == NEWLINE)) { puts_(*s == 9 ? "<w:tab/>" : "<w:br/>"); s++; n--; } }
     puts_("</w:r>");
 }
@@ -226,8 +229,8 @@ static void para_out(u16 p, Rec FAR *r)
     if (q.list == NUMBER && (!groups || (!q.level && number_of(p) == 1))) { groups++; r = rec(p); }
     if (q.list) { puts_("<w:numPr>"); val("ilvl", q.level); val("numId", q.list == BULLET ? 1 : 1 + groups); puts_("</w:numPr>"); }
     if (q.ntabs) { puts_("<w:tabs>"); for (j = 0; j < q.ntabs; j++) { puts_("<w:tab w:val=\""); puts_(side[q.tab[j] >> 14]); puts_("\" w:pos=\""); putn(q.tab[j] & 0x3FFF); puts_("\"/>"); } puts_("</w:tabs>"); }
-    puts_("<w:spacing w:before=\""); putn(q.before); puts_("\" w:after=\""); putn(q.after); puts_("\" w:line=\""); putn(q.line); puts_("\" w:lineRule=\"auto\"/><w:ind w:left=\""); putn(q.left); puts_("\" w:right=\""); putn(q.right); puts_(q.first < 0 ? "\" w:hanging=\"" : "\" w:firstLine=\""); putn(q.first < 0 ? -q.first : q.first); puts_("\"/>"); sval("jc", side[q.align & 3]);
-    look_out(r->nr ? RUNS(r)[r->nr - 1].l : r->last); puts_("</w:pPr>"); for (k = i = 0, u = RUNS(r); k < r->nr; k++, u++) { run_out(TEXT(r) + i, u->n, u->l); i += u->n; } puts_("</w:p>");
+    if (q.before || q.after || q.line != 240) { puts_("<w:spacing w:before=\""); putn(q.before); puts_("\" w:after=\""); putn(q.after); puts_("\" w:line=\""); putn(q.line); puts_("\" w:lineRule=\"auto\"/>"); } if (q.list || q.left || q.right || q.first) { puts_("<w:ind w:left=\""); putn(q.left); puts_("\" w:right=\""); putn(q.right); puts_(q.first < 0 ? "\" w:hanging=\"" : "\" w:firstLine=\""); putn(q.first < 0 ? -q.first : q.first); puts_("\"/>"); } if (q.align & 3) sval("jc", side[q.align & 3]);
+    look_out(r->nr ? RUNS(r)[r->nr - 1].l : r->last, 0); puts_("</w:pPr>"); for (k = i = 0, u = RUNS(r); k < r->nr; k++, u++) { run_out(TEXT(r) + i, u->n, u->l); i += u->n; } puts_("</w:p>");
 }
 #define PART(name, type) "<Override PartName=\"/word/" name ".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml." type "+xml\"/>"
 #define REL "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
@@ -239,7 +242,7 @@ void docx_write(void)
     zip_add("_rels/.rels"); puts_(XML "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" REL "officeDocument\" Target=\"word/document.xml\"/></Relationships>");
     zip_add("word/_rels/document.xml.rels"); puts_(XML "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" REL "styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"" REL "numbering\" Target=\"numbering.xml\"/>");
     if (page.head[0]) puts_("<Relationship Id=\"rId3\" Type=\"" REL "header\" Target=\"header1.xml\"/>"); if (page.foot[0]) puts_("<Relationship Id=\"rId4\" Type=\"" REL "footer\" Target=\"footer1.xml\"/>"); puts_("</Relationships>");
-    zip_add("word/styles.xml"); puts_(XML "<w:styles" NS "><w:docDefaults><w:rPrDefault>"); look_out(plain_look); puts_("</w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>");
+    zip_add("word/styles.xml"); puts_(XML "<w:styles" NS "><w:docDefaults><w:rPrDefault>"); look_out(plain_look, 1); puts_("</w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>");
     for (g = 1; g < STYLES; g++) { puts_("<w:style w:type=\"paragraph\" w:styleId=\""); puts_(style_id[g]); puts_("\"><w:name w:val=\""); if (g == TITLE) puts_("Title"); else { puts_("heading "); putn(g); } puts_("\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/>"); if (g != TITLE) { puts_("<w:pPr>"); val("outlineLvl", g - 1); puts_("</w:pPr>"); } puts_("</w:style>"); } puts_("</w:styles>");
     zip_add("word/document.xml"); puts_(XML "<w:document" NS "><w:body>"); groups = 0;
     for (p = 0; p < doc.count; p++) { if (!(p & 63) && working(p / 64, doc.count / 64 + 1)) fail(E_STOP); para_out(p, rec(p)); }

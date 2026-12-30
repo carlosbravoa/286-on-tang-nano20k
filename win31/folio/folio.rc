@@ -1,0 +1,517 @@
+/* folio.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "folio.h"
+
+1 ICON "folio.ico"
+1 BITMAP "buttons.bmp"
+
+1 ACCELERATORS
+BEGIN
+    "^N", M_NEW
+    "^O", M_OPEN
+    "^S", M_SAVE
+    "^P", M_PRINT
+    "^Z", E_UNDO
+    "^Y", E_REDO
+    "^X", E_CUT
+    "^C", E_COPY
+    "^V", E_PASTE
+    "^A", E_ALL
+    "^F", E_FIND
+    "^R", F_ALIGN+2
+    "^L", F_ALIGN
+    "^E", F_ALIGN+1
+    "^G", E_GOTO
+    "^B", F_BOLD
+    "I", F_ITALIC, VIRTKEY, CONTROL
+    "^U", F_UNDER
+    "^D", F_FONT
+    "H", E_REPLACE, VIRTKEY, CONTROL
+    VK_BACK, E_UNDO, VIRTKEY, ALT
+    VK_F1, H_KEYS, VIRTKEY
+    VK_F3, E_NEXT, VIRTKEY
+    VK_F3, E_NEXT, VIRTKEY, SHIFT
+    VK_F2, M_PREVIEW, VIRTKEY
+    VK_F12, M_SAVEAS, VIRTKEY
+    VK_SPACE, F_PLAIN, VIRTKEY, CONTROL
+    "1", F_LINE1, VIRTKEY, CONTROL
+    "5", F_LINE15, VIRTKEY, CONTROL
+    "2", F_LINE2, VIRTKEY, CONTROL
+    "0", F_STYLE, VIRTKEY, CONTROL, ALT
+    "1", F_STYLE+1, VIRTKEY, CONTROL, ALT
+    "2", F_STYLE+2, VIRTKEY, CONTROL, ALT
+    "3", F_STYLE+3, VIRTKEY, CONTROL, ALT
+    190, F_LARGER, VIRTKEY, CONTROL
+    188, F_SMALLER, VIRTKEY, CONTROL
+    VK_ADD, F_SUPER, VIRTKEY, CONTROL
+    VK_SUBTRACT, F_SUB, VIRTKEY, CONTROL
+    "J", F_ALIGN+3, VIRTKEY, CONTROL
+    "M", F_IN, VIRTKEY, CONTROL
+    "M", F_OUT, VIRTKEY, CONTROL, SHIFT
+    "V", E_PLAINPASTE, VIRTKEY, CONTROL, SHIFT
+    "L", F_BULLET, VIRTKEY, CONTROL, SHIFT
+END
+
+ENGLISH MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New\tCtrl+N", M_NEW
+        MENUITEM "&Open...\tCtrl+O", M_OPEN
+        MENUITEM "&Save\tCtrl+S", M_SAVE
+        MENUITEM "Save &as...\tF12", M_SAVEAS
+        MENUITEM "Save as P&DF...", M_PDF
+        MENUITEM SEPARATOR
+        MENUITEM "Pa&ge...", M_PAGE
+        MENUITEM "Pre&view\tF2", M_PREVIEW
+        MENUITEM "&Print...\tCtrl+P", M_PRINT
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", M_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z", E_UNDO
+        MENUITEM "&Redo\tCtrl+Y", E_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X", E_CUT
+        MENUITEM "&Copy\tCtrl+C", E_COPY
+        MENUITEM "&Paste\tCtrl+V", E_PASTE
+        MENUITEM "Paste p&lain text\tCtrl+Shift+V", E_PLAINPASTE
+        MENUITEM "Select &all\tCtrl+A", E_ALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F", E_FIND
+        MENUITEM "Find &next\tF3", E_NEXT
+        MENUITEM "R&eplace...\tCtrl+H", E_REPLACE
+        MENUITEM "&Go to page...\tCtrl+G", E_GOTO
+    END
+    POPUP "&Insert"
+    BEGIN
+        MENUITEM "Page &break\tCtrl+Enter", I_BREAK
+        MENUITEM "&Date", I_DATE
+        MENUITEM "&Time", I_TIME
+        MENUITEM "&Character...", I_CHAR
+    END
+    POPUP "F&ormat"
+    BEGIN
+        MENUITEM "&Font...\tCtrl+D", F_FONT
+        MENUITEM "&Paragraph...", F_PARA
+        MENUITEM SEPARATOR
+        MENUITEM "&Bold\tCtrl+B", F_BOLD
+        MENUITEM "&Italic\tCtrl+I", F_ITALIC
+        MENUITEM "&Underlined\tCtrl+U", F_UNDER
+        MENUITEM "Stri&ke through", F_STRIKE
+        MENUITEM "Sup&erscript", F_SUPER
+        MENUITEM "Subs&cript", F_SUB
+        MENUITEM "&Larger\tCtrl+.", F_LARGER
+        MENUITEM "S&maller\tCtrl+,", F_SMALLER
+        MENUITEM "Pl&ain\tCtrl+Space", F_PLAIN
+    END
+    POPUP "&Paragraph"
+    BEGIN
+        MENUITEM "&Normal\tCtrl+Alt+0", F_STYLE
+        MENUITEM "Heading &1\tCtrl+Alt+1", F_STYLE+1
+        MENUITEM "Heading &2\tCtrl+Alt+2", F_STYLE+2
+        MENUITEM "Heading &3\tCtrl+Alt+3", F_STYLE+3
+        MENUITEM "&Title", F_STYLE+4
+        MENUITEM SEPARATOR
+        MENUITEM "&Left\tCtrl+L", F_ALIGN
+        MENUITEM "&Centred\tCtrl+E", F_ALIGN+1
+        MENUITEM "&Right\tCtrl+R", F_ALIGN+2
+        MENUITEM "&Justified\tCtrl+J", F_ALIGN+3
+        MENUITEM SEPARATOR
+        MENUITEM "&Bullets\tCtrl+Shift+L", F_BULLET
+        MENUITEM "N&umbers", F_NUMBER
+        MENUITEM "&More indent\tCtrl+M", F_IN
+        MENUITEM "L&ess indent\tCtrl+Shift+M", F_OUT
+        MENUITEM SEPARATOR
+        MENUITEM "&Single\tCtrl+1", F_LINE1
+        MENUITEM "&One and a half\tCtrl+5", F_LINE15
+        MENUITEM "&Double\tCtrl+2", F_LINE2
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&75%", V_ZOOM
+        MENUITEM "&100%", V_ZOOM+1
+        MENUITEM "125%", V_ZOOM+2
+        MENUITEM "15&0%", V_ZOOM+3
+        MENUITEM "&200%", V_ZOOM+4
+        MENUITEM SEPARATOR
+        MENUITEM "&Bar", V_BAR
+        MENUITEM "&Ruler", V_RULER
+        MENUITEM SEPARATOR
+        MENUITEM "&Word count...", T_COUNT
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Keys\tF1", H_KEYS
+        MENUITEM "En &espa\361ol", H_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&About Folio...", H_ABOUT
+    END
+END
+
+SPANISH MENU
+BEGIN
+    POPUP "&Archivo"
+    BEGIN
+        MENUITEM "&Nuevo\tCtrl+N", M_NEW
+        MENUITEM "&Abrir...\tCtrl+O", M_OPEN
+        MENUITEM "&Guardar\tCtrl+S", M_SAVE
+        MENUITEM "Guardar &como...\tF12", M_SAVEAS
+        MENUITEM "Guardar en P&DF...", M_PDF
+        MENUITEM SEPARATOR
+        MENUITEM "&P\341gina...", M_PAGE
+        MENUITEM "&Vista preliminar\tF2", M_PREVIEW
+        MENUITEM "&Imprimir...\tCtrl+P", M_PRINT
+        MENUITEM SEPARATOR
+        MENUITEM "&Salir\tAlt+F4", M_EXIT
+    END
+    POPUP "&Edici\363n"
+    BEGIN
+        MENUITEM "&Deshacer\tCtrl+Z", E_UNDO
+        MENUITEM "&Rehacer\tCtrl+Y", E_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cor&tar\tCtrl+X", E_CUT
+        MENUITEM "&Copiar\tCtrl+C", E_COPY
+        MENUITEM "&Pegar\tCtrl+V", E_PASTE
+        MENUITEM "Pegar &solo el texto\tCtrl+May\372s+V", E_PLAINPASTE
+        MENUITEM "Seleccionar t&odo\tCtrl+A", E_ALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Buscar...\tCtrl+F", E_FIND
+        MENUITEM "Buscar el si&guiente\tF3", E_NEXT
+        MENUITEM "Ree&mplazar...\tCtrl+H", E_REPLACE
+        MENUITEM "&Ir a la p\341gina...\tCtrl+G", E_GOTO
+    END
+    POPUP "&Insertar"
+    BEGIN
+        MENUITEM "&Salto de p\341gina\tCtrl+Entrar", I_BREAK
+        MENUITEM "&Fecha", I_DATE
+        MENUITEM "&Hora", I_TIME
+        MENUITEM "&Car\341cter...", I_CHAR
+    END
+    POPUP "F&ormato"
+    BEGIN
+        MENUITEM "&Fuente...\tCtrl+D", F_FONT
+        MENUITEM "&P\341rrafo...", F_PARA
+        MENUITEM SEPARATOR
+        MENUITEM "&Negrita\tCtrl+B", F_BOLD
+        MENUITEM "&Cursiva\tCtrl+I", F_ITALIC
+        MENUITEM "&Subrayado\tCtrl+U", F_UNDER
+        MENUITEM "&Tachado", F_STRIKE
+        MENUITEM "Supe&r\355ndice", F_SUPER
+        MENUITEM "Sub\355n&dice", F_SUB
+        MENUITEM "&Mayor\tCtrl+.", F_LARGER
+        MENUITEM "M&enor\tCtrl+,", F_SMALLER
+        MENUITEM "N&ormal\tCtrl+Espacio", F_PLAIN
+    END
+    POPUP "&P\341rrafo"
+    BEGIN
+        MENUITEM "&Normal\tCtrl+Alt+0", F_STYLE
+        MENUITEM "T\355tulo &1\tCtrl+Alt+1", F_STYLE+1
+        MENUITEM "T\355tulo &2\tCtrl+Alt+2", F_STYLE+2
+        MENUITEM "T\355tulo &3\tCtrl+Alt+3", F_STYLE+3
+        MENUITEM "T\355tulo del &documento", F_STYLE+4
+        MENUITEM SEPARATOR
+        MENUITEM "&Izquierda\tCtrl+L", F_ALIGN
+        MENUITEM "&Centrado\tCtrl+E", F_ALIGN+1
+        MENUITEM "D&erecha\tCtrl+R", F_ALIGN+2
+        MENUITEM "&Justificado\tCtrl+J", F_ALIGN+3
+        MENUITEM SEPARATOR
+        MENUITEM "&Vi\361etas\tCtrl+May\372s+L", F_BULLET
+        MENUITEM "N&\372meros", F_NUMBER
+        MENUITEM "M\341s &sangr\355a\tCtrl+M", F_IN
+        MENUITEM "Menos s&angr\355a\tCtrl+May\372s+M", F_OUT
+        MENUITEM SEPARATOR
+        MENUITEM "Sencill&o\tCtrl+1", F_LINE1
+        MENUITEM "Uno y &medio\tCtrl+5", F_LINE15
+        MENUITEM "Do&ble\tCtrl+2", F_LINE2
+    END
+    POPUP "&Ver"
+    BEGIN
+        MENUITEM "&75%", V_ZOOM
+        MENUITEM "&100%", V_ZOOM+1
+        MENUITEM "125%", V_ZOOM+2
+        MENUITEM "15&0%", V_ZOOM+3
+        MENUITEM "&200%", V_ZOOM+4
+        MENUITEM SEPARATOR
+        MENUITEM "&Barra", V_BAR
+        MENUITEM "&Regla", V_RULER
+        MENUITEM SEPARATOR
+        MENUITEM "&Contar palabras...", T_COUNT
+    END
+    POPUP "Ay&uda"
+    BEGIN
+        MENUITEM "&Teclas\tF1", H_KEYS
+        MENUITEM "In &English", H_LANGUAGE
+        MENUITEM SEPARATOR
+        MENUITEM "&Acerca de Folio...", H_ABOUT
+    END
+END
+
+ENGLISH+D_ABOUT DIALOG 20, 20, 210, 106
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Folio"
+FONT 8, "Helv"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Folio - writing on a 286", -1, 40, 10, 160, 8
+    LTEXT "RTF, Word documents and PDF for Windows 3.1", -1, 40, 21, 160, 18
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 42, 160, 8
+    LTEXT "Free software: GNU GPL, version 3 or later.  No warranty of any kind.", -1, 40, 53, 160, 26
+    DEFPUSHBUTTON "OK", IDOK, 85, 86, 40, 14
+END
+
+ENGLISH+D_PARA DIALOG 20, 20, 214, 112
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Paragraph"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Left", -1, 8, 10, 56, 8
+    EDITTEXT I_1+0, 66, 8, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Right", -1, 8, 26, 56, 8
+    EDITTEXT I_1+1, 66, 24, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&First line", -1, 8, 42, 56, 8
+    EDITTEXT I_1+2, 66, 40, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Before (points)", -1, 108, 10, 62, 8
+    EDITTEXT I_1+3, 172, 8, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&After (points)", -1, 108, 26, 62, 8
+    EDITTEXT I_1+4, 172, 24, 32, 12, ES_AUTOHSCROLL
+    LTEXT "Li&ne spacing", -1, 108, 42, 62, 8
+    COMBOBOX I_1+5, 172, 40, 32, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    CONTROL "&Keep with the next paragraph", I_1+6, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 60, 190, 10
+    CONTROL "Begin a new &page", I_1+7, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 72, 190, 10
+    DEFPUSHBUTTON "OK", IDOK, 63, 92, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 111, 92, 40, 14
+END
+
+ENGLISH+D_PAGE DIALOG 20, 20, 220, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Page"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Paper", -1, 8, 10, 40, 8
+    COMBOBOX I_1, 50, 8, 60, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    CONTROL "Lands&cape", I_1+1, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 122, 9, 80, 10
+    LTEXT "&Left", -1, 8, 30, 40, 8
+    EDITTEXT I_1+2, 50, 28, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Right", -1, 8, 46, 40, 8
+    EDITTEXT I_1+3, 50, 44, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Top", -1, 122, 30, 40, 8
+    EDITTEXT I_1+4, 164, 28, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Bottom", -1, 122, 46, 40, 8
+    EDITTEXT I_1+5, 164, 44, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Header", -1, 8, 66, 44, 8
+    EDITTEXT I_1+6, 54, 64, 158, 12, ES_AUTOHSCROLL
+    LTEXT "&Footer", -1, 8, 82, 44, 8
+    EDITTEXT I_1+7, 54, 80, 158, 12, ES_AUTOHSCROLL
+    LTEXT "&&p page, &&n of how many, &&f file, &&d date, &&t time; after &&l left, &&c centre, &&r right", -1, 54, 96, 158, 26
+    DEFPUSHBUTTON "OK", IDOK, 66, 130, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 114, 130, 40, 14
+END
+
+ENGLISH+D_CHAR DIALOG 20, 20, 234, 110
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Characters"
+FONT 8, "Helv"
+BEGIN
+    DEFPUSHBUTTON "Close", IDOK, 97, 90, 40, 14
+END
+
+ENGLISH+D_GOTO DIALOG 20, 20, 120, 46
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Go to page"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Page", -1, 20, 10, 34, 8
+    EDITTEXT I_1+0, 56, 8, 32, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK", IDOK, 16, 26, 40, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 64, 26, 40, 14
+END
+
+ENGLISH+D_ABORT DIALOG 20, 20, 140, 50
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Printing"
+FONT 8, "Helv"
+BEGIN
+    CTEXT "", I_1, 8, 10, 124, 8
+    PUSHBUTTON "Cancel", IDCANCEL, 50, 28, 40, 14
+END
+
+SPANISH+D_ABOUT DIALOG 20, 20, 210, 106
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acerca de Folio"
+FONT 8, "Helv"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Folio - escribir en un 286", -1, 40, 10, 160, 8
+    LTEXT "RTF, documentos de Word y PDF para Windows 3.1", -1, 40, 21, 160, 18
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 42, 160, 8
+    LTEXT "Software libre: GNU GPL, versi\363n 3 o posterior.  Sin ninguna garant\355a.", -1, 40, 53, 160, 26
+    DEFPUSHBUTTON "Aceptar", IDOK, 85, 86, 40, 14
+END
+
+SPANISH+D_PARA DIALOG 20, 20, 214, 112
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "P\341rrafo"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Izquierda", -1, 8, 10, 56, 8
+    EDITTEXT I_1+0, 66, 8, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Derecha", -1, 8, 26, 56, 8
+    EDITTEXT I_1+1, 66, 24, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Primera l\355nea", -1, 8, 42, 56, 8
+    EDITTEXT I_1+2, 66, 40, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Antes (puntos)", -1, 108, 10, 62, 8
+    EDITTEXT I_1+3, 172, 8, 32, 12, ES_AUTOHSCROLL
+    LTEXT "D&espu\351s (puntos)", -1, 108, 26, 62, 8
+    EDITTEXT I_1+4, 172, 24, 32, 12, ES_AUTOHSCROLL
+    LTEXT "I&nterlineado", -1, 108, 42, 62, 8
+    COMBOBOX I_1+5, 172, 40, 32, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    CONTROL "&Conservar con el siguiente", I_1+6, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 60, 190, 10
+    CONTROL "Empezar una p\341&gina nueva", I_1+7, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 72, 190, 10
+    DEFPUSHBUTTON "Aceptar", IDOK, 63, 92, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 111, 92, 40, 14
+END
+
+SPANISH+D_PAGE DIALOG 20, 20, 220, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "P\341gina"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&Papel", -1, 8, 10, 40, 8
+    COMBOBOX I_1, 50, 8, 60, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    CONTROL "&Apaisada", I_1+1, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 122, 9, 80, 10
+    LTEXT "&Izquierda", -1, 8, 30, 40, 8
+    EDITTEXT I_1+2, 50, 28, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Derecha", -1, 8, 46, 40, 8
+    EDITTEXT I_1+3, 50, 44, 32, 12, ES_AUTOHSCROLL
+    LTEXT "A&rriba", -1, 122, 30, 40, 8
+    EDITTEXT I_1+4, 164, 28, 32, 12, ES_AUTOHSCROLL
+    LTEXT "Aba&jo", -1, 122, 46, 40, 8
+    EDITTEXT I_1+5, 164, 44, 32, 12, ES_AUTOHSCROLL
+    LTEXT "&Encabezado", -1, 8, 66, 44, 8
+    EDITTEXT I_1+6, 54, 64, 158, 12, ES_AUTOHSCROLL
+    LTEXT "P&ie", -1, 8, 82, 44, 8
+    EDITTEXT I_1+7, 54, 80, 158, 12, ES_AUTOHSCROLL
+    LTEXT "&&p p\341gina, &&n de cu\341ntas, &&f archivo, &&d fecha, &&t hora; tras &&l izquierda, &&c centro, &&r derecha", -1, 54, 96, 158, 26
+    DEFPUSHBUTTON "Aceptar", IDOK, 66, 130, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 114, 130, 40, 14
+END
+
+SPANISH+D_CHAR DIALOG 20, 20, 234, 110
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Caracteres"
+FONT 8, "Helv"
+BEGIN
+    DEFPUSHBUTTON "Cerrar", IDOK, 97, 90, 40, 14
+END
+
+SPANISH+D_GOTO DIALOG 20, 20, 120, 46
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Ir a la p\341gina"
+FONT 8, "Helv"
+BEGIN
+    LTEXT "&P\341gina", -1, 20, 10, 34, 8
+    EDITTEXT I_1+0, 56, 8, 32, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "Aceptar", IDOK, 16, 26, 40, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 64, 26, 40, 14
+END
+
+SPANISH+D_ABORT DIALOG 20, 20, 140, 50
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Imprimiendo"
+FONT 8, "Helv"
+BEGIN
+    CTEXT "", I_1, 8, 10, 124, 8
+    PUSHBUTTON "Cancelar", IDCANCEL, 50, 28, 40, 14
+END
+
+STRINGTABLE
+BEGIN
+    ENGLISH+T_NONAME, "(untitled)"
+    ENGLISH+T_SAVEIT, "The document%s has changed.  Save it?"
+    ENGLISH+T_MEMORY, "There is not enough memory for this."
+    ENGLISH+T_CANTOPEN, "The file cannot be opened."
+    ENGLISH+T_CANTSAVE, "The file could not be written.  Is the disk full?"
+    ENGLISH+T_FORMAT, "Folio does not know this kind of document.  The old .DOC files of Word have to be saved again as .docx or .rtf."
+    ENGLISH+T_DAMAGED, "The file is damaged."
+    ENGLISH+T_LOST, "This document has things that Folio does not keep:"
+    ENGLISH+T_TABLES, "\n- tables: their text is here, with tabs"
+    ENGLISH+T_PICTURES, "\n- pictures"
+    ENGLISH+T_OTHERS, "\n- notes, columns or other parts"
+    ENGLISH+T_LOST+50, "The file has tables, pictures or other things that Folio does not keep: they will be lost.  Save over it?"
+    ENGLISH+T_FILTER, "Documents|*.rtf;*.doc;*.wri;*.txt|RTF|*.rtf|Word (docx)|*.doc|Write|*.wri|Text|*.txt|All files|*.*|"
+    ENGLISH+T_SAVEFILTER, "RTF|*.rtf|Word (docx)|*.doc|Text only|*.txt|"
+    ENGLISH+T_PDFFILTER, "PDF|*.pdf|"
+    ENGLISH+T_NOTFOUND, """%s"" is not in the document."
+    ENGLISH+T_COUNTED, "Pages: %u\nWords: %lu\nCharacters: %lu\nParagraphs: %u"
+    ENGLISH+T_PAGEOF, "Page %u of %u      %lu words      %u%%"
+    ENGLISH+T_RECOVER, "Folio did not end well last time, and kept a copy of the document.  Open it?"
+    ENGLISH+T_KEYS, "Ctrl + arrows: by words and paragraphs\nCtrl + Home, End: beginning and end of the document\nShift: selects     Double click: a word     Left edge: a line\nCtrl+B, I, U: bold, italic, underlined\nCtrl+L, E, R, J: left, centred, right, justified\n"
+    ENGLISH+T_KEYS2, "Shift+Enter: new line, same paragraph     Ctrl+Enter: new page\n""* "" or ""1. "" at the beginning: a list; Tab: deeper\nRuler: a click puts a tab, Shift right, Ctrl centred; pull it off to remove it\n"
+    ENGLISH+T_KEYS3, "F2: preview     F3: find the next one     Ctrl+Z: undo"
+    ENGLISH+T_REPLACED, "%u changed."
+    ENGLISH+T_NOPRINTER, "It could not be printed.  Is there a printer in the Control Panel?"
+    ENGLISH+T_PLAINLOSES, "A text file keeps no fonts nor other looks.  Save it as text?"
+    ENGLISH+T_PRINTING, "Page %u of %u"
+    ENGLISH+T_STYLE+0, "Normal"
+    ENGLISH+T_STYLE+1, "Heading 1"
+    ENGLISH+T_STYLE+2, "Heading 2"
+    ENGLISH+T_STYLE+3, "Heading 3"
+    ENGLISH+T_STYLE+4, "Title"
+    ENGLISH+T_WORDS+10, "January"
+    ENGLISH+T_WORDS+11, "February"
+    ENGLISH+T_WORDS+12, "March"
+    ENGLISH+T_WORDS+13, "April"
+    ENGLISH+T_WORDS+14, "May"
+    ENGLISH+T_WORDS+15, "June"
+    ENGLISH+T_WORDS+16, "July"
+    ENGLISH+T_WORDS+17, "August"
+    ENGLISH+T_WORDS+18, "September"
+    ENGLISH+T_WORDS+19, "October"
+    ENGLISH+T_WORDS+20, "November"
+    ENGLISH+T_WORDS+21, "December"
+    SPANISH+T_NONAME, "(sin nombre)"
+    SPANISH+T_SAVEIT, "El documento%s ha cambiado.  \277Quiere guardarlo?"
+    SPANISH+T_MEMORY, "No hay memoria suficiente para esto."
+    SPANISH+T_CANTOPEN, "No se puede abrir el archivo."
+    SPANISH+T_CANTSAVE, "No se ha podido escribir el archivo.  \277Est\341 lleno el disco?"
+    SPANISH+T_FORMAT, "Folio no conoce esta clase de documento.  Los .DOC antiguos de Word hay que guardarlos antes como .docx o .rtf."
+    SPANISH+T_DAMAGED, "El archivo est\341 da\361ado."
+    SPANISH+T_LOST, "Este documento tiene cosas que Folio no conserva:"
+    SPANISH+T_TABLES, "\n- tablas: su texto est\341, con tabuladores"
+    SPANISH+T_PICTURES, "\n- im\341genes"
+    SPANISH+T_OTHERS, "\n- notas, columnas u otras partes"
+    SPANISH+T_LOST+50, "El archivo tiene tablas, im\341genes u otras cosas que Folio no conserva: se perder\341n.  \277Guardar encima?"
+    SPANISH+T_FILTER, "Documentos|*.rtf;*.doc;*.wri;*.txt|RTF|*.rtf|Word (docx)|*.doc|Write|*.wri|Texto|*.txt|Todos los archivos|*.*|"
+    SPANISH+T_SAVEFILTER, "RTF|*.rtf|Word (docx)|*.doc|Solo texto|*.txt|"
+    SPANISH+T_PDFFILTER, "PDF|*.pdf|"
+    SPANISH+T_NOTFOUND, """%s"" no est\341 en el documento."
+    SPANISH+T_COUNTED, "P\341ginas: %u\nPalabras: %lu\nCaracteres: %lu\nP\341rrafos: %u"
+    SPANISH+T_PAGEOF, "P\341gina %u de %u      %lu palabras      %u%%"
+    SPANISH+T_RECOVER, "Folio no termin\363 bien la \372ltima vez, y guard\363 una copia del documento.  \277Abrirla?"
+    SPANISH+T_KEYS, "Ctrl + flechas: por palabras y p\341rrafos\nCtrl + Inicio, Fin: principio y fin del documento\nMay\372s: selecciona     Doble clic: palabra     Al borde: l\355nea\nCtrl+B, I, U: negrita, cursiva, subrayado\nCtrl+L, E, R, J: izquierda, centro, derecha, justificado\n"
+    SPANISH+T_KEYS2, "May\372s+Entrar: l\355nea nueva, mismo p\341rrafo     Ctrl+Entrar: p\341gina\n""* "" o ""1. "" al principio: una lista; Tab: m\341s adentro\nRegla: un clic pone un tabulador, con May\372s derecho, con Ctrl centrado; s\341quelo para quitarlo\n"
+    SPANISH+T_KEYS3, "F2: vista preliminar     F3: buscar otra vez     Ctrl+Z: deshacer"
+    SPANISH+T_REPLACED, "%u cambios."
+    SPANISH+T_NOPRINTER, "No se ha podido imprimir.  \277Hay una impresora en el Panel de control?"
+    SPANISH+T_PLAINLOSES, "Un archivo de texto no conserva fuentes ni formatos.  \277Guardarlo como texto?"
+    SPANISH+T_PRINTING, "P\341gina %u de %u"
+    SPANISH+T_STYLE+0, "Normal"
+    SPANISH+T_STYLE+1, "T\355tulo 1"
+    SPANISH+T_STYLE+2, "T\355tulo 2"
+    SPANISH+T_STYLE+3, "T\355tulo 3"
+    SPANISH+T_STYLE+4, "Documento"
+    SPANISH+T_WORDS+10, "enero"
+    SPANISH+T_WORDS+11, "febrero"
+    SPANISH+T_WORDS+12, "marzo"
+    SPANISH+T_WORDS+13, "abril"
+    SPANISH+T_WORDS+14, "mayo"
+    SPANISH+T_WORDS+15, "junio"
+    SPANISH+T_WORDS+16, "julio"
+    SPANISH+T_WORDS+17, "agosto"
+    SPANISH+T_WORDS+18, "septiembre"
+    SPANISH+T_WORDS+19, "octubre"
+    SPANISH+T_WORDS+20, "noviembre"
+    SPANISH+T_WORDS+21, "diciembre"
+END

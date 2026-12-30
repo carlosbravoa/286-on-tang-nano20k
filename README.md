@@ -117,6 +117,7 @@ It runs on the board.
 [win31/iris/](win31/iris/README.md) is a picture viewer for Windows 3.1 on the 286: JPEG, PNG, GIF and BMP.
 [win31/lyra/](win31/lyra/README.md) is a music player for it: MOD, S3M and WAV, and MIDI and the music of games on the AdLib.
 [win31/pictor/](win31/pictor/README.md) is a paint program for it: layers, soft brushes, selections, undo; PNG and OpenRaster.
+[win31/folio/](win31/folio/README.md) is a word processor for it: RTF, Word documents and PDF, with the lines where they will be on paper.
 [win31/cards/](win31/cards/README.md) has FreeCell and Spider for it, with the cards of Windows' own Solitaire.
 For whoever writes another one: `docs/svga-driver-spec.md`.
 

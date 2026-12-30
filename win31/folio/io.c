@@ -101,7 +101,7 @@ u8 zip_member(const char *name)
 /* ---- out ---- */
 #define OUTBUF 1024
 static u8 obuf[OUTBUF]; static u16 on; static u32 opos; static u8 packing;
-static u32 FAR *crcs; static u32 crc, plain_n; static u16 ad1, ad2;
+static u32 FAR *crcs; static u32 crc, plain_n; static u16 ad[2];
 static void raw_out(const u8 *p, u16 n) { if (n && !file_write(p, n)) fail(E_OPEN); opos += n; }
 /* deflate, with the codes that need no table: what is written here is mostly the same words again and again */
 #define PWIN 24576u
@@ -111,6 +111,14 @@ static Pack FAR *k_; static u16 pn, pdone; static u16 pb; static u8 pbn;
 static u8 lcode[256], pout[512]; static u16 pon;
 static void pbyte(u8 v) { pout[pon++] = v; if (pon == sizeof pout) { raw_out(pout, pon); pon = 0; } }
 static void pbits(u16 v, u8 n) { u32 x = (u32)v << pbn | pb; for (n += pbn; n >= 8; n -= 8) { pbyte((u8)x); x >>= 8; } pb = (u16)x; pbn = n; }
+#ifdef HOST
+static void h_crc(u32 *c, const u8 *p, u16 n, const u32 *t) { u32 v = *c; while (n--) v = t[(u8)((u8)v ^ *p++)] ^ v >> 8; *c = v; }
+static void h_adler(u16 *a, const u8 *p, u16 n) { u32 x = a[0], y = a[1]; while (n--) { x = (x + *p++) % 65521u; y = (y + x) % 65521u; } a[0] = (u16)x; a[1] = (u16)y; }
+static u16 h_same(const u8 *a, const u8 *b, u16 n) { u16 k = 0; while (k < n && a[k] == b[k]) k++; return k; }
+static void h_note(const u8 *b, u16 m, u16 end, u16 *head) { for (; m + 2 < end; m += 3) head[(b[m] ^ b[m + 1] << 4 ^ b[m + 2] << 7) + b[m] & 4095] = m + 1; }
+#else                                           /* hot.asm */
+void __far __cdecl h_crc(u32 *c, const u8 *p, u16 n, const u32 FAR *t); void __far __cdecl h_adler(u16 *a, const u8 *p, u16 n); u16 __far __cdecl h_same(const u8 FAR *a, const u8 FAR *b, u16 n); void __far __cdecl h_note(const u8 FAR *b, u16 m, u16 end, u16 FAR *head);
+#endif
 static u16 turned(u16 v, u8 n) { u16 r = 0; while (n--) { r = r << 1 | (v & 1); v >>= 1; } return r; }
 static u16 lit_c[288]; static u8 lit_n[288], dis_c[30];
 static void pack_init(void)
@@ -123,16 +131,16 @@ static void pack_some(u8 all)
 {
     u16 i = pdone, h, c, n, m, end = pn; u8 FAR *b = k_->b; u8 q;
     while (i < end && (all || end - i > 270)) {
-        n = 0; if (end - i >= 3) { h = (b[i] ^ (u16)b[i + 1] << 4 ^ (u16)b[i + 2] << 7) + b[i] & (PHASH - 1); c = k_->head[h]; k_->head[h] = i + 1; if (c--) { m = MIN(258, end - i); while (n < m && b[c + n] == b[i + n]) n++; } if (n < 3 || (n == 3 && i - c > 2000)) n = 0; }
+        n = 0; if (end - i >= 3) { h = (b[i] ^ (u16)b[i + 1] << 4 ^ (u16)b[i + 2] << 7) + b[i] & (PHASH - 1); c = k_->head[h]; k_->head[h] = i + 1; if (c--) { m = MIN(258, end - i); if (b[c] == b[i]) n = h_same(b + c, b + i, m); } if (n < 3 || (n == 3 && i - c > 2000)) n = 0; }
         if (!n) { pbits(lit_c[b[i]], lit_n[b[i]]); i++; continue; }
         q = lcode[n - 3]; pbits(lit_c[257 + q], lit_n[257 + q]); if (lext[q]) pbits(n - lbase[q], lext[q]); c = i - c; q = dist_code(c); pbits(dis_c[q], 5); if (q > 3) { u8 e = (q >> 1) - 1; c -= dbase[q]; if (e > 8) { pbits(c & 255, 8); c >>= 8; e -= 8; } pbits(c, e); }
-        for (m = i + 1, i += n; m + 2 < i && m + 2 < end; m += 3) k_->head[(b[m] ^ (u16)b[m + 1] << 4 ^ (u16)b[m + 2] << 7) + b[m] & (PHASH - 1)] = m + 1;
+        h_note(b, i + 1, MIN(i + n, end), k_->head); i += n;
     }
     pdone = i;
 }
 static void pack_in(const u8 *p, u16 n)
 {
-    u16 k, i; plain_n += n; for (i = 0; i < n; i++) crc = crcs[(u8)((u8)crc ^ p[i])] ^ crc >> 8; for (i = 0; i < n; i++) { ad1 += p[i]; if (ad1 >= 65521u || ad1 < p[i]) ad1 -= 65521u; { u16 o = ad2; ad2 += ad1; if (ad2 < o || ad2 >= 65521u) ad2 -= 65521u; } }
+    u16 k, i; plain_n += n; if (packing == 1) h_crc(&crc, p, n, crcs); else h_adler(ad, p, n);      /* a ZIP has the one, a PDF the other */
     while (n) {
         if (pn == PWIN) { pack_some(0); k = pdone > 12000 ? pdone - 12000 : 0; fmemmove(k_->b, k_->b + k, pn - k); pn -= k; pdone -= k; for (i = 0; i < PHASH; i++) k_->head[i] = k_->head[i] > k ? k_->head[i] - k : 0; }
         k = MIN(n, PWIN - pn); fmemcpy(k_->b + pn, p, k); pn += k; p += k; n -= k;
@@ -150,8 +158,8 @@ void putch_(u8 c) { obuf[on++] = c; if (on == OUTBUF) out_flush(); }
 void putn(i32 v) { char b[14], *p = b + 13; u32 u = v < 0 ? (u32)-v : (u32)v; *p = 0; do { *--p = (char)('0' + (u16)(u % 10)); u /= 10; } while (u); if (v < 0) *--p = '-'; puts_(p); }
 void out_patch(u32 at, u32 v) { u32 end; u8 i; char b[10]; out_flush(); end = opos; file_back(at); for (i = 10; i--; v /= 10) b[i] = (char)('0' + (u16)(v % 10)); put(b, 10); out_flush(); file_back(end); opos = end; }
 u32 out_at(void) { return opos + on; }
-void pack_begin(u8 zlib) { out_flush(); packing = 1; pn = pdone = 0; pb = 0; pbn = 0; fmemset(k_->head, 0, sizeof k_->head); crc = 0xFFFFFFFFul; plain_n = 0; ad1 = 1; ad2 = 0; if (zlib) { pbyte(0x78); pbyte(0x9C); } packing = zlib ? 2 : 1; pbits(1, 1); pbits(1, 2); }
-void pack_end(void) { u8 z_ = packing; out_flush(); pack_some(1); pbits(lit_c[256], lit_n[256]); if (pbn) pbits(0, 8 - pbn); if (z_ == 2) { pbyte((u8)(ad2 >> 8)); pbyte((u8)ad2); pbyte((u8)(ad1 >> 8)); pbyte((u8)ad1); } packing = 0; raw_out(pout, pon); pon = 0; }
+void pack_begin(u8 zlib) { out_flush(); packing = 1; pn = pdone = 0; pb = 0; pbn = 0; fmemset(k_->head, 0, sizeof k_->head); crc = 0xFFFFFFFFul; plain_n = 0; ad[0] = 1; ad[1] = 0; if (zlib) { pbyte(0x78); pbyte(0x9C); } packing = zlib ? 2 : 1; pbits(1, 1); pbits(1, 2); }
+void pack_end(void) { u8 z_ = packing; out_flush(); pack_some(1); pbits(lit_c[256], lit_n[256]); if (pbn) pbits(0, 8 - pbn); if (z_ == 2) { pbyte((u8)(ad[1] >> 8)); pbyte((u8)ad[1]); pbyte((u8)(ad[0] >> 8)); pbyte((u8)ad[0]); } packing = 0; raw_out(pout, pon); pon = 0; }
 
 /* ---- ZIP, writing ---- */
 typedef struct { char name[30]; u32 at, crc, size, plain; } Member;

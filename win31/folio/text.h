@@ -19,6 +19,8 @@ typedef unsigned short u16; typedef short i16; typedef unsigned int u32; typedef
 #else
 #include <windows.h>
 #include <i86.h>
+#undef NULL
+#define NULL 0                                  /* also for handles */
 typedef unsigned short u16; typedef short i16; typedef unsigned long u32; typedef long i32;
 #define fmemcpy _fmemcpy
 #define fmemmove _fmemmove
