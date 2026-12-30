@@ -1,0 +1,136 @@
+/* iris.rc - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "iris.h"
+
+1 ICON "iris.ico"
+
+1 ACCELERATORS
+BEGIN
+    "^O", M_OPEN
+    "o", M_OPEN, ASCII
+    VK_RIGHT, M_NEXT, VIRTKEY
+    VK_DOWN, M_NEXT, VIRTKEY
+    VK_NEXT, M_NEXT, VIRTKEY
+    VK_SPACE, M_NEXT, VIRTKEY
+    VK_LEFT, M_PREV, VIRTKEY
+    VK_UP, M_PREV, VIRTKEY
+    VK_PRIOR, M_PREV, VIRTKEY
+    VK_BACK, M_PREV, VIRTKEY
+    VK_HOME, M_FIRST, VIRTKEY
+    VK_END, M_LAST, VIRTKEY
+    "1", M_ACTUAL, VIRTKEY
+    "0", M_FIT, VIRTKEY
+    VK_MULTIPLY, M_TOGGLE, VIRTKEY
+    VK_RETURN, M_FULL, VIRTKEY
+    VK_F11, M_FULL, VIRTKEY
+    "F", M_FULL, VIRTKEY
+    VK_ESCAPE, M_ESC, VIRTKEY
+END
+
+ENGLISH MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open...\tCtrl+O", M_OPEN
+        MENUITEM SEPARATOR
+        MENUITEM "Open pictures from File &Manager with Iris", M_FILES
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", M_EXIT
+    END
+    POPUP "&Go"
+    BEGIN
+        MENUITEM "&Next\tRight", M_NEXT
+        MENUITEM "&Previous\tLeft", M_PREV
+        MENUITEM "&First\tHome", M_FIRST
+        MENUITEM "&Last\tEnd", M_LAST
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Fit to window\t0", M_FIT
+        MENUITEM "&Actual size\t1", M_ACTUAL
+        MENUITEM SEPARATOR
+        MENUITEM "F&ull screen\tEnter", M_FULL
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About Iris...", M_ABOUT
+    END
+END
+
+SPANISH MENU
+BEGIN
+    POPUP "&Archivo"
+    BEGIN
+        MENUITEM "&Abrir...\tCtrl+O", M_OPEN
+        MENUITEM SEPARATOR
+        MENUITEM "Abrir im\341genes del Ad&ministrador de archivos con Iris", M_FILES
+        MENUITEM SEPARATOR
+        MENUITEM "&Salir\tAlt+F4", M_EXIT
+    END
+    POPUP "&Ir"
+    BEGIN
+        MENUITEM "&Siguiente\tDerecha", M_NEXT
+        MENUITEM "&Anterior\tIzquierda", M_PREV
+        MENUITEM "&Primera\tInicio", M_FIRST
+        MENUITEM "&\332ltima\tFin", M_LAST
+    END
+    POPUP "&Ver"
+    BEGIN
+        MENUITEM "A&justar a la ventana\t0", M_FIT
+        MENUITEM "&Tama\361o real\t1", M_ACTUAL
+        MENUITEM SEPARATOR
+        MENUITEM "&Pantalla completa\tEntrar", M_FULL
+    END
+    POPUP "Ay&uda"
+    BEGIN
+        MENUITEM "A&cerca de Iris...", M_ABOUT
+    END
+END
+
+ENGLISH DIALOG 20, 20, 210, 112
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Iris"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Iris - pictures on a 286", -1, 40, 10, 145, 8
+    LTEXT "JPEG, PNG, GIF and BMP for Windows 3.1", -1, 40, 21, 145, 8
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 36, 145, 8
+    LTEXT "Free software: GNU GPL, version 3 or later", -1, 40, 47, 165, 8
+    LTEXT "Without any warranty.  Drag a large picture, or hold Ctrl and press the arrows, to move it.", -1, 40, 62, 160, 26
+    DEFPUSHBUTTON "OK", IDOK, 88, 93, 34, 14
+END
+
+SPANISH DIALOG 20, 20, 210, 112
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Acerca de Iris"
+BEGIN
+    ICON "#1", -1, 10, 10, 18, 20
+    LTEXT "Iris - im\341genes en un 286", -1, 40, 10, 145, 8
+    LTEXT "JPEG, PNG, GIF y BMP para Windows 3.1", -1, 40, 21, 145, 8
+    LTEXT "Copyright (C) 2026 Carlos Bravo", -1, 40, 36, 145, 8
+    LTEXT "Software libre: GNU GPL, versi\363n 3 o posterior", -1, 40, 47, 165, 8
+    LTEXT "Sin ninguna garant\355a.  Para mover una imagen grande, arr\341strela, o pulse Ctrl y las flechas.", -1, 40, 62, 160, 26
+    DEFPUSHBUTTON "Aceptar", IDOK, 85, 93, 40, 14
+END
+
+STRINGTABLE
+BEGIN
+    ENGLISH+T_HINT, "Press Ctrl+O to open a picture, or drop one here"
+    ENGLISH+T_FILTER, "Pictures|*.jpg;*.jpe;*.png;*.gif;*.bmp;*.dib;*.rle|All files|*.*|"
+    ENGLISH+T_ERROR+1, "This file cannot be opened."
+    ENGLISH+T_ERROR+2, "This is not a picture that Iris can read."
+    ENGLISH+T_ERROR+3, "There is not enough memory for this picture."
+    ENGLISH+T_ERROR+4, "This picture is damaged."
+    ENGLISH+T_ERROR+5, "This picture is too large."
+    ENGLISH+T_FILES, "From now on File Manager opens JPG, PNG and GIF files with Iris.  Close and open File Manager to see it."
+    ENGLISH+T_LOADING, "loading"
+    SPANISH+T_HINT, "Pulse Ctrl+O para abrir una imagen, o arrastre una hasta aqu\355"
+    SPANISH+T_FILTER, "Im\341genes|*.jpg;*.jpe;*.png;*.gif;*.bmp;*.dib;*.rle|Todos los archivos|*.*|"
+    SPANISH+T_ERROR+1, "No se puede abrir este archivo."
+    SPANISH+T_ERROR+2, "Iris no reconoce esta imagen."
+    SPANISH+T_ERROR+3, "No hay memoria suficiente para esta imagen."
+    SPANISH+T_ERROR+4, "Esta imagen est\341 da\361ada."
+    SPANISH+T_ERROR+5, "Esta imagen es demasiado grande."
+    SPANISH+T_FILES, "Desde ahora el Administrador de archivos abre con Iris los archivos JPG, PNG y GIF.  Ci\351rrelo y vuelva a abrirlo para verlo."
+    SPANISH+T_LOADING, "cargando"
+END

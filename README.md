@@ -114,6 +114,7 @@ The BIOS writes no text in it. Only with the 525-line raster, as mode 12h (`test
 
 A Windows 3.1 display driver for it is in [win31/svga-driver/](win31/svga-driver/README.md): 640x480 in 256 colours, standard mode, for the 286.
 It runs on the board.
+[win31/iris/](win31/iris/README.md) is a picture viewer for Windows 3.1 on the 286: JPEG, PNG, GIF and BMP.
 For whoever writes another one: `docs/svga-driver-spec.md`.
 
 Which games run and which do not: `docs/games.md`. What is known to go wrong: `docs/open-problems.md`.

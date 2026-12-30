@@ -84,7 +84,7 @@ card:
 	@mkdir -p dos-disk
 	nasm -f bin dos/mouse.asm -o build/MOUSE.COM
 	nasm -f bin dos/ems.asm -o build/EMS.SYS
-	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA)
+	python3 tools/mkhd.py build/hd.img --size-mb $(or $(CARD_MB),128) --from $(FDBOOT) --xms $(XMS) --root dos-disk $(if $(wildcard build/svga/286SVGA.DRV),--dir build/svga=SVGA) $(if $(wildcard build/iris/IRIS.EXE),--dir build/iris=IRIS)
 	python3 tools/mkcard.py build/card.img --hd build/hd.img
 
 # The Windows 3.1 driver for 640x480 in 256 colours, from the source of Windows 3.1 (not here; see win31/svga-driver/README.md):
@@ -99,9 +99,14 @@ windrv:
 	sed 's/$$/\r/' win31/svga-driver/SVGA.BAT > build/svga/SVGA.BAT
 	sed 's/$$/\r/' win31/svga-driver/VGA.BAT > build/svga/VGA.BAT
 
+# Iris, the picture viewer for Windows 3.1 (win31/iris), with Open Watcom 2.  make card puts it on the card as C:\IRIS
+iris:
+	@test -n "$(WATCOM)" || (echo 'make iris WATCOM=directory of Open Watcom 2'; false)
+	WATCOM=$(abspath $(WATCOM)) win31/iris/build.sh build/iris
+
 boot: sim build/card.img
 	build/sim --sd build/card.img --screen $(ARGS)
 
 clean:
 	rm -rf build
-.PHONY: sim boot clean bitstream card windrv
+.PHONY: sim boot clean bitstream card windrv iris
