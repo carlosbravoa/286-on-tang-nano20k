@@ -32,7 +32,7 @@ module pc286_system #(
     input  logic        sd_complete,
     output logic        sd_refresh
 );
-    logic        mem_req, mem_fetch, mem_we, mem_ack, vf_req, vf_ack, vid_blank, vid_vsync, dbg_char_valid;
+    logic        mem_req, mem_fetch, mem_we, mem_ack, vf_req, vf_more, vf_ack, vid_blank, vid_vsync, dbg_char_valid;
     logic [23:0] mem_addr;
     logic [1:0]  mem_be;
     logic [15:0] mem_wdata, mem_rdata, crtc_start, crtc_cursor;
@@ -68,7 +68,7 @@ module pc286_system #(
     video #(.FONT_HEX(FONT_HEX), .LINES(LINES)) video (.clk_pix, .cx, .cy, .rgb, .hsync, .vsync,
         .blank(vid_blank), .vretrace(vid_vsync), .clk, .reset(rst), .crtc_start, .crtc_lc, .crtc_off, .crtc_cursor,
         .cursor_start, .cursor_end, .vid_mode, .vid_mode_wr, .vid_color, .vid_ctrl, .vid_modex, .vid_x480, .vid_x1, .attr_reset,
-        .vio_wr, .vio_rd, .vio_addr, .vio_wdata, .vio_rdata, .vf_req, .vf_addr, .vf_rdata, .vf_ack);
+        .vio_wr, .vio_rd, .vio_addr, .vio_wdata, .vio_rdata, .vf_req, .vf_addr, .vf_more, .vf_rdata, .vf_ack);
 
     sdram_bridge bridge (.reset(rst), .*);
 

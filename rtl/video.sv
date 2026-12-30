@@ -49,6 +49,7 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     output logic [7:0]  vio_rdata,
     output logic        vf_req,         // read 16 bytes of RAM (vf_addr is a multiple of 16)
     output logic [22:0] vf_addr,
+    output logic        vf_more,        // with vf_ack: the next request comes at once (SVGA)
     input  logic [127:0] vf_rdata,
     input  logic        vf_ack
 );
@@ -127,7 +128,10 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     always_ff @(posedge clk_pix) gword_q <= gbuf[{gline[0], gcol}];
 
     // ── fetch (cpu clock) ──
-    logic [2:0]  tgl_s;
+    // A request that comes while a line is still being read waits in tgl_done_q, and an SVGA line's address
+    // comes from its number: a line that is late (the CPU keeps the SDRAM busy) must not move those below it.
+    logic [1:0]  tgl_s;
+    logic        tgl_done_q;
     logic [1:0]  fst_q;                 // 0 idle, 1 read, 2 store (low half), 3 store high half
     logic [7:0]  word_q, last_q;
     logic [15:0] off_q;                 // byte offset of the unit in its segment
@@ -138,8 +142,18 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     // line length (CRTC 13h; games with a picture wider than the screen set it)
     logic [15:0] lbase_q;
     // SVGA: the same in units of 16 bytes, from 780000h; the picture begins 30000h bytes on
-    wire  [15:0] lbase     = fetch_unit == 9'd0 || {2'b0, fetch_unit} == split ? {2'b0, {2{svga}}, 12'b0} : lbase_q;
+    wire  [8:0]  sv_line   = f_below ? fetch_unit - split[8:0] : fetch_unit;
+    wire  [15:0] lbase     = svga ? 16'h3000 + {2'b0, sv_line, 5'b0} + {4'b0, sv_line, 3'b0}
+                           : fetch_unit == 9'd0 || {2'b0, fetch_unit} == split ? 16'd0 : lbase_q;
     wire  [15:0] pl_off    = (f_below ? 16'd0 : crtc_start) + lbase;
+    // An SVGA line needs 40 reads in 804 clocks. If it is not complete after HURRY clocks, the next 16 bytes are
+    // asked for while the last ones are stored (they take 7 clocks at least to come, the four words four to
+    // be stored), and the bridge gives the video two reads for each one of the CPU's.
+    localparam int HURRY = 448;
+    logic [9:0]  age_q;
+    logic        hurry_q;
+    logic [14:0] sv_addr_q;             // in units of 16 bytes, from 780000h
+    wire         sv_more = sv_q && hurry_q && word_q[7:2] != 6'd39;
     wire  [15:0] text_cell = crtc_start + (col80 ? {3'b0, u, 6'b0} + {5'b0, u, 4'b0} : {4'b0, u, 5'b0} + {6'b0, u, 3'b0});
     wire  [15:0] cga_off   = {2'b0, u[0], 13'b0} + {3'b0, u[7:1], 6'b0} + {5'b0, u[7:1], 4'b0};
     wire  [15:0] g13_off   = {u, 8'b0} + {2'b0, u, 6'b0};
@@ -149,16 +163,22 @@ module video #(parameter FONT_HEX = "fonts/vga8x16.hex", parameter int LINES = 5
     wire  [7:0]  idx_hi = idx_lo + 8'd1;
     wire         last_word = word_q == last_q;
     wire  [1:0]  next = last_word ? 2'd0 : cur_word[1:0] == 2'd3 ? 2'd1 : 2'd2;   // after this word
-    assign vf_req  = fst_q == 2'd1;
-    assign vf_addr = sv_q ? {4'hF, cur_word[16:2], 4'b0}
+    assign vf_req  = fst_q == 2'd1 || (fst_q == 2'd2 && sv_more);
+    assign vf_more = sv_more;
+    assign vf_addr = sv_q ? {4'hF, sv_addr_q, 4'b0}
                    : pl_q ? {5'h1F, cur_word[15:2], 4'b0}             // the planes, A0000h or B8000h
                    : seg_a_q ? {7'h0A, cur_word[13:2], 4'b0} : {8'h17, cur_word[12:2], 4'b0};
     always_ff @(posedge clk) begin
-        tgl_s <= {tgl_s[1:0], fetch_tgl};
+        tgl_s <= {tgl_s[0], fetch_tgl};
+        if (vf_ack) sv_addr_q <= sv_addr_q + 15'd1;
+        if (fst_q == 2'd0) age_q <= '0; else age_q <= age_q + 10'd1;
+        if (fst_q == 2'd0) hurry_q <= 1'b0; else if (age_q == 10'(HURRY)) hurry_q <= 1'b1;
         tb_we <= 1'b0; gb_we <= 1'b0;
         case (fst_q)
-            2'd0: if (tgl_s[2] != tgl_s[1]) begin
-                      lbase_q <= lbase + (svga ? 16'd40 : {7'b0, crtc_off, 1'b0});
+            2'd0: if (tgl_done_q != tgl_s[1]) begin
+                      tgl_done_q <= tgl_s[1];
+                      lbase_q <= lbase + {7'b0, crtc_off, 1'b0};
+                      sv_addr_q <= pl_off[14:0];
                       sv_q <= svga;
                       gfx_q <= gfx; seg_a_q <= g13; pl_q <= fourp; buf_q <= u[0]; word_q <= '0; fst_q <= 2'd1;
                       off_q  <= fourp || svga ? pl_off : g13 ? g13_off : gfx ? cga_off : {text_cell[14:0], 1'b0};
