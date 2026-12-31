@@ -41,8 +41,16 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
 
 ## Using it
 
-`make vela WATCOM=...` builds it, `make card` puts it on the card as `C:\VELA`. Then `win c:\vela\vela.exe`, or for every start
-`run=c:\vela\vela.exe` under `[windows]` in `WIN.INI`; or choose *Start Windows with Vela* in its menu.
+`make vela WATCOM=...` builds it, `make card` puts it on the card as `C:\VELA`. To install it, run `INSTALL.EXE` in Windows (*File*, *Run* in Program Manager).
+It asks for the language, the folder, and whether Vela takes the place of Program Manager, runs beside it or is started by hand.
+If `286SVGA.DRV` is with it, or in the folder `SVGA` beside its own, it can set up the display driver of the board too; that driver works on no other computer.
+
+- **A newer version:** run its `INSTALL.EXE`. Files in use are replaced while Windows restarts; an early 3.1 cannot do that, and there the installer
+  says what to type in DOS (`C:\WINDOWS\VELAUPD.BAT`).
+- **To remove it:** `INSTALL.EXE`, *Remove*. Program Manager comes back, and so does the display driver from before if the installer had changed it.
+  Documents, the Recycle Bin and `VELA.INI` stay.
+
+Without installing: `win c:\vela\vela.exe`.
 
 To go back by hand, from DOS: in `C:\WINDOWS\SYSTEM.INI`, under `[boot]`, write `shell=progman.exe`. If Vela is the shell and cannot start, it says so and
 starts Program Manager.
@@ -68,6 +76,7 @@ starts Program Manager.
   deleting, `bin.c` the Recycle Bin, `props.c` the properties, `dos.c` the calls to DOS. Windows that show the same folder tell each other of changes.
   Drops from and to other programs are those of File Manager (`WM_DROPFILES`).
 - `settings/`: `VELASET.EXE`, the settings; it tells the taskbar when `VELA.INI` has changed. `boot.c` is the line `shell=` and the line `look=`.
+- `install/`: `INSTALL.EXE`. Windows reads parts of a running program again from its file, so a file in use is never written over: the new one waits as `.NW_`.
 - The Recycle Bin is a hidden directory `\VELABIN` on each hard disk. Its file `INDEX` says where each thing was; the bin goes away when it is empty.
 - `common.c` is what both programs share. `icon.py` and `files/pics.py` draw the pictures.
 
@@ -76,10 +85,10 @@ Vela does without. They cannot restart Windows or the computer either: those cho
 
 ## Tests
 
-- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAFILE.EXE VELASET.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
+- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAFILE.EXE VELASET.EXE INSTALL.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
 - `test/run.py DISK OUTDIR`: Windows in QEMU (`../vm`); it presses keys, moves the mouse and leaves pictures to look at.
   The tests `f_...` are those of the file windows: they put files in `C:\TEST`, and afterwards look on the disk itself whether each file is where it should be,
-  with the same bytes, and whether the disk is sound (`fsck.fat`). The tests `set_...` are those of the settings. The tests `s_...` are those of the shell; they read the group files from the disk.
+  with the same bytes, and whether the disk is sound (`fsck.fat`). The tests `set_...` are those of the settings. `i_...` are those of the installer; they need `VELA=` and `SVGA=`, the directories where Vela and the driver were built. The tests `s_...` are those of the shell; they read the group files from the disk.
   `s_dde` needs `DDETEST=` the path of `test/ddetest.c`, built with Open Watcom: it talks to Vela as an installer does.
   `s_setup` needs the `SETUP.EXE` of Windows on the disk, and `s_dos` a DOS prompt that works.
   `VMS=` is how many machines run at once (8); with more than the computer can take, tests fail that are right.

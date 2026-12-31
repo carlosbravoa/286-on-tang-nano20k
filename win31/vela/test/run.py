@@ -21,6 +21,7 @@ class Sheet:
         if name.startswith('s_'): shell_disk(s.img, name)
         if name.startswith('set_'): f = Fat(s.img + '@4032'); f.write('WINDOWS/TEST.BMP', picture()); f.save()
         if name == 'set_none': ini(s.img, 'WIN.INI', 'Desktop', Wallpaper='test.bmp', TileWallpaper='1')
+        if name.startswith('i_'): card(s.img, name)
         s.floppy = f'{out}/{name}.flp' if name == 'f_floppy' else None
         if s.floppy: open(s.floppy, 'wb').write(bytes(1474560)); subprocess.run(['/sbin/mkfs.fat', s.floppy], check=True, capture_output=True)
         s.v = VM(s.img, floppy=s.floppy)
@@ -183,6 +184,40 @@ def set_general(s, v):                          # Spanish, no clock, Vela as the
     v.key('alt-f4'); time.sleep(.8); v.key('ctrl-esc'); time.sleep(.4); v.key('c'); time.sleep(.5); v.key('ret'); time.sleep(2.2); v.key('alt-g'); s(1); v.key('esc')
     return lambda d: differs(d, ('VELA.INI', 'Vela', 'language', 'es'), ('VELA.INI', 'Vela', 'clock', '0'), ('VELA.INI', 'Vela', 'documents', 'C:\\WORK\\MINE'), ('SYSTEM.INI', 'boot', 'shell', 'C:\\VELA\\VELA.EXE')) + ['no folder'] * (d.f.find('WORK/MINE')[1] is None)
 
+PACK = ('VELA.EXE', 'VELAHOOK.DLL', 'VELAFILE.EXE', 'VELASET.EXE', 'INSTALL.EXE')
+def card(img, name):                            # the files as they come, in C:\\CARD; INSTALL.EXE is started.  VELA=, SVGA=: where they were built
+    f = Fat(img + '@4032'); pack = {n: open(f"{os.environ['VELA']}/{n}", 'rb').read() for n in PACK}; [f.mkdir(n) for n in ('CARD', 'CARD/VELA', 'CARD/SVGA')]
+    for n, b in pack.items(): f.write('CARD/VELA/' + n, b)
+    f.write('CARD/SVGA/286SVGA.DRV', open(f"{os.environ['SVGA']}/286SVGA.DRV", 'rb').read())
+    for n in PACK:                              # an older Vela for i_update, none for i_new and i_driver
+        if f.find('VELA/' + n)[1] is not None: f.remove('VELA/' + n)
+        if name in ('i_update', 'i_remove'): f.write('VELA/' + n, pack[n] + b'old' * (name == 'i_update'))
+    if name in ('i_new', 'i_driver'): f.remove('VELA')
+    f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b'c:\\vela\\vela.exe', b'c:\\card\\vela\\install.exe').replace(b'win /s', b'win /s' if spanish else b'if exist c:\\windows\\velaupd.bat call c:\\windows\\velaupd.bat\r\nwin /s')); f.save()          # the early 3.1 cannot run it by itself
+    if name == 'i_driver': f.remove('WINDOWS/SYSTEM/286SVGA.DRV'); f.save(); ini(img, 'SYSTEM.INI', 'boot', **{'display.drv': 'vga.drv'})
+    if name in ('i_update', 'i_remove'): ini(img, 'SYSTEM.INI', 'boot', shell='c:\\vela\\vela.exe'); f = Fat(img + '@4032'); f.write('WINDOWS/VELA.INI', b'[Vela]\r\nFolder=C:\\VELA\r\nShell=progman.exe\r\n'); f.save()
+def no_card(img): f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\card\\vela\\install.exe', b'')); f.save()
+def whole(d, there=True):                       # the files in C:\\VELA are those of the card, or are gone; nothing waits
+    for n in PACK:
+        have = d.f.find('VELA')[1] is not None and d.f.find('VELA/' + n)[1] is not None
+        if have != there or there and d.f.read('VELA/' + n) != d.f.read('CARD/VELA/' + n): d.bad.append(('not the new ' if there else 'still there: ') + n)
+        if have and d.f.find('VELA/' + n[:-3] + 'NW_')[1] is not None: d.bad.append('still waits: ' + n)
+    if d.f.find('WINDOWS/VELAUPD.BAT')[1] is not None: d.bad.append('VELAUPD.BAT is still there')
+    return d
+def i_new(s, v):                                # nothing changed in the window; Windows starts again, with Vela
+    s.progman(); s(1); v.key('ret'); s(4); v.key('ret'); s(6); v = s.again(no_card); s.ready(); s(1); v.key('ctrl-esc'); s(1)
+    return lambda d: differs(whole(d), ('SYSTEM.INI', 'boot', 'shell', 'C:\\VELA\\VELA.EXE'), ('VELA.INI', 'Vela', 'folder', 'C:\\VELA'), ('SYSTEM.INI', 'boot', 'display.drv', '286svga.drv'))
+def i_driver(s, v):                             # in Spanish, another folder, beside Program Manager, with the driver and the buttons
+    s.progman(); s(1); v.key('alt-s'); s(1.5); v.key('alt-c', 'home', 'shift-end'); path(v, 'c:\\more\\vela'); v.key('alt-j', 'alt-l', 'alt-b'); s(.8); v.key('alt-i'); s(1.5); v.key('s' if spanish else 'y'); s(4); v.key('ret'); s(6)
+    v = s.again(no_card); s.ready(); s(2)
+    return lambda d: differs(d, ('SYSTEM.INI', 'boot', 'shell', 'progman.exe'), ('SYSTEM.INI', 'boot', 'display.drv', '286svga.drv'), ('SYSTEM.INI', '286svga', 'look', 'vela'), ('WIN.INI', 'windows', 'run', 'C:\\MORE\\VELA\\VELA.EXE'), ('VELA.INI', 'Vela', 'display', 'vga.drv'), ('VELA.INI', 'Vela', 'language', 'es')) + ['no driver'] * (d.f.find('WINDOWS/SYSTEM/286SVGA.DRV')[1] is None) + ['no files'] * (d.f.find('MORE/VELA/VELAFILE.EXE')[1] is None)
+def i_update(s, v):                             # Vela runs while a newer one is installed over it
+    s.ready(); s(2); v.key('ret'); s(4); v.key('ret'); s(9); v = s.again(no_card); s.ready(); s(1)
+    return lambda d: differs(whole(d), ('SYSTEM.INI', 'boot', 'shell', 'C:\\VELA\\VELA.EXE'))
+def i_remove(s, v):                             # and Program Manager is back; the driver was not ours to take away
+    s.ready(); s(2); v.key('alt-r'); s(1); v.key('s' if spanish else 'y'); s(3); v.key('ret'); s(9); v = s.again(no_card); s.progman(); s(1)
+    return lambda d: differs(whole(d, False), ('SYSTEM.INI', 'boot', 'shell', 'progman.exe'), ('SYSTEM.INI', 'boot', 'display.drv', '286svga.drv')) + ['C:\\VELA is still there'] * (d.f.find('VELA')[1] is not None)
+
 def desk(s, v):                                 # select, open, move, band, menus, a new one from the Start menu
     s(.5); v.click(40, 100); s(.4); v.key('down', 'down'); s(.4); v.key('ret'); s(2); v.key('alt-f4'); time.sleep(.8)
     v.drag((40, 100), (330, 170)); s(.6); v.drag((3, 3), (90, 260), stop=lambda: s(.2)); s(.4); v.drag((40, 30), (200, 105), stop=lambda: s(.2)); s(.6)
@@ -313,11 +348,11 @@ def s_switch(s, v):                             # beside Program Manager: on; th
 def plain(img): f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b'')); f.save()
 def s_rescue(s, v): s.progman(); s(0); v.key('ret'); time.sleep(1); s.progman(); s(0)          # Vela cannot start: Program Manager does
 
-tests = dict(set_back=set_back, set_none=set_none, set_colors=set_colors, set_general=set_general, docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
+tests = dict(i_new=i_new, i_driver=i_driver, i_update=i_update, i_remove=i_remove, set_back=set_back, set_none=set_none, set_colors=set_colors, set_general=set_general, docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name); check = None
     try:
-        if name != 's_rescue' and not s.ready(): return name + ': NO TASKBAR'
+        if name != 's_rescue' and not name.startswith('i_') and not s.ready(): return name + ': NO TASKBAR'
         check = tests[name](s, s.v)
     finally: s.done(check)
     return name + (': FAILED ' + '; '.join(s.bad) if s.bad else ': the disk is right, look at ' if check else ': done, look at ') + f'{sys.argv[2]}/{name}.png'

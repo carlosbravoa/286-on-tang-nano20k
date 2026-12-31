@@ -1,0 +1,26 @@
+/* res.h - numbers in the resources of the installer.  Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#define ENGLISH 0
+#define SPANISH 500
+#define S_MISSING 1
+#define S_NO_FOLDER 2
+#define S_NO_WRITE 3
+#define S_DONE 4
+#define S_DONE_ASK 5
+#define S_DONE_LATER 6
+#define S_WAITS 7
+#define S_REMOVE_ASK 8
+#define S_REMOVED 9
+#define S_REMOVED_ASK 10
+#define S_REMOVED_LATER 11
+#define S_DRIVER_ASK 12
+#define S_WAITS_REMOVE 13
+#define D_MAIN 100
+#define ID_ENGLISH 110
+#define ID_SPANISH 111
+#define ID_FOLDER 112
+#define ID_SHELL 113
+#define ID_BESIDE 114
+#define ID_NEITHER 115
+#define ID_DRIVER 116
+#define ID_LOOK 117
+#define ID_REMOVE 118

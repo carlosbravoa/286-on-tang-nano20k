@@ -214,12 +214,6 @@ static void general_open(void)
     static char s[80]; CheckRadioButton(dlg, ID_ENGLISH, ID_SPANISH, lang == SPANISH ? ID_SPANISH : ID_ENGLISH); CheckDlgButton(dlg, ID_CLOCK, GetPrivateProfileInt("Vela", "Clock", 1, ini) != 0); CheckDlgButton(dlg, ID_SHELL, shell_on());
     CheckDlgButton(dlg, ID_LOOK, has_look() && look_on()); documents_dir(s); tell(ID_DOCS, EM_LIMITTEXT, 64, 0); SetDlgItemText(dlg, ID_DOCS, s);
 }
-static BOOL make_folder(char *s)                /* and those it is in */
-{
-    static char d[80]; char *p; unsigned a; AnsiToOem(s, d); if (strlen(d) < 3 || d[1] != ':' || d[2] != '\\') return FALSE;
-    for (p = d + 3; ; p++) if (!*p || *p == '\\') { char c = *p; *p = 0; if (p > d + 3 && _dos_getfileattr(d, &a) && mkdir(d)) return FALSE; if (!(*p = c)) break; }
-    return strlen(d) == 3 || !_dos_getfileattr(d, &a) && a & _A_SUBDIR;
-}
 static int look_changed;
 static BOOL general_apply(void)
 {

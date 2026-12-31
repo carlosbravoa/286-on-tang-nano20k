@@ -1,0 +1,88 @@
+/* install - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "res.h"
+
+VELA ICON "vela.ico"
+
+STRINGTABLE
+BEGIN
+    1, "%s is missing. The files of Vela have to be in one folder with this program."
+    2, "The folder %s cannot be made."
+    3, "%s cannot be written. The disk may be full or the file protected."
+    4, "Vela is installed."
+    5, "Vela is installed. Windows has to start again for all of it. Do it now?"
+    6, "Vela is installed. Leave Windows and start it again to see all of it."
+    7, "Vela is being used now, so its new files wait. Leave Windows and type %s to finish."
+    8, "Remove Vela? Program Manager starts with Windows again. Your documents, the Recycle Bin and your settings stay."
+    9, "Vela is removed."
+    10, "Vela is removed. Windows has to start again for all of it. Do it now?"
+    11, "Vela is removed. Leave Windows and start it again to finish."
+    12, "This driver works only on the 286 board (or with its test program). On another computer Windows would not start. Use it?"
+    13, "Vela is being used now, so its files are still there. Leave Windows and type %s to finish."
+END
+
+STRINGTABLE
+BEGIN
+    501, "Falta %s. Los archivos de Vela tienen que estar en una carpeta con este programa."
+    502, "No se puede crear la carpeta %s."
+    503, "No se puede escribir %s. Puede que el disco est\351 lleno o el archivo protegido."
+    504, "Vela est\341 instalado."
+    505, "Vela est\341 instalado. Windows tiene que empezar de nuevo para verlo todo. \277Hacerlo ahora?"
+    506, "Vela est\341 instalado. Salga de Windows y vuelva a iniciarlo para verlo todo."
+    507, "Vela se est\341 usando, as\355 que sus archivos nuevos esperan. Salga de Windows y escriba %s para terminar."
+    508, "\277Quitar Vela? Windows vuelve a empezar con el Administrador de programas. Sus documentos, la Papelera y su configuraci\363n se quedan."
+    509, "Vela se ha quitado."
+    510, "Vela se ha quitado. Windows tiene que empezar de nuevo para terminar. \277Hacerlo ahora?"
+    511, "Vela se ha quitado. Salga de Windows y vuelva a iniciarlo para terminar."
+    512, "Este controlador solo funciona en la placa 286 (o con su programa de pruebas). En otro equipo Windows no empezar\355a. \277Usarlo?"
+    513, "Vela se est\341 usando, as\355 que sus archivos siguen ah\355. Salga de Windows y escriba %s para terminar."
+END
+
+100 DIALOG 40, 20, 240, 208
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Vela for Windows 3.1"
+FONT 8, "MS Sans Serif"
+BEGIN
+    ICON "VELA", -1, 10, 9, 18, 18
+    LTEXT "A desktop with a Start menu, a taskbar and file windows. Windows itself stays as it is, and Program Manager can come back at any time.", -1, 38, 8, 192, 28
+    GROUPBOX "Language", -1, 8, 39, 224, 26, WS_GROUP
+    CONTROL "&English", ID_ENGLISH, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 49, 80, 12
+    CONTROL "E&spa\361ol", ID_SPANISH, "BUTTON", BS_AUTORADIOBUTTON, 104, 49, 80, 12
+    LTEXT "&Folder:", -1, 8, 73, 34, 9, WS_GROUP
+    EDITTEXT ID_FOLDER, 44, 71, 188, 12, ES_AUTOHSCROLL
+    GROUPBOX "When Windows starts", -1, 8, 88, 224, 52, WS_GROUP
+    CONTROL "&Vela instead of Program Manager", ID_SHELL, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 98, 210, 12
+    CONTROL "Vela &beside Program Manager", ID_BESIDE, "BUTTON", BS_AUTORADIOBUTTON, 16, 111, 210, 12
+    CONTROL "&Neither: Vela is started by hand", ID_NEITHER, "BUTTON", BS_AUTORADIOBUTTON, 16, 124, 210, 12
+    GROUPBOX "Screen", -1, 8, 144, 224, 38, WS_GROUP
+    CONTROL "&Driver for the 286 board, 640 x 480 with 256 colors", ID_DRIVER, "BUTTON", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 16, 154, 210, 12
+    CONTROL "New b&uttons and icons", ID_LOOK, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 16, 167, 210, 12
+    DEFPUSHBUTTON "&Install", IDOK, 86, 189, 46, 14, WS_GROUP
+    PUSHBUTTON "&Remove", ID_REMOVE, 136, 189, 46, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 186, 189, 46, 14
+END
+
+600 DIALOG 40, 20, 240, 208
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Vela para Windows 3.1"
+FONT 8, "MS Sans Serif"
+BEGIN
+    ICON "VELA", -1, 10, 9, 18, 18
+    LTEXT "Un escritorio con men\372 Inicio, barra de tareas y ventanas de archivos. Windows sigue como est\341, y el Administrador de programas puede volver cuando quiera.", -1, 38, 8, 192, 28
+    GROUPBOX "Idioma", -1, 8, 39, 224, 26, WS_GROUP
+    CONTROL "&English", ID_ENGLISH, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 49, 80, 12
+    CONTROL "E&spa\361ol", ID_SPANISH, "BUTTON", BS_AUTORADIOBUTTON, 104, 49, 80, 12
+    LTEXT "&Carpeta:", -1, 8, 73, 34, 9, WS_GROUP
+    EDITTEXT ID_FOLDER, 44, 71, 188, 12, ES_AUTOHSCROLL
+    GROUPBOX "Cuando Windows empieza", -1, 8, 88, 224, 52, WS_GROUP
+    CONTROL "&Vela en lugar del Administrador de programas", ID_SHELL, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 98, 210, 12
+    CONTROL "Vela &junto al Administrador de programas", ID_BESIDE, "BUTTON", BS_AUTORADIOBUTTON, 16, 111, 210, 12
+    CONTROL "&Ninguno: Vela se inicia a mano", ID_NEITHER, "BUTTON", BS_AUTORADIOBUTTON, 16, 124, 210, 12
+    GROUPBOX "Pantalla", -1, 8, 144, 224, 38, WS_GROUP
+    CONTROL "Contro&lador para la placa 286, 640 x 480 con 256 colores", ID_DRIVER, "BUTTON", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 16, 154, 210, 12
+    CONTROL "&Botones e iconos nuevos", ID_LOOK, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 16, 167, 210, 12
+    DEFPUSHBUTTON "&Instalar", IDOK, 86, 189, 46, 14, WS_GROUP
+    PUSHBUTTON "&Quitar", ID_REMOVE, 136, 189, 46, 14
+    PUSHBUTTON "Cancelar", IDCANCEL, 186, 189, 46, 14
+END
+
