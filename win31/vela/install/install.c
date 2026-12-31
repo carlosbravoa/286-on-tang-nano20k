@@ -11,8 +11,8 @@
 #include "res.h"
 
 static char ini[] = "VELA.INI", system_ini[] = "SYSTEM.INI", driver[] = "286SVGA.DRV", batch[] = "VELAUPD.BAT";
-static char *files[] = { "VELA.EXE", "VELAHOOK.DLL", "VELAFILE.EXE", "VELASET.EXE", "INSTALL.EXE" }, *modules[] = { "VELA", "VELAHOOK", "VELAFILE", "VELASET", "" };
-#define NFILES 5
+static char *files[] = { "VELA.EXE", "VELAHOOK.DLL", "VELAFILE.EXE", "VELASET.EXE", "VELAFIND.EXE", "INSTALL.EXE" }, *modules[] = { "VELA", "VELAHOOK", "VELAFILE", "VELASET", "VELAFIND", "" };
+#define NFILES 6
 static HWND dlg; static char from[80], to[80], sys[80], win[80], src_driver[96]; static int waits, again; static char buf[4096];
 typedef BOOL (FAR PASCAL *EXITEXEC)(LPSTR, LPSTR);
 

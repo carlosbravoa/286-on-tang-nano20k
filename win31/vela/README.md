@@ -24,6 +24,9 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
   right as large icons, a list or with size, type and date. Copy, cut, paste, rename, new folder, properties; drag files to a folder, the tree, another
   window, the desktop or a program: they are moved on the same drive and copied to another, always copied with Ctrl, and Esc stops it.
   The tree can be switched off in *View*. Each window is a program of its own, so a long copy holds up nothing else.
+- **Find** (Start menu, or F3 on the desktop and in a file window, which gives it the folder on view): looks for files and folders by name, by the text in them, or both.
+  `read` finds every name with "read" in it; `*.txt` and `read*, *.bmp` work too. Capitals do not matter, and letters like é or ñ are found in files of Windows and of DOS.
+  Results can be used while it still searches: open them, or show them in their folder; a click on the title of a column sorts. It stops at 2000. Hidden files are left out unless file windows show them.
 - **Recycle Bin:** what is deleted from a hard disk goes there and can be put back where it was. What is deleted from a floppy disk is gone;
   it asks first. File Manager and DOS do not know the bin: what they delete is gone too.
 - **Taskbar:** a button for each window, and the clock. A click shows a window or minimises it, the right button has its menu.
@@ -76,6 +79,8 @@ starts Program Manager.
   deleting, `bin.c` the Recycle Bin, `props.c` the properties, `dos.c` the calls to DOS. Windows that show the same folder tell each other of changes.
   Drops from and to other programs are those of File Manager (`WM_DROPFILES`).
 - `settings/`: `VELASET.EXE`, the settings; it tells the taskbar when `VELA.INI` has changed. `boot.c` is the line `shell=` and the line `look=`.
+- `find/`: `VELAFIND.EXE`. It searches in small steps between messages, so other programs go on. It shares `files/dos.c` with the file windows. The editable
+  combo box of an early 3.1 loses the first letter typed into it, so there Find puts the letters in by itself.
 - `install/`: `INSTALL.EXE`. Windows reads parts of a running program again from its file, so a file in use is never written over: the new one waits as `.NW_`.
 - The Recycle Bin is a hidden directory `\VELABIN` on each hard disk. Its file `INDEX` says where each thing was; the bin goes away when it is empty.
 - `common.c` is what both programs share. `icon.py` and `files/pics.py` draw the pictures.
@@ -85,10 +90,10 @@ Vela does without. They cannot restart Windows or the computer either: those cho
 
 ## Tests
 
-- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAFILE.EXE VELASET.EXE INSTALL.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
+- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAFILE.EXE VELASET.EXE VELAFIND.EXE INSTALL.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
 - `test/run.py DISK OUTDIR`: Windows in QEMU (`../vm`); it presses keys, moves the mouse and leaves pictures to look at.
   The tests `f_...` are those of the file windows: they put files in `C:\TEST`, and afterwards look on the disk itself whether each file is where it should be,
-  with the same bytes, and whether the disk is sound (`fsck.fat`). The tests `set_...` are those of the settings. `i_...` are those of the installer; they need `VELA=` and `SVGA=`, the directories where Vela and the driver were built. The tests `s_...` are those of the shell; they read the group files from the disk.
+  with the same bytes, and whether the disk is sound (`fsck.fat`). The tests `set_...` are those of the settings. `find_...` are those of Find. `i_...` are those of the installer; they need `VELA=` and `SVGA=`, the directories where Vela and the driver were built. The tests `s_...` are those of the shell; they read the group files from the disk.
   `s_dde` needs `DDETEST=` the path of `test/ddetest.c`, built with Open Watcom: it talks to Vela as an installer does.
   `s_setup` needs the `SETUP.EXE` of Windows on the disk, and `s_dos` a DOS prompt that works.
   `VMS=` is how many machines run at once (8); with more than the computer can take, tests fail that are right.

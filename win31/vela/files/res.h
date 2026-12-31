@@ -97,3 +97,4 @@
 #define ID_NEXT_PANE 243
 #define ID_ADDRESS 244
 #define ID_ERASE 245
+#define ID_FIND 246

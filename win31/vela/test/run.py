@@ -22,6 +22,7 @@ class Sheet:
         if name.startswith('set_'): f = Fat(s.img + '@4032'); f.write('WINDOWS/TEST.BMP', picture()); f.save()
         if name == 'set_none': ini(s.img, 'WIN.INI', 'Desktop', Wallpaper='test.bmp', TileWallpaper='1')
         if name.startswith('i_'): card(s.img, name)
+        if name.startswith('find_'): needles(s.img)
         s.floppy = f'{out}/{name}.flp' if name == 'f_floppy' else None
         if s.floppy: open(s.floppy, 'wb').write(bytes(1474560)); subprocess.run(['/sbin/mkfs.fat', s.floppy], check=True, capture_output=True)
         s.v = VM(s.img, floppy=s.floppy)
@@ -140,7 +141,7 @@ def start(v, what):
 def bar(v, *keys):                              # the menu of the taskbar
     v.click(610, 466, 2); time.sleep(.4); v.key(*keys)
 
-def menus(s, v): s(0); v.click(30, 465); s(.5); v.to(60, 274); s(.7); v.to(170, 314); s(.6); v.click(280, 346); s(1.8); v.key('ctrl-esc'); s()
+def menus(s, v): s(0); v.click(30, 465); s(.5); v.to(60, 248); s(.7); v.to(170, 288); s(.6); v.click(280, 320); s(1.8); v.key('ctrl-esc'); s()
 def buttons(s, v):
     v.click(140, 465); s(1); v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1); v.click(140, 465); s(1); v.click(140, 465); s(1); v.click(140, 465, 2); s(.6); v.key('esc'); bar(v); s(.3); v.key('esc'); s(.5)
 def windows(s, v):
@@ -167,8 +168,6 @@ def profile(d, file, section):                  # what an .INI says
     return r
 def differs(d, *want): return d.bad + [f'{f} [{s}] {k}: {profile(d, f, s).get(k)!r}, not {x!r}' for f, s, k, x in want if profile(d, f, s).get(k) != x]
 def set_open(v, letter): v.key('ctrl-esc'); time.sleep(.4); v.key('s', 'ret'); time.sleep(.5); v.key('ret'); time.sleep(2.2); v.key('alt-' + letter); time.sleep(1)
-def path(v, p):                                 # letters, : and \\ on either keyboard
-    for c in p: v.key(('shift-dot' if spanish else 'shift-semicolon') if c == ':' else ('alt_r-grave_accent' if spanish else 'backslash') if c == '\\' else c)
 def set_back(s, v):                             # a wallpaper and a pattern, tiled, then in the middle
     v.click(420, 380, 2); time.sleep(.5); v.key('up', 'ret'); s(2.5); v.key('alt-w', 't'); s(2); v.key('alt-t'); s(1.5); v.key('alt-p', 'down', 'down', 'down'); s(.6); v.key('alt-a'); s(3)
     v.key('alt-c'); time.sleep(1); v.key('ret'); s(3)
@@ -184,7 +183,7 @@ def set_general(s, v):                          # Spanish, no clock, Vela as the
     v.key('alt-f4'); time.sleep(.8); v.key('ctrl-esc'); time.sleep(.4); v.key('c'); time.sleep(.5); v.key('ret'); time.sleep(2.2); v.key('alt-g'); s(1); v.key('esc')
     return lambda d: differs(d, ('VELA.INI', 'Vela', 'language', 'es'), ('VELA.INI', 'Vela', 'clock', '0'), ('VELA.INI', 'Vela', 'documents', 'C:\\WORK\\MINE'), ('SYSTEM.INI', 'boot', 'shell', 'C:\\VELA\\VELA.EXE')) + ['no folder'] * (d.f.find('WORK/MINE')[1] is None)
 
-PACK = ('VELA.EXE', 'VELAHOOK.DLL', 'VELAFILE.EXE', 'VELASET.EXE', 'INSTALL.EXE')
+PACK = ('VELA.EXE', 'VELAHOOK.DLL', 'VELAFILE.EXE', 'VELASET.EXE', 'VELAFIND.EXE', 'INSTALL.EXE')
 def card(img, name):                            # the files as they come, in C:\\CARD; INSTALL.EXE is started.  VELA=, SVGA=: where they were built
     f = Fat(img + '@4032'); pack = {n: open(f"{os.environ['VELA']}/{n}", 'rb').read() for n in PACK}; [f.mkdir(n) for n in ('CARD', 'CARD/VELA', 'CARD/SVGA')]
     for n, b in pack.items(): f.write('CARD/VELA/' + n, b)
@@ -218,6 +217,23 @@ def i_remove(s, v):                             # and Program Manager is back; t
     s.ready(); s(2); v.key('alt-r'); s(1); v.key('s' if spanish else 'y'); s(3); v.key('ret'); s(9); v = s.again(no_card); s.progman(); s(1)
     return lambda d: differs(whole(d, False), ('SYSTEM.INI', 'boot', 'shell', 'progman.exe'), ('SYSTEM.INI', 'boot', 'display.drv', '286svga.drv')) + ['C:\\VELA is still there'] * (d.f.find('VELA')[1] is not None)
 
+def needles(img):                               # needle: ALPHA (across the edge of two pieces), GAMMA (capitals), BETA; and in SECRET, which is hidden.  With an n with tilde: DOS.TXT, WIN.TXT
+    f = Fat(img + '@4032'); [f.mkdir(n) for n in ('FT', 'FT/ONE', 'FT/TWO', 'FT/TWO/DEEP')]
+    for n, b in (('FT/ONE/ALPHA.TXT', b'x' * 4093 + b'needle' + b'y' * 9000), ('FT/TWO/DEEP/GAMMA.TXT', b'a NEEDLE here'), ('FT/BETA', b'needl needle'), ('FT/ONE/NONE.TXT', b'needl' * 3000), ('FT/EMPTY.TXT', b''), ('FT/TWO/DOS.TXT', b'el \xa4and\xa3 corre'), ('FT/TWO/WIN.TXT', b'EL \xd1AND\xda CORRE')): f.write(n, b)
+    f.write('FT/SECRET.TXT', b'needle', 0x22); f.save()
+def star(v): v.key('shift-bracket_right' if spanish else 'shift-8')
+def find_name(s, v):                            # the whole disk, by name; sorted; opened; shown in its folder
+    v.key('ctrl-esc', 'f', 'f', 'ret'); time.sleep(2.2); s(.3); v.type('notepad'); v.key('ret'); s(8); v.key('alt-n'); star(v); v.key('dot'); v.type('bmp'); v.key('comma'); v.type('win'); star(v); v.key('ret'); s(8)
+    v.click(420, 193); s(.8); v.click(420, 193); s(.8); v.click(200, 210); s(.5); v.key('alt-f'); s(4); v.key('alt-f4'); time.sleep(1.5); v.click(200, 227); v.key('ret'); s(4)
+def find_text(s, v):                            # F3 in a file window: its folder.  ALPHA, BETA, GAMMA; then names with a point or without; the n with tilde
+    files(v, 'c:\\ft'); v.key('f3'); time.sleep(2.2); s(.3); v.key('alt-t'); v.type('needle'); v.key('ret'); s(2.5); v.key('alt-w'); star(v); v.key('dot'); star(v); v.key('ret'); s(2.5)
+    if spanish: v.key('alt-w', 'alt-t', 'semicolon'); v.type('and'); v.key('ret'); s(2.5)
+    v.key('alt-w'); v.type('deep'); v.key('ret'); s(2); v.click(200, 210); v.key('ret'); s(3)
+    v.key('alt-f4'); time.sleep(1.5); v.key('esc'); time.sleep(1); set_open(v, 'g'); v.key('alt-l', 'ret'); time.sleep(1.5); v.key('ctrl-esc', 'b'); s(2.2)          # in Spanish
+def find_stop(s, v):                            # stopped; a folder that is not there; a drive without a disk; the right button
+    v.key('ctrl-esc', 'f', 'f', 'ret'); time.sleep(2.2); v.key('alt-t'); v.type('zzzz'); v.key('ret'); s(1.2); v.key('esc'); s(.8); v.key('alt-l'); path(v, 'c:\\nothere'); v.key('ret'); s(.8); v.key('ret'); v.key('alt-l'); path(v, 'a:'); v.key('ret'); s(4); v.key('ret')
+    v.key('alt-w'); v.key('alt-l'); path(v, 'c:\\ft'); v.key('alt-u', 'ret'); s(1.5); v.click(200, 227, 2); s(1); v.key('esc'); s(.5)
+
 def desk(s, v):                                 # select, open, move, band, menus, a new one from the Start menu
     s(.5); v.click(40, 100); s(.4); v.key('down', 'down'); s(.4); v.key('ret'); s(2); v.key('alt-f4'); time.sleep(.8)
     v.drag((40, 100), (330, 170)); s(.6); v.drag((3, 3), (90, 260), stop=lambda: s(.2)); s(.4); v.drag((40, 30), (200, 105), stop=lambda: s(.2)); s(.6)
@@ -248,7 +264,7 @@ def files(v, where, run='r'):                   # a file window
         if any(min(i.crop((319 + n, 378 + n, 400 + n, 392 + n)).convert('L').tobytes()) < 60 and i.getpixel((450 + n, 385 + n)) == (192, 192, 192) for n in (0, 22)): time.sleep(.4); return
         time.sleep(.3)
 def f_look(s, v):                               # the views, the tree, the computer, the order
-    v.key('ctrl-esc', 'f'); s(3); v.key('t', 'ret'); s(1); v.key('l', 'ret'); s(.8); v.key('backspace', 'backspace'); s(.8); v.key('w', 'ret'); time.sleep(.6); v.key('alt-v', 'l'); s(2); v.key('alt-v', 'g'); s(3); v.key('pgdn', 'pgdn'); s(2)
+    v.key('ctrl-esc', 'f', 'ret'); s(3); v.key('t', 'ret'); s(1); v.key('l', 'ret'); s(.8); v.key('backspace', 'backspace'); s(.8); v.key('w', 'ret'); time.sleep(.6); v.key('alt-v', 'l'); s(2); v.key('alt-v', 'g'); s(3); v.key('pgdn', 'pgdn'); s(2)
     v.key('alt-v', 'd'); time.sleep(.4); v.click(330, 93); s(.8); v.click(330, 93); s(.8); v.key('ctrl-a'); s(.6); v.key('backspace', 'backspace'); s(1); v.key('alt-v', 't'); s(1)
 def f_ops(s, v):                                # copy, a copy beside itself, a new name, a new folder, cut, a bad name, delete
     files(v, 'c:\\test'); s(.3); v.key('l', 'ctrl-c', 'e', 'ret'); time.sleep(.6); v.key('ctrl-v'); s(1.5); v.key('backspace'); time.sleep(.6); v.key('b', 'ctrl-c', 'ctrl-v'); s(2.5)
@@ -277,8 +293,12 @@ def f_ask(s, v):                                # replace: no, all; a program in
     files(v, 'c:\\test'); v.key('l', 'ctrl-c', 'e', 'ret'); time.sleep(.6); v.key('ctrl-v'); time.sleep(1.2); v.key('ctrl-v'); s(.8); v.key('n'); s(.8); v.key('a'); s(1); v.key('f4'); path(v, 'c:\\vela'); v.key('ret'); time.sleep(.8); v.key('v', 'delete', 'ret'); s(1); v.key('ret'); time.sleep(.4)
     v.key('f4'); path(v, 'a:'); v.key('ret'); time.sleep(4); s(.3); v.key('ret'); s(.8); v.key('f4'); path(v, 'c:\\test\\deep'); v.key('ret'); time.sleep(.8); v.key('tab', 'f2'); time.sleep(.3); v.type('high'); v.key('ret'); s(1)
     return lambda d: d.there('TEST/HIGH/A/B/C/END.TXT').gone('TEST/DEEP').bad
+def calm(s, v):                                 # until nothing changes on the screen: a copy is ready, or a message is there
+    for _ in range(40):
+        time.sleep(.6)
+        if len({v.shot(f'{s.out}/{s.name}.png').tobytes() for _ in range(4) if not time.sleep(.4)}) == 1: return
 def f_floppy(s, v):                             # three files to a disk in A: that has room for two
-    files(v, 'c:\\test'); v.key('b', 'ctrl-c', 'ctrl-v'); time.sleep(2); v.key('ctrl-v'); time.sleep(2); v.key('l', 'ctrl-c', 'f4'); path(v, 'a:'); v.key('ret'); time.sleep(3); v.key('ctrl-v'); time.sleep(3); s(.2); v.key('f4'); path(v, 'c:\\test'); v.key('ret'); time.sleep(1)
+    files(v, 'c:\\test'); v.key('b', 'ctrl-c', 'ctrl-v'); calm(s, v); v.key('ctrl-v'); calm(s, v); v.key('l', 'ctrl-c', 'f4'); path(v, 'a:'); v.key('ret'); calm(s, v); v.key('ctrl-v'); calm(s, v); s(.2); v.key('f4'); path(v, 'c:\\test'); v.key('ret'); time.sleep(1)
     v.key('b', 'shift-down', 'shift-down', 'ctrl-c'); s(.3); v.key('f4'); path(v, 'a:'); v.key('ret'); time.sleep(1.5); v.key('ctrl-v'); s(2); s(1)
     for _ in range(20):                         # until the message is there
         time.sleep(1)
@@ -348,7 +368,7 @@ def s_switch(s, v):                             # beside Program Manager: on; th
 def plain(img): f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b'')); f.save()
 def s_rescue(s, v): s.progman(); s(0); v.key('ret'); time.sleep(1); s.progman(); s(0)          # Vela cannot start: Program Manager does
 
-tests = dict(i_new=i_new, i_driver=i_driver, i_update=i_update, i_remove=i_remove, set_back=set_back, set_none=set_none, set_colors=set_colors, set_general=set_general, docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
+tests = dict(find_name=find_name, find_text=find_text, find_stop=find_stop, i_new=i_new, i_driver=i_driver, i_update=i_update, i_remove=i_remove, set_back=set_back, set_none=set_none, set_colors=set_colors, set_general=set_general, docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name); check = None
     try:

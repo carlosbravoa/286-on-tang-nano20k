@@ -1,0 +1,108 @@
+/* find - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "res.h"
+
+FIND ICON "find.ico"
+
+STRINGTABLE
+BEGIN
+    1, "Computer"
+    2, "Recycle Bin"
+    3, "Floppy"
+    4, "Disk"
+    5, "CD-ROM"
+    6, "Network"
+    10, "Name"
+    11, "Size"
+    13, "Modified"
+    14, "In Folder"
+    50, "There is no disk in drive %s, or it cannot be read."
+    51, "%s was not found."
+    52, "There is not enough memory."
+    53, "No program is associated with %s."
+    54, "%s cannot be started (error %d)."
+    90, "F&ind Now"
+    91, "&Stop"
+    92, "Searching %s"
+    93, "1 found."
+    94, "%d found."
+    95, "Nothing was found."
+    96, "Stopped. %d found."
+    97, "The first %d; there are more."
+    98, "&Open"
+    99, "Open &Folder"
+END
+
+STRINGTABLE
+BEGIN
+    501, "Equipo"
+    502, "Papelera"
+    503, "Disquete"
+    504, "Disco"
+    505, "CD-ROM"
+    506, "Red"
+    510, "Nombre"
+    511, "Tama\361o"
+    513, "Modificado"
+    514, "En la carpeta"
+    550, "No hay disco en la unidad %s, o no se puede leer."
+    551, "No se encuentra %s."
+    552, "No hay suficiente memoria."
+    553, "No hay ning\372n programa asociado a %s."
+    554, "No se puede iniciar %s (error %d)."
+    590, "Buscar a&hora"
+    591, "&Detener"
+    592, "Buscando en %s"
+    593, "1 encontrado."
+    594, "%d encontrados."
+    595, "No se encontr\363 nada."
+    596, "Detenido. %d encontrados."
+    597, "Los primeros %d; hay m\341s."
+    598, "&Abrir"
+    599, "Abrir &carpeta"
+END
+
+100 DIALOG 20, 20, 300, 204
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_BORDER
+CLASS "VelaFind"
+CAPTION "Find"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "&Named:", -1, 8, 10, 56, 9
+    EDITTEXT ID_NAMED, 66, 8, 156, 12, ES_AUTOHSCROLL
+    LTEXT "Containing &text:", -1, 8, 26, 56, 9
+    EDITTEXT ID_WORDS, 66, 24, 156, 12, ES_AUTOHSCROLL
+    LTEXT "&Look in:", -1, 8, 42, 56, 9
+    COMBOBOX ID_WHERE, 66, 40, 156, 80, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    CONTROL "Include s&ubfolders", ID_SUB, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 66, 56, 156, 10
+    DEFPUSHBUTTON "F&ind Now", IDOK, 234, 7, 58, 14
+    PUSHBUTTON "Ne&w Search", ID_NEW, 234, 24, 58, 14
+    CONTROL "", ID_HEAD, "BUTTON", BS_OWNERDRAW, 8, 71, 284, 11
+    LISTBOX ID_HITS, 8, 82, 284, 99, LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT | WS_BORDER | WS_VSCROLL | WS_TABSTOP
+    LTEXT "", ID_STATUS, 8, 188, 160, 9, SS_NOPREFIX
+    PUSHBUTTON "&Open", ID_OPEN_IT, 172, 185, 58, 14
+    PUSHBUTTON "Open &Folder", ID_OPEN_FOLDER, 234, 185, 58, 14
+END
+
+600 DIALOG 20, 20, 300, 204
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_BORDER
+CLASS "VelaFind"
+CAPTION "Buscar"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "&Nombre:", -1, 8, 10, 56, 9
+    EDITTEXT ID_NAMED, 66, 8, 156, 12, ES_AUTOHSCROLL
+    LTEXT "Con el &texto:", -1, 8, 26, 56, 9
+    EDITTEXT ID_WORDS, 66, 24, 156, 12, ES_AUTOHSCROLL
+    LTEXT "&Buscar en:", -1, 8, 42, 56, 9
+    COMBOBOX ID_WHERE, 66, 40, 156, 80, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    CONTROL "Incluir s&ubcarpetas", ID_SUB, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 66, 56, 156, 10
+    DEFPUSHBUTTON "Buscar a&hora", IDOK, 234, 7, 58, 14
+    PUSHBUTTON "Nue&va", ID_NEW, 234, 24, 58, 14
+    CONTROL "", ID_HEAD, "BUTTON", BS_OWNERDRAW, 8, 71, 284, 11
+    LISTBOX ID_HITS, 8, 82, 284, 99, LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT | WS_BORDER | WS_VSCROLL | WS_TABSTOP
+    LTEXT "", ID_STATUS, 8, 188, 160, 9, SS_NOPREFIX
+    PUSHBUTTON "&Abrir", ID_OPEN_IT, 172, 185, 58, 14
+    PUSHBUTTON "Abrir &carpeta", ID_OPEN_FOLDER, 234, 185, 58, 14
+END
+

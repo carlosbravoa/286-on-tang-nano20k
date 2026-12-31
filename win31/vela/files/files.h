@@ -9,7 +9,11 @@ enum { K_FILE, K_FOLDER, K_PROGRAM, K_DOSPROG, K_TEXT, K_DOC, K_PICTURE, K_SOUND
 #define SLOT_ART 0
 #define ART_WINDOW K_PROGRAM
 #define SLOT_DYN NART                           /* icons out of programs */
+#ifdef FIND
+#define NDYN 0                                  /* Find has none */
+#else
 #define NDYN 66
+#endif
 #define NSLOT (SLOT_DYN + NDYN)
 
 /* A place is "" for the computer, "*" for the recycle bin, or a directory: "C:\", "C:\WINDOWS".  In the letters of DOS (OEM), capitals. */

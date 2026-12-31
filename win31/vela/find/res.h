@@ -1,0 +1,23 @@
+/* res.h - numbers in the resources of Find; up to 54 those of ../files/dos.c.  Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#define S_FOLDER 14
+#define S_NOW 90
+#define S_STOP 91
+#define S_SEARCHING 92
+#define S_ONE 93
+#define S_FOUND 94
+#define S_NOTHING 95
+#define S_STOPPED 96
+#define S_MANY 97
+#define S_OPEN_IT 98
+#define S_OPEN_FOLDER 99
+#define D_FIND 100
+#define ID_NAMED 110
+#define ID_WORDS 111
+#define ID_WHERE 112
+#define ID_SUB 113
+#define ID_NEW 114
+#define ID_HEAD 115
+#define ID_HITS 116
+#define ID_STATUS 117
+#define ID_OPEN_IT 118
+#define ID_OPEN_FOLDER 119

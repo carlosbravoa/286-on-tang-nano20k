@@ -265,6 +265,7 @@ static BOOL beside(char *line, char *name)      /* the program with that name wh
 }
 static void settings(char *page) { static char line[140]; if (beside(line, "VELASET.EXE")) { strcat(line, page); run(line, "", SW_SHOWNORMAL); } else run("CONTROL.EXE", "", SW_SHOWNORMAL); }
 void background(void) { settings(" /b"); }
+void find_window(void) { static char line[140]; beside(line, "VELAFIND.EXE"); run(line, "", SW_SHOWNORMAL); }
 
 /* ---- the menus ---- */
 static int entry;                                /* the group or item whose menu is open */
@@ -283,7 +284,7 @@ void fill_menu(Menu *m, int id)
         menu_add(m, text(S_NEW_GROUP), -1, ID_NEW_GROUP, 0); break;
     case 0:
         menu_add(m, text(S_PROGRAMS), ART_PROGRAMS, ID_PROGRAMS, M_SUB); menu_add(m, text(S_DOCS), ART_DOCS, ID_DOCS, 0); menu_add(m, text(S_FILES), ART_FILES, ID_FILES, 0); menu_add(m, text(S_SETTINGS), ART_SETTINGS, ID_SETTINGS, M_SUB);
-        menu_add(m, text(S_HELP), ART_HELP, ID_HELP, 0); menu_add(m, text(S_RUN), ART_RUN, ID_RUN, 0); menu_add(m, "", -1, 0, M_LINE); menu_add(m, text(S_OFF), ART_OFF, ID_OFF, 0); break;
+        menu_add(m, text(S_FIND), ART_FIND, ID_FIND, 0); menu_add(m, text(S_HELP), ART_HELP, ID_HELP, 0); menu_add(m, text(S_RUN), ART_RUN, ID_RUN, 0); menu_add(m, "", -1, 0, M_LINE); menu_add(m, text(S_OFF), ART_OFF, ID_OFF, 0); break;
     case ID_PROGRAMS: groups_menu(m); break;
     case ID_SETTINGS:
         menu_add(m, text(S_VELA), ART_LOGO, ID_VELA, 0); menu_add(m, text(S_CONTROL), ART_SETTINGS, ID_CONTROL, 0); menu_add(m, text(S_PRINT), ART_WINDOW, ID_PRINT, 0); menu_add(m, text(S_SETUP), ART_WINDOW, ID_SETUP, 0); break;
@@ -368,6 +369,7 @@ static void command(int id)
     if (id >= ID_ITEM && id < ID_ITEM + 40 * MAX_ITEMS) { group_run(id); return; }
     switch (id) {
     case ID_FILES: files_window(""); break;
+    case ID_FIND: find_window(); break;
     case ID_DOCS: { static Shortcut s; if (documents(&s)) files_window(s.command); break; }
     case ID_CONTROL: run("CONTROL.EXE", "", SW_SHOWNORMAL); break;
     case ID_PRINT: run("PRINTMAN.EXE", "", SW_SHOWNORMAL); break;

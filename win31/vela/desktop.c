@@ -341,6 +341,7 @@ void desk_key(UINT msg, WPARAM k)
     case VK_ESCAPE: only(-1); break;
     case VK_RETURN: if (GetKeyState(VK_MENU) < 0) properties(selected() == 1 ? cur : -1); else open_selected(); break;
     case VK_F2: properties(selected() == 1 ? cur : -1); break;
+    case VK_F3: find_window(); break;
     case VK_DELETE: remove_selected(); break;
     case VK_F10: if (GetKeyState(VK_SHIFT) < 0) { if (selected()) { place(it[cur].cell, &p.x, &p.y); p.x += 40; p.y += 24; popup(ID_ICONS, p); } else { p.x = p.y = 0; popup(ID_DESK, p); } } break;
     }

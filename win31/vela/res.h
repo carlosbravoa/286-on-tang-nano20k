@@ -52,6 +52,7 @@
 #define S_SHELL_ON 51
 #define S_SHELL_OFF 52
 #define S_DOCS 53
+#define S_FIND 54
 #define D_RUN 100
 #define D_OFF 101
 #define D_ITEM 102
@@ -103,3 +104,4 @@
 #define ID_SHELL 242
 #define ID_STARTUP 243
 #define ID_DOCS 244
+#define ID_FIND 245

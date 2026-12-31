@@ -7,7 +7,7 @@
 #define SLOT_WIN 0                              /* 32 for the windows */
 #define SLOT_ART 32                             /* 16 of our own, in the order of art.h */
 #define SLOT_GRP 48                             /* the rest for the program groups */
-enum { ART_LOGO = SLOT_ART, ART_PROGRAMS, ART_FILES, ART_SETTINGS, ART_HELP, ART_RUN, ART_OFF, ART_WINDOW, ART_GROUP, ART_DOCS };
+enum { ART_LOGO = SLOT_ART, ART_PROGRAMS, ART_FILES, ART_SETTINGS, ART_HELP, ART_RUN, ART_OFF, ART_WINDOW, ART_GROUP, ART_DOCS, ART_FIND };
 
 /* menu.c */
 #define M_LINE 1
@@ -50,5 +50,5 @@ void run_shortcut(Shortcut *s, int show, int key);
 extern HWND bar, root /* has the keyboard for the taskbar, the menus and the desktop; not seen */; extern int cx_screen, cy_screen;
 HINSTANCE run(char FAR *line, char FAR *dir, int show);
 DWORD WINAPI DoEnvironmentSubst(LPSTR, WORD);    /* SHELL.DLL */
-void take_focus(void); void background(void); void files_window(char FAR *what);     /* VELAFILE, with that on its command line */
+void take_focus(void); void background(void); void find_window(void); void files_window(char FAR *what);     /* VELAFILE, with that on its command line */
  int say(char *what, int kind); int dialog(int id, DLGPROC f); void put_dialog(HWND d, int middle);

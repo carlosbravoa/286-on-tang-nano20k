@@ -211,6 +211,13 @@ static void paste(void)
     GlobalFree(h); status();
 }
 static void window(char *place) { static char line[2 * MAXP + 8]; GetModuleFileName(inst, line, 140); strcat(line, " "); if (IS_BIN(place)) strcat(line, "/b"); else OemToAnsi(place, line + strlen(line)); WinExec(line, SW_SHOWNORMAL); }
+static void find_here(void)                     /* VELAFIND, for the folder chosen in the tree or the one that is shown */
+{
+    static char line[2 * MAXP + 80]; char p[MAXP], *q, *cut = line; if (!in_tree || (chosen(p), IS_COMPUTER(p) || IS_BIN(p))) strcpy(p, here);
+    GetModuleFileName(inst, line, 128); for (q = line; *q; q++) if (*q == '\\') cut = q + 1;
+    strcpy(cut, "VELAFIND.EXE "); if (!IS_BIN(p)) OemToAnsi(p, line + strlen(line));
+    if (WinExec(line, SW_SHOWNORMAL) < 32) { static char s[80]; wsprintf(s, text(S_NOT_FOUND), (LPSTR)"VELAFIND.EXE"); say(s, MB_OK | MB_ICONEXCLAMATION); }
+}
 static void set_view(int v) { if (view == v) return; view = v; lay_out(); list_view(); InvalidateRect(frame, NULL, FALSE); }
 
 static void command(int id, LPARAM l)
@@ -228,6 +235,7 @@ static void command(int id, LPARAM l)
     case ID_DELETE: case ID_ERASE: k = chosen(p); if (k == W_GONE) { do_erase(); break; } h = picked(); if (h) { files_do(id == ID_ERASE ? ERASE : TRASH, h, 0); GlobalFree(h); } break;
     case ID_RENAME: if (in_tree) tree_rename(); else list_rename(0); break;
     case ID_PROPS: properties(); break;
+    case ID_FIND: find_here(); break;
     case ID_RESTORE: do_restore(); break;
     case ID_EMPTY: do_empty(); break;
     case ID_CLOSE: PostMessage(frame, WM_CLOSE, 0, 0); break;
@@ -303,7 +311,7 @@ static HGLOBAL handle(char FAR **s) { u16 v = 0; char FAR *p = *s; for (; isxdig
 
 int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how)
 {
-    WNDCLASS c; MSG m; HACCEL keys; char s[2 * MAXP]; int w, h, x, y, many = 0; HWND o; char what = 0;
+    WNDCLASS c; MSG m; HACCEL keys; char s[2 * MAXP]; int w, h, x, y, many = 0; HWND o; char what = 0; static char pick[14];
     inst = me; early = !GetProcAddress(GetModuleHandle("USER"), "GetWindowPlacement"); SetErrorMode(SEM_FAILCRITICALERRORS);
     GetPrivateProfileString("Vela", "Language", "en", s, sizeof s, ini); if (s[0] == 'e' && s[1] == 's') lang = SPANISH;
     view = GetPrivateProfileInt(section, "View", V_DETAILS, ini) % 3; sort_by = GetPrivateProfileInt(section, "Sort", 0, ini) & 3; sort_down = GetPrivateProfileInt(section, "Down", 0, ini); hidden = GetPrivateProfileInt(section, "Hidden", 0, ini);
@@ -328,8 +336,8 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how)
     edit_was = (WNDPROC)SetWindowLong(address, GWL_WNDPROC, (LONG)edit_proc); keys = LoadAccelerators(me, "KEYS");
     drives_look(); tree_start(); lay_out(); ShowWindow(frame, how); UpdateWindow(frame);
     copy(s, args, MAXP); clean_path(s); if (what == 'c') s[0] = 0; else if (what == 'b') strcpy(s, "*"); else if (!s[0]) { GetWindowsDirectory(s, MAXP); s[3] = 0; }
-    { unsigned a; if (strlen(s) > 3 && !_dos_getfileattr(s, &a) && !(a & _A_SUBDIR)) parent(s); }
-    go(s, 0); SetFocus(list); look_again = 0;
+    { unsigned a; if (strlen(s) > 3 && !_dos_getfileattr(s, &a) && (!(a & _A_SUBDIR) || what == 's')) { copy(pick, last(s), sizeof pick); parent(s); } }        /* /s: a folder too is shown where it is */
+    go(s, 0); if (pick[0]) list_pick(pick); SetFocus(list); look_again = 0;
     for (;;) {
         while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) {
             HWND f; if (m.message == WM_QUIT) goto out;

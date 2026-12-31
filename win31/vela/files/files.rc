@@ -210,6 +210,7 @@ BEGIN
         MENUITEM "&Delete\tDel", ID_DELETE
         MENUITEM "Rena&me\tF2", ID_RENAME
         MENUITEM "P&roperties\tAlt+Enter", ID_PROPS
+        MENUITEM "Fi&nd...\tF3", ID_FIND
         MENUITEM SEPARATOR
         MENUITEM "Res&tore", ID_RESTORE
         MENUITEM "Empty Recycle &Bin", ID_EMPTY
@@ -320,6 +321,7 @@ BEGIN
         MENUITEM "&Eliminar\tSupr", ID_DELETE
         MENUITEM "Cambiar no&mbre\tF2", ID_RENAME
         MENUITEM "&Propiedades\tAlt+Intro", ID_PROPS
+        MENUITEM "&Buscar...\tF3", ID_FIND
         MENUITEM SEPARATOR
         MENUITEM "&Restaurar", ID_RESTORE
         MENUITEM "Vaciar pape&lera", ID_EMPTY
@@ -421,6 +423,7 @@ END
 KEYS ACCELERATORS
 BEGIN
     VK_F2, ID_RENAME, VIRTKEY
+    VK_F3, ID_FIND, VIRTKEY
     VK_F4, ID_ADDRESS, VIRTKEY
     VK_F5, ID_REFRESH, VIRTKEY
     VK_F6, ID_NEXT_PANE, VIRTKEY
