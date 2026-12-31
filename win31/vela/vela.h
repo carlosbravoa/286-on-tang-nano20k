@@ -42,7 +42,7 @@ HICON icon_of(Shortcut FAR *s, u8 FAR *own);      /* own: destroy it afterwards 
 /* shell.c */
 extern HWND pm;                                 /* installers take it for Program Manager */
 extern int is_shell;                            /* Windows started this instead of Program Manager */
-BOOL shell_open(void); void shell_close(void); void shell_startup(char FAR *args); int shell_on(void); BOOL shell_set(int on);
+BOOL shell_open(void); void shell_close(void); void shell_startup(char FAR *args);
 void shell_changed(void);                       /* the groups are not what they were */
 void run_shortcut(Shortcut *s, int show, int key);
 

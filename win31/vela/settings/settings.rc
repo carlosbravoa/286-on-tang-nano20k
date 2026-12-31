@@ -1,0 +1,164 @@
+/* vela settings - Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later */
+#include <windows.h>
+#include "res.h"
+
+VELA ICON "vela.ico"
+
+STRINGTABLE
+BEGIN
+    1, "(None)"
+    2, "(Now)"
+    3, "Vela"
+    4, "Windows Default"
+    5, "Pictures|*.bmp|All files|*.*|"
+    6, "The buttons change when Windows starts again. Restart Windows now?"
+    7, "The buttons change the next time you start Windows."
+    8, "%s cannot be written. The disk may be full or the file protected."
+    9, "%s cannot be shown as wallpaper."
+    10, "Active window"
+    11, "Inactive window"
+    12, "Menu"
+    13, "Chosen"
+    14, "Text in a window"
+    15, "Button"
+    16, "The folder %s cannot be made."
+    20, "Desktop"
+    21, "Behind document windows"
+    22, "Window"
+    23, "Window text"
+    24, "Menu"
+    25, "Menu text"
+    26, "Active title"
+    27, "Inactive title"
+    28, "Active title text"
+    29, "Active border"
+    30, "Inactive border"
+    31, "Window frame"
+    32, "Scroll bars"
+    33, "Button"
+    34, "Button shadow"
+    35, "Button text"
+    36, "Unavailable text"
+    37, "Chosen"
+    38, "Chosen text"
+    39, "Inactive title text"
+    40, "Button light"
+END
+
+STRINGTABLE
+BEGIN
+    501, "(Ninguno)"
+    502, "(Ahora)"
+    503, "Vela"
+    504, "Predeterminado de Windows"
+    505, "Im\341genes|*.bmp|Todos|*.*|"
+    506, "Los botones cambian cuando Windows empieza de nuevo. \277Reiniciar Windows ahora?"
+    507, "Los botones cambian la pr\363xima vez que inicie Windows."
+    508, "No se puede escribir %s. Puede que el disco est\351 lleno o el archivo protegido."
+    509, "%s no se puede mostrar como papel tapiz."
+    510, "Ventana activa"
+    511, "Ventana inactiva"
+    512, "Men\372"
+    513, "Elegido"
+    514, "Texto en una ventana"
+    515, "Bot\363n"
+    516, "No se puede crear la carpeta %s."
+    520, "Escritorio"
+    521, "Detr\341s de los documentos"
+    522, "Ventana"
+    523, "Texto de ventana"
+    524, "Men\372"
+    525, "Texto de men\372"
+    526, "T\355tulo activo"
+    527, "T\355tulo inactivo"
+    528, "Texto de t\355tulo activo"
+    529, "Borde activo"
+    530, "Borde inactivo"
+    531, "Marco de ventana"
+    532, "Barras de desplazamiento"
+    533, "Bot\363n"
+    534, "Sombra de bot\363n"
+    535, "Texto de bot\363n"
+    536, "Texto no disponible"
+    537, "Elegido"
+    538, "Texto elegido"
+    539, "Texto de t\355tulo inactivo"
+    540, "Luz de bot\363n"
+END
+
+100 DIALOG 40, 20, 250, 215
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Vela Settings"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "&Background", ID_TAB + 0, "BUTTON", BS_OWNERDRAW | WS_GROUP | WS_TABSTOP, 6, 5, 62, 15
+    CONTROL "C&olors", ID_TAB + 1, "BUTTON", BS_OWNERDRAW | WS_TABSTOP, 68, 5, 62, 15
+    CONTROL "&General", ID_TAB + 2, "BUTTON", BS_OWNERDRAW | WS_TABSTOP, 130, 5, 62, 15
+    CONTROL "", ID_MONITOR, "STATIC", SS_LEFT | WS_GROUP, 16, 29, 96, 76
+    LTEXT "&Pattern:", 110, 124, 29, 110, 9
+    COMBOBOX ID_PATTERNS, 124, 39, 112, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL "&Center", ID_CENTER, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 124, 62, 100, 12
+    CONTROL "&Tile", ID_TILE, "BUTTON", BS_AUTORADIOBUTTON, 124, 76, 100, 12
+    LTEXT "&Wallpaper:", 111, 16, 110, 100, 9, WS_GROUP
+    LISTBOX ID_WALLS, 16, 120, 166, 66, LBS_NOTIFY | LBS_SORT | WS_BORDER | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Bro&wse...", ID_BROWSE, 188, 120, 48, 14
+    CONTROL "", ID_SCENE, "STATIC", SS_LEFT | WS_GROUP, 16, 28, 218, 92
+    LTEXT "&Scheme:", 150, 16, 125, 100, 9
+    COMBOBOX ID_SCHEMES, 16, 135, 218, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "&Item:", 151, 16, 154, 100, 9
+    COMBOBOX ID_PARTS, 16, 164, 130, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL "", ID_SAMPLE, "STATIC", SS_LEFT, 152, 164, 26, 13
+    PUSHBUTTON "Colo&r...", ID_COLOR, 184, 163, 50, 14
+    GROUPBOX "Language", 190, 16, 27, 218, 28, WS_GROUP
+    CONTROL "&English", ID_ENGLISH, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 24, 38, 80, 12
+    CONTROL "Espa\361o&l", ID_SPANISH, "BUTTON", BS_AUTORADIOBUTTON, 112, 38, 80, 12
+    GROUPBOX "Taskbar and Start menu", 191, 16, 60, 218, 62, WS_GROUP
+    CONTROL "Show the cloc&k", ID_CLOCK, "BUTTON", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 24, 72, 200, 12
+    CONTROL "Start Windows with &Vela", ID_SHELL, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 86, 200, 12
+    LTEXT "&Documents folder:", 193, 24, 104, 84, 9
+    EDITTEXT ID_DOCS, 110, 102, 116, 12, ES_AUTOHSCROLL
+    GROUPBOX "Windows", 192, 16, 127, 218, 28, WS_GROUP
+    CONTROL "&New buttons and icons (when Windows starts again)", ID_LOOK, "BUTTON", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 24, 138, 206, 12
+    DEFPUSHBUTTON "OK", IDOK, 96, 196, 46, 14, WS_GROUP
+    PUSHBUTTON "Cancel", IDCANCEL, 147, 196, 46, 14
+    PUSHBUTTON "&Apply", ID_APPLY, 198, 196, 46, 14
+END
+
+600 DIALOG 40, 20, 250, 215
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Configuraci\363n de Vela"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "&Fondo", ID_TAB + 0, "BUTTON", BS_OWNERDRAW | WS_GROUP | WS_TABSTOP, 6, 5, 62, 15
+    CONTROL "C&olores", ID_TAB + 1, "BUTTON", BS_OWNERDRAW | WS_TABSTOP, 68, 5, 62, 15
+    CONTROL "&General", ID_TAB + 2, "BUTTON", BS_OWNERDRAW | WS_TABSTOP, 130, 5, 62, 15
+    CONTROL "", ID_MONITOR, "STATIC", SS_LEFT | WS_GROUP, 16, 29, 96, 76
+    LTEXT "&Dise\361o:", 110, 124, 29, 110, 9
+    COMBOBOX ID_PATTERNS, 124, 39, 112, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL "&Centrado", ID_CENTER, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 124, 62, 100, 12
+    CONTROL "&Mosaico", ID_TILE, "BUTTON", BS_AUTORADIOBUTTON, 124, 76, 100, 12
+    LTEXT "Papel &tapiz:", 111, 16, 110, 100, 9, WS_GROUP
+    LISTBOX ID_WALLS, 16, 120, 166, 66, LBS_NOTIFY | LBS_SORT | WS_BORDER | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "E&xaminar...", ID_BROWSE, 188, 120, 48, 14
+    CONTROL "", ID_SCENE, "STATIC", SS_LEFT | WS_GROUP, 16, 28, 218, 92
+    LTEXT "E&squema:", 150, 16, 125, 100, 9
+    COMBOBOX ID_SCHEMES, 16, 135, 218, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Eleme&nto:", 151, 16, 154, 100, 9
+    COMBOBOX ID_PARTS, 16, 164, 130, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL "", ID_SAMPLE, "STATIC", SS_LEFT, 152, 164, 26, 13
+    PUSHBUTTON "Colo&r...", ID_COLOR, 184, 163, 50, 14
+    GROUPBOX "Idioma", 190, 16, 27, 218, 28, WS_GROUP
+    CONTROL "&English", ID_ENGLISH, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 24, 38, 80, 12
+    CONTROL "Espa\361o&l", ID_SPANISH, "BUTTON", BS_AUTORADIOBUTTON, 112, 38, 80, 12
+    GROUPBOX "Barra de tareas y men\372 Inicio", 191, 16, 60, 218, 62, WS_GROUP
+    CONTROL "Mostrar el relo&j", ID_CLOCK, "BUTTON", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 24, 72, 200, 12
+    CONTROL "Iniciar Windows con &Vela", ID_SHELL, "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 86, 200, 12
+    LTEXT "Carpeta de &documentos:", 193, 24, 104, 84, 9
+    EDITTEXT ID_DOCS, 110, 102, 116, 12, ES_AUTOHSCROLL
+    GROUPBOX "Windows", 192, 16, 127, 218, 28, WS_GROUP
+    CONTROL "&Botones e iconos nuevos (al reiniciar Windows)", ID_LOOK, "BUTTON", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 24, 138, 206, 12
+    DEFPUSHBUTTON "Aceptar", IDOK, 96, 196, 46, 14, WS_GROUP
+    PUSHBUTTON "Cancelar", IDCANCEL, 147, 196, 46, 14
+    PUSHBUTTON "A&plicar", ID_APPLY, 198, 196, 46, 14
+END
+

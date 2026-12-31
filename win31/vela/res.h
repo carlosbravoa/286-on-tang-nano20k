@@ -25,9 +25,7 @@
 #define S_NO_PROGRAM 22
 #define S_CANNOT 23
 #define S_FILTER 24
-#define S_LOOK 25
-#define S_LOOK_ASK 26
-#define S_LOOK_LATER 27
+#define S_VELA 25
 #define S_COMPUTER 28
 #define S_OPEN 29
 #define S_TO_DESK 30
@@ -84,10 +82,8 @@
 #define ID_CASCADE 211
 #define ID_TILE 212
 #define ID_ALL_DOWN 213
-#define ID_ENGLISH 214
-#define ID_SPANISH 215
+#define ID_VELA 214
 #define ID_QUIT 216
-#define ID_LOOK 217
 #define ID_WINDOW 220
 #define ID_ENTRY 221
 #define ID_DESK 222

@@ -12,11 +12,15 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools'))
 from fatimg import Fat
 
+def picture(w=200, h=150):                      # a .BMP: red above, yellow below, a blue bar at the left
+    import io; i = Image.new('RGB', (w, h), (255, 0, 0)); i.paste((255, 255, 0), (0, h // 2, w, h)); i.paste((0, 0, 255), (0, 0, 20, h)); b = io.BytesIO(); i.quantize(16).save(b, 'BMP'); return b.getvalue()
 class Sheet:
     def __init__(s, disk, out, name):
         s.name, s.out, s.pics = name, out, []; s.img = f'{out}/{name}.img'; shutil.copy(disk, s.img)
         if name.startswith('f_'): put_files(s.img)
         if name.startswith('s_'): shell_disk(s.img, name)
+        if name.startswith('set_'): f = Fat(s.img + '@4032'); f.write('WINDOWS/TEST.BMP', picture()); f.save()
+        if name == 'set_none': ini(s.img, 'WIN.INI', 'Desktop', Wallpaper='test.bmp', TileWallpaper='1')
         s.floppy = f'{out}/{name}.flp' if name == 'f_floppy' else None
         if s.floppy: open(s.floppy, 'wb').write(bytes(1474560)); subprocess.run(['/sbin/mkfs.fat', s.floppy], check=True, capture_output=True)
         s.v = VM(s.img, floppy=s.floppy)
@@ -73,8 +77,8 @@ class Disk:                                     # what is on it when the test is
         if name not in s.all or s.f.read(name) != data: s.bad.append('not the same: ' + name)
         return s
 def ini(img, file, section, **lines):           # sets lines of an .INI of Windows
-    f = Fat(img + '@4032'); t = f.read('WINDOWS/' + file).decode('latin1').split('\r\n'); at = next(i for i, l in enumerate(t) if l.strip().lower() == f'[{section}]'); end = next((i for i in range(at + 1, len(t)) if t[i].startswith('[')), len(t))
-    t[at + 1:end] = [f'{k}={v}' for k, v in lines.items()] + [l for l in t[at + 1:end] if l.split('=')[0].strip().lower() not in lines]; f.write('WINDOWS/' + file, '\r\n'.join(t).encode('latin1')); f.save()
+    f = Fat(img + '@4032'); t = f.read('WINDOWS/' + file).decode('latin1').split('\r\n'); at = next(i for i, l in enumerate(t) if l.strip().lower() == f'[{section}]'.lower()); end = next((i for i in range(at + 1, len(t)) if t[i].startswith('[')), len(t))
+    t[at + 1:end] = [f'{k}={v}' for k, v in lines.items()] + [l for l in t[at + 1:end] if l.split('=')[0].strip().lower() not in [k.lower() for k in lines]]; f.write('WINDOWS/' + file, '\r\n'.join(t).encode('latin1')); f.save()
 def shell_disk(img, name):                      # "win" starts what shell= says; DDETEST.EXE (built by the caller, DDETEST=its path) is there
     f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b''))
     if os.environ.get('DDETEST'): f.write('WINDOWS/DDETEST.EXE', open(os.environ['DDETEST'], 'rb').read())
@@ -150,9 +154,34 @@ def shut(s, v, *keys):                          # and Windows comes back by itse
 def restart(s, v): shut(s, v, 'down')
 def reboot(s, v): shut(s, v, 'down', 'down')
 def dos(s, v): start(v, 'command.com'); s(2); v.type('exit'); v.key('ret'); s(2.5); v.key('ctrl-esc'); s(.8)
-def look(s, v):                                 # buttons, arrows, boxes, icons of messages; then the switch of the taskbar's menu
+def look(s, v):                                 # buttons, arrows, boxes, icons of messages
     start(v, 'winfile'); s(1); start(v, 'notepad'); v.type('abc'); v.key('home', 'alt-s'); time.sleep(.4); v.key('f'); s(.8); v.key('esc', 'esc', 'alt-f4'); s(1); v.key('esc'); time.sleep(.4)
-    v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1); bar(v); s(.4); v.key('up', 'up', 'ret'); s(1.2); v.key('ret'); s(2.5); s(4)
+    v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1)
+
+def profile(d, file, section):                  # what an .INI says
+    r = {}; at = 0
+    for l in d.f.read('WINDOWS/' + file).decode('latin1').split('\r\n'):
+        if l.startswith('['): at = l.strip().lower() == f'[{section}]'.lower()
+        elif at and '=' in l: k, x = l.split('=', 1); r[k.strip().lower()] = x.strip()
+    return r
+def differs(d, *want): return d.bad + [f'{f} [{s}] {k}: {profile(d, f, s).get(k)!r}, not {x!r}' for f, s, k, x in want if profile(d, f, s).get(k) != x]
+def set_open(v, letter): v.key('ctrl-esc'); time.sleep(.4); v.key('s', 'ret'); time.sleep(.5); v.key('ret'); time.sleep(2.2); v.key('alt-' + letter); time.sleep(1)
+def path(v, p):                                 # letters, : and \\ on either keyboard
+    for c in p: v.key(('shift-dot' if spanish else 'shift-semicolon') if c == ':' else ('alt_r-grave_accent' if spanish else 'backslash') if c == '\\' else c)
+def set_back(s, v):                             # a wallpaper and a pattern, tiled, then in the middle
+    v.click(420, 380, 2); time.sleep(.5); v.key('up', 'ret'); s(2.5); v.key('alt-w', 't'); s(2); v.key('alt-t'); s(1.5); v.key('alt-p', 'down', 'down', 'down'); s(.6); v.key('alt-a'); s(3)
+    v.key('alt-c'); time.sleep(1); v.key('ret'); s(3)
+    return lambda d: differs(d, ('WIN.INI', 'desktop', 'wallpaper', 'test.bmp'), ('WIN.INI', 'desktop', 'tilewallpaper', '0')) + ['no pattern'] * (len(profile(d, 'WIN.INI', 'desktop')['pattern'].split()) != 8)
+def set_none(s, v):                             # from a wallpaper to none
+    set_open(v, 'b'); s(1); v.key('alt-w', 'home'); s(1); v.key('ret'); s(3)
+    return lambda d: d.bad + ['still a wallpaper: ' + profile(d, 'WIN.INI', 'desktop')['wallpaper']] * (not profile(d, 'WIN.INI', 'desktop')['wallpaper'].startswith('('))
+def set_colors(s, v):                           # one of ours; the picture chooses a part; one of CONTROL.INI is only looked at
+    start(v, 'notepad'); set_open(v, 'o'); s(.5); v.key('alt-s', 'home', 'down'); s(.8); v.key('alt-a'); s(2.5); v.click(300, 180); s(.6); v.key('alt-s', 'end'); s(.8); v.key('alt-r'); s(1.5); v.key('esc'); time.sleep(.5); v.key('esc'); s(1.5)
+    return lambda d: differs(d, ('WIN.INI', 'colors', 'background', '0 128 128'), ('WIN.INI', 'colors', 'menu', '192 192 192'), ('WIN.INI', 'colors', 'activetitle', '0 0 128'), ('CONTROL.INI', 'current', 'color schemes', 'Vela'))
+def set_general(s, v):                          # Spanish, no clock, Vela as the shell, another folder: first one that cannot be
+    set_open(v, 'g'); s(.4); v.key('alt-l'); v.key('alt-k', 'alt-v', 'alt-d', 'home', 'shift-end'); path(v, 'q:\\x'); v.key('ret'); s(1); v.key('ret'); time.sleep(.5); v.key('home', 'shift-end'); path(v, 'c:\\work\\mine'); s(.4); v.key('ret'); s(2); v.key('ctrl-esc'); s(.7); v.key('d'); s(2.5)
+    v.key('alt-f4'); time.sleep(.8); v.key('ctrl-esc'); time.sleep(.4); v.key('c'); time.sleep(.5); v.key('ret'); time.sleep(2.2); v.key('alt-g'); s(1); v.key('esc')
+    return lambda d: differs(d, ('VELA.INI', 'Vela', 'language', 'es'), ('VELA.INI', 'Vela', 'clock', '0'), ('VELA.INI', 'Vela', 'documents', 'C:\\WORK\\MINE'), ('SYSTEM.INI', 'boot', 'shell', 'C:\\VELA\\VELA.EXE')) + ['no folder'] * (d.f.find('WORK/MINE')[1] is None)
 
 def desk(s, v):                                 # select, open, move, band, menus, a new one from the Start menu
     s(.5); v.click(40, 100); s(.4); v.key('down', 'down'); s(.4); v.key('ret'); s(2); v.key('alt-f4'); time.sleep(.8)
@@ -164,8 +193,6 @@ def desk_new(s, v):
     v.key('ctrl-esc'); time.sleep(.4); v.key('p'); time.sleep(.6); v.key('ret'); time.sleep(.6); v.key('down', 'down'); s(.5)
 def desk_top(s, v):                             # it stays below, Alt+Tab passes it by, Alt+F4 on it shuts down
     start(v, 'notepad'); start(v, 'calc'); v.click(500, 300); s(.7); v.key('alt-tab'); s(.8); v.key('alt-tab'); s(.8); bar(v, 'm'); s(1.2); v.click(500, 300); v.key('alt-f4'); s(.8); v.key('esc'); s(.5);
-def paper(s, v):                                # the page of Control Panel: another pattern
-    v.click(420, 380, 2); time.sleep(.5); v.key('up', 'ret'); s(2.5); v.key('down', 'down', 'down'); s(.4); v.key('ret'); s(1.5); v.click(420, 380); v.key('n', 'ret'); s(1.5)
 def wall(s, v):                                 # C:\\WINDOWS\\WIN.INI of this disk has a wallpaper
     s(.5); start(v, 'calc'); v.drag((300, 120), (450, 60)); s(1.5); v.key('alt-f4'); s(1); v.drag((40, 30), (200, 105)); s(.8)
 
@@ -286,7 +313,7 @@ def s_switch(s, v):                             # beside Program Manager: on; th
 def plain(img): f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b'')); f.save()
 def s_rescue(s, v): s.progman(); s(0); v.key('ret'); time.sleep(1); s.progman(); s(0)          # Vela cannot start: Program Manager does
 
-tests = dict(docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, paper=paper, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
+tests = dict(set_back=set_back, set_none=set_none, set_colors=set_colors, set_general=set_general, docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name); check = None
     try:

@@ -5,6 +5,7 @@
    them for visible; the taskbar shows them.  All state is asked of Windows again whenever something happens. */
 #include "vela.h"
 #include "groups.h"
+#include "boot.h"
 #include <stdlib.h>
 #include <shellapi.h>
 #include <commdlg.h>
@@ -17,7 +18,7 @@ HWND bar, root; int cx_screen, cy_screen;
 #define START_W 58
 #define MAX_WIN 32
 typedef struct { HWND h; int slot; char text[64]; u8 seen; } Win;
-static Win win[MAX_WIN]; static int nwin, start_down, sunk /* hidden */, tray_w = 60; static HWND active, last_active; static char now[24];
+static Win win[MAX_WIN]; static int nwin, start_down, sunk /* hidden */, tray_w = 60; static int clock = 1; static HWND active, last_active; static char now[24];
 static u8 used[MAX_WIN];
 static HINSTANCE dll; static VELAHOOK hook; static HBRUSH dither;
 static BOOL (WINAPI *get_place)(HWND, WINDOWPLACEMENT FAR *), (WINAPI *set_place)(HWND, const WINDOWPLACEMENT FAR *);     /* early versions of 3.1 do not have them */ static char ini[] = "VELA.INI", last_run[128];
@@ -50,7 +51,7 @@ static void paint(HDC dc, RECT *what)
     }
     for (i = 0; i < nwin; i++) { place(i, &r); if (IntersectRect(&x, &r, what)) draw_button(dc, i); }
     place_tray(&r);
-    if (IntersectRect(&x, &r, what)) {
+    if (clock && IntersectRect(&x, &r, what)) {
         paint_line(dc, r.left, r.top, tray_w, 1, GRAY_BRUSH); paint_line(dc, r.left, r.top, 1, r.bottom - r.top, GRAY_BRUSH);
         paint_line(dc, r.left, r.bottom - 1, tray_w, 1, WHITE_BRUSH); paint_line(dc, r.right - 1, r.top, 1, r.bottom - r.top, WHITE_BRUSH);
         SelectObject(dc, plain); i = LOWORD(GetTextExtent(dc, now, strlen(now))); TextOut(dc, r.left + (tray_w - i) / 2, r.top + 4, now, strlen(now));
@@ -256,32 +257,14 @@ BOOL CALLBACK __export OffProc(HWND d, UINT msg, WPARAM w, LPARAM l)
 }
 int dialog(int id, DLGPROC f) { FARPROC p = MakeProcInstance((FARPROC)f, inst); int r; asking++; r = DialogBox(inst, MAKEINTRESOURCE(lang + id), bar, (DLGPROC)p); asking--; FreeProcInstance(p); if (GetActiveWindow() == bar) take_focus(); return r; }
 
-/* ---- the page of Control Panel for the desktop; early versions of 3.1 have no MAIN.CPL, and get all of Control Panel ---- */
-typedef LONG (CALLBACK *APPLET)(HWND, UINT, LONG, LONG);
-#define PAGE_DESKTOP 4
-void background(void)
+/* ---- VELASET.EXE has the settings ---- */
+static BOOL beside(char *line, char *name)      /* the program with that name where VELA.EXE is */
 {
-    static struct { int icon, name, info; LONG data; } page;
-    HINSTANCE d; APPLET f; UINT old = SetErrorMode(SEM_NOOPENFILEERRORBOX); int ok = 0;
-    if (asking) return;
-    d = LoadLibrary("MAIN.CPL"); SetErrorMode(old);
-    if (d >= HINSTANCE_ERROR) {
-        f = (APPLET)GetProcAddress(d, "CPlApplet"); asking++;
-        if (f && f(bar, 1, 0, 0)) { ok = f(bar, 2, 0, 0) > PAGE_DESKTOP; if (ok) { f(bar, 3, PAGE_DESKTOP, (LONG)(LPVOID)&page); f(bar, 5, PAGE_DESKTOP, page.data); f(bar, 6, PAGE_DESKTOP, page.data); } f(bar, 7, 0, 0); }        /* init, count, inquire, double click, stop, exit */
-        asking--; FreeLibrary(d); if (GetActiveWindow() == bar) take_focus();
-    }
-    if (!ok) run("CONTROL.EXE", "", SW_SHOWNORMAL);
+    char *p, *cut; OFSTRUCT o; GetModuleFileName(inst, line, 128); for (p = cut = line; *p; p++) if (*p == '\\') cut = p + 1;
+    strcpy(cut, name); return OpenFile(line, &o, OF_EXIST) != HFILE_ERROR;
 }
-
-/* ---- the look: our display driver has a second set of buttons and icons, and Windows takes them from it when it starts ---- */
-static int has_look(void) { HMODULE d = GetModuleHandle("DISPLAY"); return d && FindResource(d, MAKEINTRESOURCE(36754U), RT_BITMAP) != 0; }
-static int look_on(void) { char b[8]; GetPrivateProfileString("286svga", "look", "", b, sizeof b, "SYSTEM.INI"); return (b[0] | 32) == 'v' && (b[1] | 32) == 'e'; }
-static void switch_look(void)
-{
-    WritePrivateProfileString("286svga", "look", look_on() ? NULL : (LPSTR)"vela", "SYSTEM.INI");
-    if (!get_place) say(text(S_LOOK_LATER), MB_OK | MB_ICONINFORMATION);        /* an early 3.1 cannot restart */
-    else if (say(text(S_LOOK_ASK), MB_YESNO | MB_ICONQUESTION) == IDYES) ExitWindows(EW_RESTARTWINDOWS, 0);
-}
+static void settings(char *page) { static char line[140]; if (beside(line, "VELASET.EXE")) { strcat(line, page); run(line, "", SW_SHOWNORMAL); } else run("CONTROL.EXE", "", SW_SHOWNORMAL); }
+void background(void) { settings(" /b"); }
 
 /* ---- the menus ---- */
 static int entry;                                /* the group or item whose menu is open */
@@ -303,11 +286,10 @@ void fill_menu(Menu *m, int id)
         menu_add(m, text(S_HELP), ART_HELP, ID_HELP, 0); menu_add(m, text(S_RUN), ART_RUN, ID_RUN, 0); menu_add(m, "", -1, 0, M_LINE); menu_add(m, text(S_OFF), ART_OFF, ID_OFF, 0); break;
     case ID_PROGRAMS: groups_menu(m); break;
     case ID_SETTINGS:
-        menu_add(m, text(S_CONTROL), ART_SETTINGS, ID_CONTROL, 0); menu_add(m, text(S_PRINT), ART_WINDOW, ID_PRINT, 0); menu_add(m, text(S_SETUP), ART_WINDOW, ID_SETUP, 0); break;
+        menu_add(m, text(S_VELA), ART_LOGO, ID_VELA, 0); menu_add(m, text(S_CONTROL), ART_SETTINGS, ID_CONTROL, 0); menu_add(m, text(S_PRINT), ART_WINDOW, ID_PRINT, 0); menu_add(m, text(S_SETUP), ART_WINDOW, ID_SETUP, 0); break;
     case ID_BAR:
         menu_add(m, text(S_CASCADE), -1, ID_CASCADE, 0); menu_add(m, text(S_TILE), -1, ID_TILE, 0); menu_add(m, text(S_ALL_DOWN), -1, ID_ALL_DOWN, 0); menu_add(m, "", -1, 0, M_LINE);
-        menu_add(m, "English", -1, ID_ENGLISH, lang == ENGLISH ? M_MARK : 0); menu_add(m, "Espa\361ol", -1, ID_SPANISH, lang == SPANISH ? M_MARK : 0); menu_add(m, "", -1, 0, M_LINE);
-        if (has_look()) { menu_add(m, text(S_LOOK), -1, ID_LOOK, look_on() ? M_MARK : 0); menu_add(m, "", -1, 0, M_LINE); }
+        menu_add(m, text(S_VELA), -1, ID_VELA, 0);
         menu_add(m, text(S_SHELL), -1, ID_SHELL, shell_on() ? M_MARK : 0);
         if (!is_shell) menu_add(m, text(S_QUIT), -1, ID_QUIT, 0);
         break;
@@ -358,9 +340,7 @@ static void about_item(int id, POINT p)
 static BOOL documents(Shortcut *s)
 {
     static char msg[160]; unsigned a; int n, there;
-    memset(s, 0, sizeof *s); strcpy(s->name, text(S_DOCS)); GetPrivateProfileString("Vela", "Documents", "", s->command, 66, ini);
-    if (!s->command[0]) { GetWindowsDirectory(s->command, 66); strcpy(s->command + 3, "DOCUMENT"); }        /* on the disk of Windows */
-    n = strlen(s->command); if (n > 3 && s->command[n - 1] == '\\') s->command[--n] = 0;
+    memset(s, 0, sizeof *s); strcpy(s->name, text(S_DOCS)); documents_dir(s->command); n = strlen(s->command);
     AnsiToOem(s->command, msg); there = n <= 3 || !_dos_getfileattr(msg, &a) && a & _A_SUBDIR || !mkdir(msg);
     if (!there) { wsprintf(msg, text(S_NO_WRITE), (LPSTR)s->command); say(msg, MB_OK | MB_ICONEXCLAMATION); return FALSE; }
     if (n > 3) strcat(s->command, "\\");
@@ -379,7 +359,7 @@ static void switch_shell(void)
     if (!shell_set(on)) { static char msg[120]; wsprintf(msg, text(S_NO_WRITE), (LPSTR)"SYSTEM.INI"); say(msg, MB_OK | MB_ICONEXCLAMATION); }
 }
 
-static void set_lang(int to) { RECT r; lang = to; WritePrivateProfileString("Vela", "Language", to == SPANISH ? "es" : "en", ini); SetRect(&r, 0, 0, START_W + 4, HIGH); InvalidateRect(bar, &r, FALSE); desk_words(); }
+static void read_settings(void) { char s[8]; GetPrivateProfileString("Vela", "Language", "en", s, sizeof s, ini); lang = s[0] == 'e' && s[1] == 's' ? SPANISH : ENGLISH; clock = GetPrivateProfileInt("Vela", "Clock", 1, ini); tray_w = clock ? 60 : 14; /* a place for the right button */ }
 
 static char FAR *given;                         /* the command line: "win program" gives it to the shell */
 static void command(int id)
@@ -400,9 +380,7 @@ static void command(int id)
         break;
     case ID_CASCADE: case ID_TILE: arrange(id); break;
     case ID_ALL_DOWN: for (i = 0; i < nwin; i++) if (!IsIconic(win[i].h) && GetWindowLong(win[i].h, GWL_STYLE) & WS_MINIMIZEBOX && IsWindowEnabled(win[i].h)) PostMessage(win[i].h, WM_SYSCOMMAND, SC_MINIMIZE, 0); break;
-    case ID_ENGLISH: set_lang(ENGLISH); break;
-    case ID_SPANISH: set_lang(SPANISH); break;
-    case ID_LOOK: switch_look(); break;
+    case ID_VELA: settings(" /g"); break;
     case ID_SHELL: switch_shell(); break;
     case ID_STARTUP: shell_startup(given); break;
     case ID_QUIT: DestroyWindow(bar); break;
@@ -458,6 +436,7 @@ LRESULT CALLBACK __export BarProc(HWND w, UINT msg, WPARAM a, LPARAM b)
     case WM_TIMER: look(); tell_time(0); return 0;
     case WM_VELA:
         if (a == V_START) { start_menu(); return 0; }
+        if (a == V_SETTINGS) { read_settings(); tell_time(1); InvalidateRect(w, NULL, FALSE); desk_words(); return 0; }
         while (PeekMessage(&m, w, WM_VELA, WM_VELA, PM_REMOVE)) if (m.wParam == V_START) { PostMessage(w, WM_VELA, V_START, 0); break; }
         look(); return 0;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
@@ -467,7 +446,7 @@ LRESULT CALLBACK __export BarProc(HWND w, UINT msg, WPARAM a, LPARAM b)
     case WM_RBUTTONUP:
         at = MAKEPOINT(b); i = button_at(at); about = i >= 0 ? win[i].h : 0; if (asking) return 0;
         i = menu_track(about ? ID_WINDOW : ID_BAR, at.x, cy_screen - HIGH + 2, 0);
-        if (i && !about) { command(i); if ((i == ID_CASCADE || i == ID_TILE || i == ID_ENGLISH || i == ID_SPANISH) && last_active && IsWindow(last_active) && !IsIconic(last_active)) SetActiveWindow(last_active); }     /* back to work */
+        if (i && !about) { command(i); if ((i == ID_CASCADE || i == ID_TILE) && last_active && IsWindow(last_active) && !IsIconic(last_active)) SetActiveWindow(last_active); }     /* back to work */
         else if (i && IsWindow(about)) { if (i == SC_CLOSE || i == SC_MINIMIZE) PostMessage(about, WM_SYSCOMMAND, i, 0); else { show(about); PostMessage(about, WM_SYSCOMMAND, i, 0); } }
         return 0;
     case WM_WININICHANGE: tell_time(1); return 0;
@@ -486,13 +465,13 @@ static int failed(int where) { char s[40]; wsprintf(s, "Vela cannot start (%d)."
 
 int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how)
 {
-    WNDCLASS c; MSG m; int i; static u16 dots[8] = { 0x5555, 0xAAAA, 0x5555, 0xAAAA, 0x5555, 0xAAAA, 0x5555, 0xAAAA }; HBITMAP b; char s[8], *p, *cut = 0; static char path[144];
+    WNDCLASS c; MSG m; int i; static u16 dots[8] = { 0x5555, 0xAAAA, 0x5555, 0xAAAA, 0x5555, 0xAAAA, 0x5555, 0xAAAA }; HBITMAP b; char *p, *cut = 0; static char path[144];
     if (before) { HWND h = FindWindow("VelaBar", NULL); if (h) PostMessage(h, WM_VELA, V_START, 0); return 0; }
     get_place = (void FAR *)GetProcAddress(GetModuleHandle("USER"), "GetWindowPlacement"); set_place = (void FAR *)GetProcAddress(GetModuleHandle("USER"), "SetWindowPlacement"); if (!set_place) get_place = 0;
     for (i = 64; i > 8 && !SetMessageQueue(i); i /= 2) ;       /* 8 messages are not enough when an installer talks */
     inst = me; given = args; if (!shell_open()) return failed(4);
     cx_screen = GetSystemMetrics(SM_CXSCREEN); cy_screen = GetSystemMetrics(SM_CYSCREEN);
-    GetPrivateProfileString("Vela", "Language", "en", s, sizeof s, ini); if (s[0] == 'e' && s[1] == 's') lang = SPANISH;
+    read_settings();
     GetModuleFileName(me, path, sizeof path - 12); for (p = path; *p; p++) if (*p == '\\') cut = p + 1;       /* Windows looks for a DLL in other places */
     if (!cut) cut = path; strcpy(cut, "VELAHOOK.DLL"); i = SetErrorMode(SEM_NOOPENFILEERRORBOX); dll = LoadLibrary(path); SetErrorMode(i);
     if (dll < HINSTANCE_ERROR || !(hook = (VELAHOOK)GetProcAddress(dll, "HookVela"))) { MessageBox(NULL, path, "Vela", MB_OK | MB_ICONEXCLAMATION); return rescue(); }

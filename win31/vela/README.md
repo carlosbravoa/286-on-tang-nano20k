@@ -9,7 +9,7 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
 - **Start menu** (the button, or Ctrl+Esc): the groups of Program Manager with their icons, files, settings, Run, Shut Down.
   Menus follow the mouse and submenus open by themselves; arrows, Enter, Esc and first letters work too.
   The right button (or Shift+F10) on *Programs*, a group or a program changes them: new group, new shortcut, rename, remove, properties, put on the desktop.
-- **Instead of Program Manager:** *Start Windows with Vela*, in the menu of the right button on the clock. From the next start on, Windows starts with Vela, which
+- **Instead of Program Manager:** *Start Windows with Vela*, in the menu of the right button on the clock or in *Vela Settings*. From the next start on, Windows starts with Vela, which
   runs what `load=`, `run=` and the StartUp group say (not the group if Shift is held down), knows the shortcut keys of the programs, and
   answers installers that want to add a group or icons. The same choice again brings Program Manager back.
 - **Documents**, in the Start menu: a link to one folder, `C:\DOCUMENT` (`Documents=` under `[Vela]` in `VELA.INI`), made when it is opened for the first time.
@@ -29,8 +29,13 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
 - **Taskbar:** a button for each window, and the clock. A click shows a window or minimises it, the right button has its menu.
   Maximised windows end above the taskbar; minimised ones are only in it. A program that takes the whole screen hides it.
 - **Shut Down:** exit Windows, restart it, or restart the computer. After a restart of Windows, Vela is there only if it is the shell or `WIN.INI` starts it.
-- **Right button on the clock** or on an empty place: cascade, tile, minimise all, English or Spanish, start Windows with Vela, exit Vela (not when it is the shell).
-- **New Buttons and Icons**, in the same menu, if the display driver is the one of `../svga-driver`: other minimise, maximise and
+- **Right button on the clock** or on an empty place: cascade, tile, minimise all, *Vela Settings*, start Windows with Vela, exit Vela (not when it is the shell).
+- **Vela Settings** (*Settings* in the Start menu, the right button on the clock, or *Desktop Background* on the desktop), a window with three pages:
+  - *Background*: wallpaper and pattern, with a picture of how the screen will look.
+  - *Colors*: the schemes of Control Panel, one in the manner of Windows 95 ("Vela"), that of Windows, or each colour by itself; a click on the
+    picture chooses the part. All this is kept where Control Panel keeps it (`WIN.INI`, `CONTROL.INI`), so both show the same.
+  - *General*: English or Spanish, the clock, start Windows with Vela, the folder for documents, and new buttons and icons.
+- **New buttons and icons**, if the display driver is the one of `../svga-driver`: other minimise, maximise and
   restore buttons, arrows, check boxes and icons of messages. Windows loads them when it starts, so the change shows then, and it stays
   when Vela is not running. The line `look=vela` in `[286svga]` of `SYSTEM.INI` is all it writes.
 
@@ -62,19 +67,19 @@ starts Program Manager.
 - `files/`: `VELAFILE.EXE`, the file windows. `files.c` is the window, `list.c` and `tree.c` its two sides, `drag.c` dragging, `ops.c` copying, moving and
   deleting, `bin.c` the Recycle Bin, `props.c` the properties, `dos.c` the calls to DOS. Windows that show the same folder tell each other of changes.
   Drops from and to other programs are those of File Manager (`WM_DROPFILES`).
+- `settings/`: `VELASET.EXE`, the settings; it tells the taskbar when `VELA.INI` has changed. `boot.c` is the line `shell=` and the line `look=`.
 - The Recycle Bin is a hidden directory `\VELABIN` on each hard disk. Its file `INDEX` says where each thing was; the bin goes away when it is empty.
 - `common.c` is what both programs share. `icon.py` and `files/pics.py` draw the pictures.
-- *Desktop Background* asks `MAIN.CPL` for its page; early versions do not have that file, and Control Panel opens instead.
 
 Early versions of 3.1 lack `SetWindowsHookEx`, `GetWindowPlacement` and others, and their `ShellExecute` starts programs minimised;
 Vela does without. They cannot restart Windows or the computer either: those choices of Shut Down are grey there. In those versions a document (not a program) given to Run may still open minimised.
 
 ## Tests
 
-- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAFILE.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
+- `test/imports.py SYSTEM_DIRECTORY VELA.EXE VELAFILE.EXE VELASET.EXE VELAHOOK.DLL`: whether that Windows has every function that they call.
 - `test/run.py DISK OUTDIR`: Windows in QEMU (`../vm`); it presses keys, moves the mouse and leaves pictures to look at.
   The tests `f_...` are those of the file windows: they put files in `C:\TEST`, and afterwards look on the disk itself whether each file is where it should be,
-  with the same bytes, and whether the disk is sound (`fsck.fat`). The tests `s_...` are those of the shell; they read the group files from the disk.
+  with the same bytes, and whether the disk is sound (`fsck.fat`). The tests `set_...` are those of the settings. The tests `s_...` are those of the shell; they read the group files from the disk.
   `s_dde` needs `DDETEST=` the path of `test/ddetest.c`, built with Open Watcom: it talks to Vela as an installer does.
   `s_setup` needs the `SETUP.EXE` of Windows on the disk, and `s_dos` a DOS prompt that works.
   `VMS=` is how many machines run at once (8); with more than the computer can take, tests fail that are right.

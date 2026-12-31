@@ -10,23 +10,13 @@
 #include <shellapi.h>
 #include <stdlib.h>
 #include "groups.h"
+#include "boot.h"
 #include "res.h"
 #ifndef WM_SETHOTKEY
 #define WM_SETHOTKEY 0x32
 #endif
 
 int is_shell; HWND pm; static int current = -1;         /* the group for new items */
-
-/* ---- the line shell= ---- */
-static char boot[] = "boot", shell_key[] = "shell", system_ini[] = "SYSTEM.INI", ini[] = "VELA.INI", progman[] = "progman.exe";
-static int is_vela(char *file) { char *p, *base = file; for (p = file; *p; p++) if (*p == '\\' || *p == ':') base = p + 1; return !lstrcmpi(base, "VELA.EXE") || !lstrcmpi(base, "VELA"); }
-int shell_on(void) { static char s[128]; GetPrivateProfileString(boot, shell_key, "", s, sizeof s, system_ini); return is_vela(first_word(s)); }
-BOOL shell_set(int on)
-{
-    static char s[128], me[128]; GetModuleFileName(inst, me, sizeof me); GetPrivateProfileString(boot, shell_key, progman, s, sizeof s, system_ini);
-    if (on) { if (!is_vela(first_word(s))) WritePrivateProfileString("Vela", "Shell", s, ini); return WritePrivateProfileString(boot, shell_key, me, system_ini); }
-    GetPrivateProfileString("Vela", "Shell", progman, s, sizeof s, ini); return WritePrivateProfileString(boot, shell_key, is_vela(first_word(s)) ? progman : s, system_ini);
-}
 
 /* ---- when Windows starts ---- */
 static void breathe(void) { MSG m; while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) { PostQuitMessage(m.wParam); return; } TranslateMessage(&m); DispatchMessage(&m); } }
