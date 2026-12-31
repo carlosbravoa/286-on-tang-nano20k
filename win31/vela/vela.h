@@ -7,7 +7,7 @@
 #define SLOT_WIN 0                              /* 32 for the windows */
 #define SLOT_ART 32                             /* 16 of our own, in the order of art.h */
 #define SLOT_GRP 48                             /* the rest for the program groups */
-enum { ART_LOGO = SLOT_ART, ART_PROGRAMS, ART_FILES, ART_SETTINGS, ART_HELP, ART_RUN, ART_OFF, ART_WINDOW, ART_GROUP };
+enum { ART_LOGO = SLOT_ART, ART_PROGRAMS, ART_FILES, ART_SETTINGS, ART_HELP, ART_RUN, ART_OFF, ART_WINDOW, ART_GROUP, ART_DOCS };
 
 /* menu.c */
 #define M_LINE 1

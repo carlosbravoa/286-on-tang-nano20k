@@ -135,7 +135,7 @@ def start(v, what):
 def bar(v, *keys):                              # the menu of the taskbar
     v.click(610, 466, 2); time.sleep(.4); v.key(*keys)
 
-def menus(s, v): s(0); v.click(30, 465); s(.5); v.to(60, 300); s(.7); v.to(170, 340); s(.6); v.click(280, 372); s(1.8); v.key('ctrl-esc'); s()
+def menus(s, v): s(0); v.click(30, 465); s(.5); v.to(60, 274); s(.7); v.to(170, 314); s(.6); v.click(280, 346); s(1.8); v.key('ctrl-esc'); s()
 def buttons(s, v):
     v.click(140, 465); s(1); v.key('alt-spc'); time.sleep(.3); v.key('x'); s(1); v.click(140, 465); s(1); v.click(140, 465); s(1); v.click(140, 465, 2); s(.6); v.key('esc'); bar(v); s(.3); v.key('esc'); s(.5)
 def windows(s, v):
@@ -170,7 +170,7 @@ def wall(s, v):                                 # C:\\WINDOWS\\WIN.INI of this d
     s(.5); start(v, 'calc'); v.drag((300, 120), (450, 60)); s(1.5); v.key('alt-f4'); s(1); v.drag((40, 30), (200, 105)); s(.8)
 
 def desk_add(s, v):                             # the right button on a program of the Start menu; then Vela ends and starts again
-    v.key('ctrl-esc'); time.sleep(.4); v.key('p'); time.sleep(.6); v.key('ret'); time.sleep(.6); s(0); v.click(300, 390, 2); s(.7); v.key('down', 'down', 'ret'); s(1)
+    v.key('ctrl-esc'); time.sleep(.4); v.key('p'); time.sleep(.6); v.key('ret'); time.sleep(.6); s(0); v.click(300, 364, 2); s(.7); v.key('down', 'down', 'ret'); s(1)
     v.drag((40, 30), (350, 180)); time.sleep(.4); bar(v, 'up', 'ret'); s(1.2); v.key('alt-tab'); s(1); v.key('alt-a' if spanish else 'alt-f', 'up', 'up', 'ret'); time.sleep(.8); slash = 'alt_r-grave_accent' if spanish else 'backslash'; v.key('c', 'shift-dot' if spanish else 'shift-semicolon', slash); v.type('vela'); v.key(slash); v.type('vela.exe'); v.key('ret'); s(3)
 def desk_drop(s, v):                            # from File Manager: a program, a document, and a document on a program
     start(v, 'winfile'); s(1.5); v.drag((310, 225), (520, 430)); s(1); v.drag((310, 160), (440, 430)); s(1); v.key('alt-spc'); time.sleep(.3); v.key('m'); time.sleep(.2)
@@ -263,7 +263,7 @@ def s_edit(s, v):                               # the Start menu changed with th
     group(*mine, 'ret'); v.key('down', 'shift-f10'); time.sleep(.4); v.key('r', 'ret'); s(.7); v.key('ret'); time.sleep(1.2)
     group(*mine, 'shift-f10'); time.sleep(.3); v.key('r', 'ret'); time.sleep(.7); v.type('Own'); v.key('ret'); time.sleep(1.2)
     group('up', 'shift-f10'); time.sleep(.3); v.key('up', 'ret'); time.sleep(.7); v.type('Zz'); v.key('ret'); time.sleep(1.2); group('up'); s(.2); v.key('shift-f10'); time.sleep(.3); v.key('r', 'r', 'ret'); time.sleep(1.2)
-    v.click(30, 465); time.sleep(.4); v.to(60, 300); time.sleep(.6); v.click(170, 357, 2); s(.6); v.key('esc'); group(*mine, 'ret'); s(.3); v.key('esc', 'esc', 'esc')
+    v.click(30, 465); time.sleep(.4); v.to(60, 274); time.sleep(.6); v.click(170, 331, 2); s(.6); v.key('esc'); group(*mine, 'ret'); s(.3); v.key('esc', 'esc', 'esc')
     def check(d):
         g = groups(d); o = g.get('Own'); return d.bad + [f'groups: {list(g)}, in Own: {o and o.items}'] * (len(g) != 5 or not o or set(o.items) != {'Adding'} or o.items['Adding']['command'] != 'calc.exe')
     return check
@@ -277,13 +277,16 @@ def s_dos(s, v):                                # with no window on the desktop,
     v.key('ctrl-esc', 'p', 'down', 'down', 'ret'); time.sleep(.5); v.key('d'); dos = [s.text(True)]; s(.5); v.key('alt-esc'); dos.append(s.text(False)); s(1.5); v.key('ctrl-esc'); s(.6); v.key('esc')
     start(v, 'command.com'); dos.append(s.text(True)); s(.5); v.type('exit'); v.key('ret'); dos.append(s.text(False)); s(1); v.click(140, 466); dos.append(s.text(True)); s(.5); v.type('exit'); v.key('ret'); dos.append(s.text(False)); s(1.5)
     return lambda d: [f'text and Windows as they should be: {dos}'] * (not all(dos))
+def docs(s, v):                                  # the folder does not exist at first; then a link to it on the desktop
+    v.key('ctrl-esc'); s(.5); v.key('d'); s(3); v.key('alt-f4'); time.sleep(.8); v.key('ctrl-esc', 'down', 'down', 'shift-f10'); s(.5); v.key('up', 'ret'); s(.8); v.key('d', 'ret'); s(3)
+    return lambda d: d.bad + ['no DOCUMENT'] * (not any(n == 'DOCUMENT' and a & 16 for _, n, a, _, _ in d.f.entries())) + ['not in VELA.INI'] * (b'C:\\DOCUMENT\\' not in d.f.read('WINDOWS/VELA.INI'))
 def s_switch(s, v):                             # beside Program Manager: on; then it is the shell; off; then Program Manager
     s(.5); bar(v); s(.5); v.key('up', 'up', 'ret'); s(.8); v.key('ret'); time.sleep(1); bar(v); s(.5); v.key('esc'); v = s.again(lambda i: plain(i)); s.ready(); s(1); bar(v, 'up', 'ret'); s(.8); v.key('ret'); v = s.again(); s.progman(); s(1)
     return lambda d: d.bad + ['shell= is not as it was'] * (b'shell=progman.exe' not in d.f.read('WINDOWS/SYSTEM.INI').lower())
 def plain(img): f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b'')); f.save()
 def s_rescue(s, v): s.progman(); s(0); v.key('ret'); time.sleep(1); s.progman(); s(0)          # Vela cannot start: Program Manager does
 
-tests = dict(s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, paper=paper, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
+tests = dict(docs=docs, s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, paper=paper, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name); check = None
     try:

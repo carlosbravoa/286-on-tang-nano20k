@@ -64,6 +64,7 @@ BEGIN
     50, "Start Windows with Vela"
     51, "The next time, Windows starts with Vela and without Program Manager. To go back, choose this again."
     52, "The next time, Windows starts with Program Manager again."
+    53, "Documents"
 END
 
 STRINGTABLE
@@ -120,6 +121,7 @@ BEGIN
     550, "Iniciar Windows con Vela"
     551, "La pr\363xima vez, Windows empieza con Vela y sin el Administrador de programas. Para volver atr\341s, elija esto de nuevo."
     552, "La pr\363xima vez, Windows empieza de nuevo con el Administrador de programas."
+    553, "Documentos"
 END
 
 100 DIALOG 8, 130, 190, 62

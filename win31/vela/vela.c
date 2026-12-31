@@ -9,6 +9,7 @@
 #include <shellapi.h>
 #include <commdlg.h>
 #include <direct.h>
+#include <dos.h>
 #include "res.h"
 
 HWND bar, root; int cx_screen, cy_screen;
@@ -291,13 +292,14 @@ void fill_menu(Menu *m, int id)
     if (id >= ID_GROUP) { group_menu(m, id - ID_GROUP); return; }
     switch (id) {
     case ID_DESK: case ID_ICONS: case ID_FIXED: desk_menu(m, id); break;
-    case ID_ENTRY: menu_add(m, text(S_OPEN), -1, ID_OPEN, 0); menu_add(m, text(S_TO_DESK), -1, ID_TO_DESK, 0); menu_add(m, "", -1, 0, M_LINE);
+    case ID_ENTRY: menu_add(m, text(S_OPEN), -1, ID_OPEN, 0); menu_add(m, text(S_TO_DESK), -1, ID_TO_DESK, 0); if (entry == ID_DOCS) break;
+        menu_add(m, "", -1, 0, M_LINE);
         menu_add(m, text(S_UNLIST), -1, ID_REMOVE, 0); menu_add(m, text(S_PROPERTIES), -1, ID_PROPERTIES, 0); break;
     case ID_GROUPS:
         if (entry >= ID_GROUP) { menu_add(m, text(S_NEW), -1, ID_NEW, 0); menu_add(m, text(S_RENAME), -1, ID_RENAME, 0); menu_add(m, text(S_UNGROUP), -1, ID_REMOVE, 0); menu_add(m, "", -1, 0, M_LINE); }
         menu_add(m, text(S_NEW_GROUP), -1, ID_NEW_GROUP, 0); break;
     case 0:
-        menu_add(m, text(S_PROGRAMS), ART_PROGRAMS, ID_PROGRAMS, M_SUB); menu_add(m, text(S_FILES), ART_FILES, ID_FILES, 0); menu_add(m, text(S_SETTINGS), ART_SETTINGS, ID_SETTINGS, M_SUB);
+        menu_add(m, text(S_PROGRAMS), ART_PROGRAMS, ID_PROGRAMS, M_SUB); menu_add(m, text(S_DOCS), ART_DOCS, ID_DOCS, 0); menu_add(m, text(S_FILES), ART_FILES, ID_FILES, 0); menu_add(m, text(S_SETTINGS), ART_SETTINGS, ID_SETTINGS, M_SUB);
         menu_add(m, text(S_HELP), ART_HELP, ID_HELP, 0); menu_add(m, text(S_RUN), ART_RUN, ID_RUN, 0); menu_add(m, "", -1, 0, M_LINE); menu_add(m, text(S_OFF), ART_OFF, ID_OFF, 0); break;
     case ID_PROGRAMS: groups_menu(m); break;
     case ID_SETTINGS:
@@ -343,13 +345,31 @@ static void about_group(int id, POINT p)
 }
 static void about_item(int id, POINT p)
 {
-    static char msg[160]; static Shortcut s; int g = (id - ID_ITEM) / MAX_ITEMS, i = (id - ID_ITEM) % MAX_ITEMS;
+    static char msg[160]; static Shortcut s; int g = (id - ID_ITEM) / MAX_ITEMS, i = (id - ID_ITEM) % MAX_ITEMS; entry = id;
     switch (menu_track(ID_ENTRY, p.x, p.y, 1)) {
     case ID_OPEN: group_run(id); break;
     case ID_TO_DESK: if (group_get(g, i, &s)) desk_add(&s); break;
     case ID_REMOVE: if (group_get(g, i, &s)) { wsprintf(msg, text(S_UNLIST_ASK), (LPSTR)s.name); if (say(msg, MB_YESNO | MB_ICONQUESTION) == IDYES) item_delete(g, i); } break;
     case ID_PROPERTIES: if (group_get(g, i, &s) && shortcut_dialog(&s)) item_put(g, i, &s, 0, 0, 0); break;
     }
+}
+
+/* ---- the folder for documents: only a folder, made when it is wanted for the first time ---- */
+static BOOL documents(Shortcut *s)
+{
+    static char msg[160]; unsigned a; int n, there;
+    memset(s, 0, sizeof *s); strcpy(s->name, text(S_DOCS)); GetPrivateProfileString("Vela", "Documents", "", s->command, 66, ini);
+    if (!s->command[0]) { GetWindowsDirectory(s->command, 66); strcpy(s->command + 3, "DOCUMENT"); }        /* on the disk of Windows */
+    n = strlen(s->command); if (n > 3 && s->command[n - 1] == '\\') s->command[--n] = 0;
+    AnsiToOem(s->command, msg); there = n <= 3 || !_dos_getfileattr(msg, &a) && a & _A_SUBDIR || !mkdir(msg);
+    if (!there) { wsprintf(msg, text(S_NO_WRITE), (LPSTR)s->command); say(msg, MB_OK | MB_ICONEXCLAMATION); return FALSE; }
+    if (n > 3) strcat(s->command, "\\");
+    return TRUE;
+}
+static void about_documents(POINT p)
+{
+    static Shortcut s; int what; entry = ID_DOCS; what = menu_track(ID_ENTRY, p.x, p.y, 1);
+    if (what && documents(&s)) { if (what == ID_OPEN) files_window(s.command); else desk_add(&s); }
 }
 
 static void switch_shell(void)
@@ -368,6 +388,7 @@ static void command(int id)
     if (id >= ID_ITEM && id < ID_ITEM + 40 * MAX_ITEMS) { group_run(id); return; }
     switch (id) {
     case ID_FILES: files_window(""); break;
+    case ID_DOCS: { static Shortcut s; if (documents(&s)) files_window(s.command); break; }
     case ID_CONTROL: run("CONTROL.EXE", "", SW_SHOWNORMAL); break;
     case ID_PRINT: run("PRINTMAN.EXE", "", SW_SHOWNORMAL); break;
     case ID_SETUP: run("SETUP.EXE", "", SW_SHOWNORMAL); break;
@@ -397,8 +418,8 @@ static void start_menu(void)
     start_down = 1; InvalidateRect(bar, &r, FALSE); UpdateWindow(bar);
     id = menu_track(0, 2, cy_screen - HIGH + 2, 0);
     start_down = 0; InvalidateRect(bar, &r, FALSE); UpdateWindow(bar);
-    if (menu_right && (id >= ID_GROUP || id == ID_PROGRAMS)) {         /* the right button on a group or program: what to do with it */
-        POINT p; GetCursorPos(&p); if (id >= ID_ITEM) about_item(id, p); else about_group(id, p);
+    if (menu_right && (id >= ID_GROUP || id == ID_PROGRAMS || id == ID_DOCS)) {         /* the right button on a group or program: what to do with it */
+        POINT p; GetCursorPos(&p); if (id >= ID_ITEM) about_item(id, p); else if (id == ID_DOCS) about_documents(p); else about_group(id, p);
         return;
     }
     if (id) command(id);

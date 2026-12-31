@@ -159,8 +159,25 @@ logo='''
 ..kkkkkkkkkkkkkk
 ................
 ................
+''', documents='''
+.....kkkkkkk....
+.....kwwwwwkk...
+.yyyykwbbbwkwk..
+yYYYYkwwwwwkkkk.
+yYYYYkwbbbbbbwk.
+yYYYYkwwwwwwwwk.
+yYYYYkwbbbbbbwky
+yYYYYkwwwwwwwwkY
+yYyyyyyyyyyyyyyy
+yyYwYwYwYwYwYwYy
+yYYYYYYYYYYYYYYy
+yYwYwYwYwYwYwYYy
+yYYYYYYYYYYYYYYy
+yyyyyyyyyyyyyyyy
+kkkkkkkkkkkkkkkk
+................
 ''')
-out = sys.argv[1]; order = ['logo', 'programs', 'files', 'settings', 'help', 'run', 'off', 'window', 'group']
+out = sys.argv[1]; order = ['logo', 'programs', 'files', 'settings', 'help', 'run', 'off', 'window', 'group', 'documents']
 h = '/* made by icon.py */\nstatic const u8 pal[16][3] = {' + ','.join('{%d,%d,%d}' % c for c in P) + '};\n'
 def near(r, g, b): return min(range(16), key=lambda i: sum((P[i][k] / 255 - v / 7) ** 2 for k, v in enumerate((r, g, b))))
 h += 'static const u8 nearest[512] = {' + ','.join(str(near(i >> 6, i >> 3 & 7, i & 7)) for i in range(512)) + '};\n'

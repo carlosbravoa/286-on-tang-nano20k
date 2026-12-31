@@ -12,6 +12,8 @@ version (3.1.026), with the board's driver for 256 colours and with the VGA driv
 - **Instead of Program Manager:** *Start Windows with Vela*, in the menu of the right button on the clock. From the next start on, Windows starts with Vela, which
   runs what `load=`, `run=` and the StartUp group say (not the group if Shift is held down), knows the shortcut keys of the programs, and
   answers installers that want to add a group or icons. The same choice again brings Program Manager back.
+- **Documents**, in the Start menu: a link to one folder, `C:\DOCUMENT` (`Documents=` under `[Vela]` in `VELA.INI`), made when it is opened for the first time.
+  The right button puts it on the desktop.
 - **Desktop:** icons for programs and documents. Double click or Enter opens them; drag them to another place, several at once with a frame
   around them or Ctrl. The right button has a menu: arrange, new shortcut, background; and on an icon: open, remove, properties
   (name, program, directory, icon). To put something there: the right button on a program of the Start menu, or drag files from
