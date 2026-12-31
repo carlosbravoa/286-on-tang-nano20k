@@ -62,3 +62,4 @@ Vela does without. They cannot restart Windows or the computer either: those cho
   with the same bytes, and whether the disk is sound (`fsck.fat`).
 
 The Spanish test disk crashes ("Invalid Opcode") when a DOS prompt is opened, with Vela and without it.
+Its FreeDOS is not complete: it needs `SHARE.COM`. This is not a fault of Vela.
