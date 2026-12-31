@@ -5,7 +5,7 @@ your original is not changed.
 
     python3 tyrian286.py /path/to/your/tyrian TYRIAN
 
-Needs Python 3 and `ndisasm` (it comes with `nasm`). Copy the directory `TYRIAN` to the machine, for this one with
+Needs Python 3 and `nasm` with its `ndisasm`. Copy the directory `TYRIAN` to the machine, for this one with
 `tools/pc286ctl.py put` or through `dos-disk/`. Start `SETUP.EXE` once, then `TYRIAN.EXE` (`TYRIAN2K.EXE` in version 1.0). It needs
 an XMS driver: HIMEM.SYS or FDXMS286.SYS (the latter is on our card image).
 
@@ -28,8 +28,28 @@ The game is 16-bit code for Borland's protected mode and uses only a few 386 ins
 - The game's own option `FLICKER` is on from the start. Without it the game waits for the screen at each frame and then restarts the
   timer of the music, which plays 14 % slow on a 60 Hz screen like ours. (Typed after `TYRIAN` the option does nothing: `TYRIAN.EXE` does not
   pass it on.)
+- `FILE0001.EXE`: background tiles with holes (platforms, edges of the terrain) are drawn by runs of points (`tiles.asm`). The game copies
+  a tile without holes at once, but looks at each point of any other: 9 to 13 clocks for each on our machine. When a level is loaded, those
+  of the two upper layers now get a second form, "skip so many, copy so many", in 128 KB of extended memory; without that
+  memory the game draws them as before.
 
 If a file is not what the program expects, it stops.
+
+## Tiles by runs: what was measured
+
+72 real tiles in the simulator with the board's cache and memory: 4 to 5 times as fast, the same picture. With the maps of the levels that
+gives, for the backgrounds alone and the busiest screen of each layer added up (a frame has 29 ms at normal speed):
+
+| Episode, level | Before | By runs |
+|---|---|---|
+| 5, 3 | 57 ms | 14 ms |
+| 1, 16 | 56 ms | 18 ms |
+| 4, 13 | 54 ms | 20 ms |
+| 2, 2 | 47 ms | 25 ms |
+
+These are estimates; **the new drawing has not been on the board yet**. The game's own routines before and after the change, in an emulated CPU, on 70
+levels and on made-up tiles, in the GOG version and version 1.0: 6720 pictures, none different, also without the extra memory.
+In DOSBox-X with `cputype=286` demos of both versions run and look right.
 
 ## What has been tried
 
