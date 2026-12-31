@@ -4,7 +4,7 @@ Copyright (C) 2026 Carlos Bravo.  SPDX-License-Identifier: GPL-3.0-or-later
 
 DISK (see ../../vm/README.md) starts Windows with "win /s c:\\vela\\vela.exe", with MouseSpeed=0 in WIN.INI.  The tests run at the
 same time, each on its own copy of the disk.  Those of the file windows (f_...) put files in C:\\TEST, and read the disk afterwards.  "full" needs IRIS.EXE and A.BMP in the directory of Windows."""
-import os, shutil, subprocess, sys, time
+import os, shutil, struct, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'vm'))
 from vm import VM
@@ -16,17 +16,41 @@ class Sheet:
     def __init__(s, disk, out, name):
         s.name, s.out, s.pics = name, out, []; s.img = f'{out}/{name}.img'; shutil.copy(disk, s.img)
         if name.startswith('f_'): put_files(s.img)
+        if name.startswith('s_'): shell_disk(s.img, name)
         s.floppy = f'{out}/{name}.flp' if name == 'f_floppy' else None
         if s.floppy: open(s.floppy, 'wb').write(bytes(1474560)); subprocess.run(['/sbin/mkfs.fat', s.floppy], check=True, capture_output=True)
         s.v = VM(s.img, floppy=s.floppy)
+    def again(s, change=None):                  # the computer is turned off and on; change: something to do with the disk before
+        time.sleep(1.5); s.v.quit()
+        if change: change(s.img)
+        s.v = VM(s.img); return s.v
     def ready(s):                               # the taskbar is there
         for _ in range(60):
             time.sleep(.5); i = s.v.shot(f'{s.out}/{s.name}.png')
             if i.size == (640, 480) and i.getpixel((3, 456))[0] > 240 and i.getpixel((300, 455)) == i.getpixel((300, 477)): time.sleep(1.2); return True
         return False
+    def text(s, yes):                           # wait until the screen is in text mode (a DOS window), or is not
+        seen = 0
+        for _ in range(28):
+            time.sleep(.5)
+            i = s.v.shot(f'{s.out}/{s.name}.png')           # a DOS window that comes back is black in QEMU, with Program Manager too
+            if (i.size != (640, 480) or i.getextrema() == ((0, 0),) * 3) == yes: seen += 1         # for a while, for it is black between two modes as well
+            else: seen = 0
+            if seen == 4: return True
+        return False
+    def progman(s):                             # a window with a blue title is there, and no longer changes
+        last = None
+        for _ in range(80):
+            time.sleep(.5); i = s.v.shot(f'{s.out}/{s.name}.png'); n = i.size == (640, 480) and sum(c for c, p in i.getcolors(1 << 20) if p[0] == p[1] == 0 and 150 < p[2] < 200) > 3000
+            if n and last == (n, i.crop((230, 0, 640, 480)).tobytes()): return True
+            last = (n, i.crop((230, 0, 640, 480)).tobytes())
+        return False
     def __call__(s, wait=.6): time.sleep(wait); s.pics.append(s.v.shot(f'{s.out}/{s.name}.png').resize((640, 480)))
     def done(s, check=None):
-        s.v.quit(); s.bad = check(Disk(s.img)) if check else []; os.remove(s.img)
+        s.v.quit(); s.bad = []
+        try: s.bad = check(Disk(s.img)) if check else []
+        except (Exception, SystemExit) as e: s.bad = [f'{type(e).__name__}: {e}']           # a file that should be there is not
+        os.remove(s.img)
         if s.floppy: os.remove(s.floppy)
         W = Image.new('RGB', (1920, 480 * ((len(s.pics) + 2) // 3)))
         for k, i in enumerate(s.pics): W.paste(i, (k % 3 * 640, k // 3 * 480))
@@ -48,6 +72,55 @@ class Disk:                                     # what is on it when the test is
     def same(s, name, data):
         if name not in s.all or s.f.read(name) != data: s.bad.append('not the same: ' + name)
         return s
+def ini(img, file, section, **lines):           # sets lines of an .INI of Windows
+    f = Fat(img + '@4032'); t = f.read('WINDOWS/' + file).decode('latin1').split('\r\n'); at = next(i for i, l in enumerate(t) if l.strip().lower() == f'[{section}]'); end = next((i for i in range(at + 1, len(t)) if t[i].startswith('[')), len(t))
+    t[at + 1:end] = [f'{k}={v}' for k, v in lines.items()] + [l for l in t[at + 1:end] if l.split('=')[0].strip().lower() not in lines]; f.write('WINDOWS/' + file, '\r\n'.join(t).encode('latin1')); f.save()
+def shell_disk(img, name):                      # "win" starts what shell= says; DDETEST.EXE (built by the caller, DDETEST=its path) is there
+    f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b''))
+    if os.environ.get('DDETEST'): f.write('WINDOWS/DDETEST.EXE', open(os.environ['DDETEST'], 'rb').read())
+    f.write('DDE.TXT', DDE.replace('StartUp', 'Inicio' if spanish else 'StartUp').replace('\n', '\r\n').encode('latin1'))
+    if name == 's_rescue': f.remove('VELA/VELAHOOK.DLL')
+    if name == 's_setup': f.write('WINDOWS/PROGMAN.INI', b'[Settings]\r\nWindow=60 28 565 388 1\r\n[Groups]\r\n')
+    f.save()
+    if name in ('s_switch', 's_beside'): f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b'win /s', b'win /s c:\\vela\\vela.exe', 1)); f.save(); return
+    ini(img, 'SYSTEM.INI', 'boot', shell='c:\\vela\\vela.exe')
+    if name == 's_start': ini(img, 'WIN.INI', 'windows', load='calc.exe', run='c:\\vela\\vela.exe,clock.exe c:\\windows\\notepad.exe')
+class Grp:                                      # a group file, read and checked
+    def __init__(s, b):
+        w = lambda o: struct.unpack_from('<H', b, o)[0]; z = lambda o: b[o:b.index(b'\0', o)].decode('latin1')
+        s.bad = [] if b[:4] == b'PMCC' and not sum(struct.unpack_from(f'<{len(b) // 2}H', b)) & 65535 and w(6) <= len(b) else ['checksum or size']; s.name = z(w(22)); s.items = {}; s.tags = []; p = w(6)
+        while p < len(b):
+            i, n, c = struct.unpack_from('<3H', b, p); s.tags.append((i, n, b[p + 6:p + c]))
+            if i == 0xFFFF: s.bad += [] if p + 6 == len(b) else ['something after the last tag']; break
+            p += c
+        if s.tags and (s.tags[0] != (0x8000, 0xFFFF, b'PMCC') or s.tags[-1][0] != 0xFFFF): s.bad.append('tags')
+        for k in range(w(32)):
+            o = w(34 + 2 * k)
+            if not o: continue
+            d = struct.unpack_from('<2h10H', b, o); t = {i: x for i, n, x in s.tags if n == k}
+            if d[3] != 12 or d[4] != 128 or any(a + n > w(6) for a, n in zip(d[6:9], d[3:6])): s.bad.append(f'icon of item {k}: {d}')
+            s.items[z(d[9])] = dict(command=z(d[10]), icon=z(d[11]), index=d[2], at=d[:2], tags=t, slot=k)
+def groups(d):                                  # by name, through PROGMAN.INI
+    t = d.f.read('WINDOWS/PROGMAN.INI').decode('latin1').split('\r\n'); g = {}; at = 0
+    for l in t:
+        if l.startswith('['): at = l.lower() == '[groups]'
+        elif at and l.lower().startswith('group') and '=' in l:
+            x = Grp(d.f.read(l.split('=')[1].strip()[3:].replace('\\', '/'))); g[x.name] = x; d.bad += [f'{x.name}: {b}' for b in x.bad]
+    o = [l.split('=')[1].split() for l in t if l.lower().startswith('order=')]; d.bad += ['Order= has one twice'] * any(len(set(x)) != len(x) for x in o); return g
+DDE = '''R PROGMAN
+E [CreateGroup(Test Games)]
+E [AddItem(C:\\WINDOWS\\SOL.EXE,"Solitaire, new",C:\\WINDOWS\\SOL.EXE,0,-1,-1,C:\\VELA)] [AddItem(notepad.exe c:\\windows\\win.ini,Read Me)]
+E [additem(calc.exe,Small Calc,calc.exe,0,100,20,,1603,1)]
+E [ReplaceItem(Read Me)][AddItem(write.exe,Read Me 2)]
+E [DeleteItem(nothing)]
+E [ShowGroup(StartUp,2)][AddItem(clock.exe,Clock)]
+E [CreateGroup("Gone")][DeleteGroup(Gone)]
+E [CreateGroup(Nowhere)][Bad(]
+E [ExitProgman(1)]
+E [AddItem(a,b,c,d,e)]
+R Test Games
+R Nothing
+R Groups'''
 BIG = bytes(i * 7 + (i >> 8) & 255 for i in range(700000))
 def put_files(img):                             # C:\\TEST
     top = img + '.d'; shutil.rmtree(top, ignore_errors=True)
@@ -167,14 +240,57 @@ def f_two(s, v):                                # from one window to another; to
     start(v, 'notepad'); s(.3); v.drag((300, 12), (300, 404)); s(.8); v.click(300, 21); time.sleep(.5); v.drag((245, 212), (200, 446), stop=lambda: s(.3)); s(2)
     return lambda d: d.there('TEST/README', 'TEST/EMPTY/SONG.WAV').gone('TEST/SONG.WAV').bad
 
-tests = dict(f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, paper=paper, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
+def s_start(s, v):                              # as the shell: load=, run= (without Vela itself); the menu of the taskbar has no Exit Vela; Shut Down
+    s(2); s(2); bar(v); s(.5); v.key('esc', 'esc'); v.key('ctrl-esc'); time.sleep(.4); v.key('up', 'ret'); s(.8); v.key('ret'); time.sleep(2); s(1.5)
+def s_dde(s, v):                                # as an installer; then the startup group, and Program Manager reads it all
+    s(1); start(v, 'ddetest'); s(8); v.key('ctrl-esc', 'p'); time.sleep(.6); v.key('t'); s(1); v.key('esc', 'esc', 'esc'); v = s.again(); s.ready(); s(2); v.click(420, 380); v.key('ctrl-alt-c'); s(1.5)
+    v = s.again(lambda i: ini(i, 'SYSTEM.INI', 'boot', shell='progman.exe')); s.progman(); s(1); v.key('ctrl-tab'); s(1); v.key('ctrl-tab'); s(1); v.key('ctrl-tab'); s(1); v.key('ctrl-tab'); s(1)
+    def check(d):
+        t = d.f.read('DDEOUT.TXT').decode('latin1'); print(t) if os.environ.get('SHOW') else 0; got = [l.rsplit(': ', 1)[1] for l in t.split('\r\n') if l.startswith('E ') and ': ' in l]
+        if got != 'yes yes yes yes NO yes yes NO NO NO'.split() or not t.startswith('1 answered, window') or 'NO ANSWER' in t or '\r\nEND' not in t: d.bad.append('answers: ' + ' '.join(got) + t[:30])
+        g = groups(d); x = g.get('Test Games'); y = g.get('Inicio' if spanish else 'StartUp')
+        if not x or set(x.items) != {'Solitaire, new', 'Small Calc', 'Read Me 2'}: d.bad.append('items: ' + repr(x and list(x.items)))
+        else:
+            c = x.items['Small Calc']; d.bad += [f'item: {c}'] * (c['tags'].get(0x8102) != b'\x43\x06' or 0x8103 not in c['tags']); q = x.items['Solitaire, new']; d.bad += [f'item: {q}'] * (q['command'] != 'C:\\VELA\\SOL.EXE' or q['tags'].get(0x8101) != b'C:\\WINDOWS\\\0')
+        d.bad += ['Clock is not there'] * (not y or 'Clock' not in y.items) + ['Gone or Nowhere is there'] * ('Gone' in g or 'Nowhere' in g); return d.bad
+    return check
+def s_edit(s, v):                               # the Start menu changed with the right button and Shift+F10; Mine, then Own, is the fourth group in both languages
+    def group(*keys): v.key('ctrl-esc', 'p'); time.sleep(.6); v.key(*keys); time.sleep(.4)
+    mine = 'down', 'down', 'down'
+    v.key('ctrl-esc', 'p'); time.sleep(.5); v.key('left', 'shift-f10'); s(.6); v.key('down', 'ret'); time.sleep(.7); v.type('Mine'); s(.3); v.key('ret'); time.sleep(1.2)
+    for name, file in ('Sums', 'calc.exe'), ('Zap', 'clock.exe'): group(*mine, 'shift-f10'); s(.4); v.key('n', 'ret'); time.sleep(.7); v.type(name); v.key('tab'); v.type(file); s(.3); v.key('ret'); time.sleep(1.2)
+    group(*mine, 'ret'); s(.4); v.key('shift-f10'); s(.5); v.key('up', 'ret'); time.sleep(.8); v.type('Adding'); s(.3); v.key('ret'); time.sleep(1.2)
+    group(*mine, 'ret'); v.key('down', 'shift-f10'); time.sleep(.4); v.key('r', 'ret'); s(.7); v.key('ret'); time.sleep(1.2)
+    group(*mine, 'shift-f10'); time.sleep(.3); v.key('r', 'ret'); time.sleep(.7); v.type('Own'); v.key('ret'); time.sleep(1.2)
+    group('up', 'shift-f10'); time.sleep(.3); v.key('up', 'ret'); time.sleep(.7); v.type('Zz'); v.key('ret'); time.sleep(1.2); group('up'); s(.2); v.key('shift-f10'); time.sleep(.3); v.key('r', 'r', 'ret'); time.sleep(1.2)
+    v.click(30, 465); time.sleep(.4); v.to(60, 300); time.sleep(.6); v.click(170, 357, 2); s(.6); v.key('esc'); group(*mine, 'ret'); s(.3); v.key('esc', 'esc', 'esc')
+    def check(d):
+        g = groups(d); o = g.get('Own'); return d.bad + [f'groups: {list(g)}, in Own: {o and o.items}'] * (len(g) != 5 or not o or set(o.items) != {'Adding'} or o.items['Adding']['command'] != 'calc.exe')
+    return check
+def s_beside(s, v): c = s_edit(s, v); v.click(140, 466); s(1.5); return c      # the same with Program Manager there: it reads the groups again
+def s_setup(s, v):                              # Windows Setup makes the groups of Windows again
+    start(v, 'setup /p')
+    for _ in range(4): s(4)
+    s.progman(); v.key('ctrl-esc', 'p'); s(1)
+    return lambda d: [f'groups: {[(n, len(x.items)) for n, x in g.items()]}' for g in [groups(d)] if len(g) < 4 or d.bad] + d.bad
+def s_dos(s, v):                                # with no window on the desktop, from the Start menu; it asks for its icon and name; to Windows and back; a second one beside the first
+    v.key('ctrl-esc', 'p', 'down', 'down', 'ret'); time.sleep(.5); v.key('d'); dos = [s.text(True)]; s(.5); v.key('alt-esc'); dos.append(s.text(False)); s(1.5); v.key('ctrl-esc'); s(.6); v.key('esc')
+    start(v, 'command.com'); dos.append(s.text(True)); s(.5); v.type('exit'); v.key('ret'); dos.append(s.text(False)); s(1); v.click(140, 466); dos.append(s.text(True)); s(.5); v.type('exit'); v.key('ret'); dos.append(s.text(False)); s(1.5)
+    return lambda d: [f'text and Windows as they should be: {dos}'] * (not all(dos))
+def s_switch(s, v):                             # beside Program Manager: on; then it is the shell; off; then Program Manager
+    s(.5); bar(v); s(.5); v.key('up', 'up', 'ret'); s(.8); v.key('ret'); time.sleep(1); bar(v); s(.5); v.key('esc'); v = s.again(lambda i: plain(i)); s.ready(); s(1); bar(v, 'up', 'ret'); s(.8); v.key('ret'); v = s.again(); s.progman(); s(1)
+    return lambda d: d.bad + ['shell= is not as it was'] * (b'shell=progman.exe' not in d.f.read('WINDOWS/SYSTEM.INI').lower())
+def plain(img): f = Fat(img + '@4032'); f.write('FDAUTO.BAT', f.read('FDAUTO.BAT').replace(b' c:\\vela\\vela.exe', b'')); f.save()
+def s_rescue(s, v): s.progman(); s(0); v.key('ret'); time.sleep(1); s.progman(); s(0)          # Vela cannot start: Program Manager does
+
+tests = dict(s_start=s_start, s_beside=s_beside, s_setup=s_setup, s_dos=s_dos, s_dde=s_dde, s_edit=s_edit, s_switch=s_switch, s_rescue=s_rescue, f_ask=f_ask, f_cancel=f_cancel, f_words=f_words, f_two=f_two, f_floppy=f_floppy, f_drag=f_drag, f_desk=f_desk, f_look=f_look, f_ops=f_ops, f_bin=f_bin, f_props=f_props, desk_add=desk_add, desk_drop=desk_drop, desk=desk, desk_new=desk_new, desk_top=desk_top, paper=paper, wall=wall, menus=menus, buttons=buttons, windows=windows, dialogs=dialogs, full=full, restart=restart, reboot=reboot, dos=dos, look=look)
 def one(name):
     s = Sheet(sys.argv[1], sys.argv[2], name); check = None
     try:
-        if not s.ready(): return name + ': NO TASKBAR'
+        if name != 's_rescue' and not s.ready(): return name + ': NO TASKBAR'
         check = tests[name](s, s.v)
     finally: s.done(check)
     return name + (': FAILED ' + '; '.join(s.bad) if s.bad else ': the disk is right, look at ' if check else ': done, look at ') + f'{sys.argv[2]}/{name}.png'
 os.makedirs(sys.argv[2], exist_ok=True)
-with ThreadPoolExecutor(8) as e:
+with ThreadPoolExecutor(int(os.environ.get('VMS', 8))) as e:
     r = list(e.map(one, sys.argv[3:] or tests)); print('\n'.join(r)); sys.exit(any('NO TASKBAR' in x or 'FAILED' in x for x in r))

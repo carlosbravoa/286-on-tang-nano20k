@@ -33,7 +33,7 @@ static int bin_full(void)                       /* its list is there only when s
 }
 
 /* ---- icons ---- */
-static void name_of(char FAR *to, char FAR *path)       /* C:\WINDOWS\NOTEPAD.EXE: Notepad; C:\A\LETTER.TXT: Letter.txt */
+void name_of(char FAR *to, char FAR *path)       /* C:\WINDOWS\NOTEPAD.EXE: Notepad; C:\A\LETTER.TXT: Letter.txt */
 {
     char *p, *base; static char s[128];
     copy(s, path, sizeof s); for (p = base = s; *p; p++) if (*p == '\\' || *p == ':') base = p + 1;
@@ -42,7 +42,7 @@ static void name_of(char FAR *to, char FAR *path)       /* C:\WINDOWS\NOTEPAD.EX
     copy(to, base, MAX_TEXT);
 }
 
-static HICON find_icon(Shortcut FAR *s, u8 FAR *own)
+HICON icon_of(Shortcut FAR *s, u8 FAR *own)
 {
     static char file[144], prog[144]; int i; HICON h;
     *own = 0;
@@ -153,7 +153,7 @@ static void paint(HDC dc, RECT *what)
     int i, x, y; RECT r, c; HFONT f = SelectObject(dc, plain);
     for (i = 0; i < n; i++) {
         area(i, &r); if (!IntersectRect(&c, &r, what)) continue;
-        if (!it[i].icon) it[i].icon = find_icon(&it[i].s, &it[i].own);
+        if (!it[i].icon) it[i].icon = icon_of(&it[i].s, &it[i].own);
         place(it[i].cell, &x, &y); DrawIcon(dc, x + 22, y + 4, it[i].icon); label(dc, i);
     }
     SelectObject(dc, f);
@@ -202,7 +202,7 @@ static void stop(int finish)
 static void open(int i)
 {
     static Shortcut s; if (i < 0) return;
-    s = it[i].s; if (s.command[0] == '*') files_window(is_bin(&s) ? "/b" : "/c"); else if (is_folder(s.command)) files_window(s.command); else run(s.command, s.dir, SW_SHOWNORMAL);
+    s = it[i].s; if (s.command[0] == '*') files_window(is_bin(&s) ? "/b" : "/c"); else if (is_folder(s.command)) files_window(s.command); else run_shortcut(&s, SW_SHOWNORMAL, 0);
 }
 static void open_selected(void) { int i; static u8 which[MAX_DESK]; for (i = 0; i < n; i++) which[i] = it[i].sel; for (i = 0; i < n; i++) if (which[i]) open(i); }
 
@@ -234,7 +234,7 @@ static void show_icon(HWND d)
     RECT r; static char file[144]; HICON next;
     GetDlgItemText(d, ID_PROG, edited.command, sizeof edited.command); GetDlgItemText(d, ID_ICON, edited.icon, sizeof edited.icon); GetDlgItemText(d, ID_DIR, edited.dir, sizeof edited.dir);
     if (shown && shown_own) DestroyIcon(shown);
-    shown = edited.command[0] || edited.icon[0] ? find_icon(&edited, &shown_own) : 0;
+    shown = edited.command[0] || edited.icon[0] ? icon_of(&edited, &shown_own) : 0;
     copy(file, edited.icon[0] ? edited.icon : (char FAR *)first_word(edited.command), 128); DoEnvironmentSubst(file, sizeof file); next = shown_own ? ExtractIcon(inst, file, edited.index + 1) : 0;     /* is there another?  Asked how many there are, Windows loses a little memory each time */
     EnableWindow(GetDlgItem(d, ID_PREV), edited.index > 0); EnableWindow(GetDlgItem(d, ID_NEXT), (WORD)next > 1); if ((WORD)next > 1) DestroyIcon(next);
     GetWindowRect(GetDlgItem(d, ID_PIC), &r); ScreenToClient(d, (POINT *)&r.left); ScreenToClient(d, (POINT *)&r.right); InvalidateRect(d, &r, TRUE);
@@ -283,6 +283,7 @@ static void properties(int i)
     edited = it[i].s; if (!dialog(D_ITEM, ItemProc)) return;
     clean(edited.name); clean(edited.command); clean(edited.dir); clean(edited.icon); drop_icon(&it[i]); it[i].s = edited; refresh(i); save(i);
 }
+BOOL shortcut_dialog(Shortcut *s) { edited = *s; if (!dialog(D_ITEM, ItemProc)) return FALSE; *s = edited; return TRUE; }
 static void new_one(POINT p) { int i; memset(&edited, 0, sizeof edited); if (dialog(D_ITEM, ItemProc) && (i = add(&edited, (p.x - 2) / CELL_W, (p.y - 2) / CELL_H)) >= 0) { refresh(i); only(i); save_from(i, n); } }
 void desk_add(Shortcut FAR *s) { int i = add(s, 0, 0); if (i >= 0) { refresh(i); save_from(i, n); } }
 

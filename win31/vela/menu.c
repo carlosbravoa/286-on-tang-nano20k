@@ -3,6 +3,7 @@
 
    Those of Windows 3.1 do not.  Each open menu is a window; the first one has the mouse, whatever is under it. */
 #include "vela.h"
+#include "res.h"
 #define DEEP 4
 #define WAIT 250                                /* ms until a submenu opens */
 #define BANNER 22
@@ -136,6 +137,13 @@ static void choose(int n)
     chosen = t->id; done = 1;
 }
 
+static void right(int n)                        /* the right button: what can be done with it; groups have such a menu too */
+{
+    Item *t; if (lev[n].sel < 0) return;
+    t = &lev[n].item[lev[n].sel]; if (t->flags & M_GREY || t->flags & M_SUB && t->id < ID_GROUP && t->id != ID_PROGRAMS) return;
+    menu_right = 1; chosen = t->id; done = 1;
+}
+
 static void step(Menu *m, int by)
 {
     int i = m->sel, k;
@@ -157,7 +165,8 @@ static void key(WPARAM k)
         choose(n); if (depth > before) step(&lev[depth - 1], 1); break;
     case VK_LEFT: if (n) close_to(n); break;
     case VK_ESCAPE: if (n) close_to(n); else done = 1; break;
-    case VK_MENU: case VK_F10: done = 1; break;
+    case VK_F10: if (GetKeyState(VK_SHIFT) < 0) { right(n); break; }         /* fall through */
+    case VK_MENU: done = 1; break;
     }
 }
 
@@ -179,7 +188,7 @@ void menu_cancel(void) { if (depth && !done) { done = 1; PostMessage(owner, WM_N
 int menu_track(int id, int x, int y, int below)
 {
     HWND w = root;
-    MSG m; int n, i; HWND before = GetActiveWindow();
+    MSG m; int n, i; HWND before = GetActiveWindow(); POINT was; GetCursorPos(&was);
     if (depth) return 0;
     owner = w; chosen = done = menu_right = 0;
     SetActiveWindow(w); SetFocus(w); open(id, x, y, below ? -2 : -1);
@@ -190,6 +199,8 @@ int menu_track(int id, int x, int y, int below)
         if (done || GetCapture() != lev[0].win) break;
         switch (m.message) {
         case WM_MOUSEMOVE: case WM_NCMOUSEMOVE:
+            if (m.pt.x == was.x && m.pt.y == was.y) break;     /* Windows sends one when a window opens, too */
+            was = m.pt;
             i = hit(m.pt, &n);
             if (n >= 0) { int k; for (k = 0; k < n; k++) select(&lev[k], opened[k]); select(&lev[n], i); SetTimer(lev[0].win, 1, WAIT, NULL); }
             else if (depth) { if (!(lev[depth - 1].sel >= 0 && lev[depth - 1].item[lev[depth - 1].sel].flags & M_SUB)) select(&lev[depth - 1], -1); }
@@ -197,8 +208,8 @@ int menu_track(int id, int x, int y, int below)
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_NCLBUTTONDOWN: case WM_NCRBUTTONDOWN:
             i = hit(m.pt, &n); if (n < 0) done = 1; else { select(&lev[n], i); if (i >= 0 && lev[n].item[i].flags & M_SUB) open_sub(n); }
             break;
-        case WM_LBUTTONUP: case WM_RBUTTONUP:
-            i = hit(m.pt, &n); if (n >= 0 && i >= 0 && !(lev[n].item[i].flags & M_SUB)) { select(&lev[n], i); menu_right = m.message == WM_RBUTTONUP; choose(n); }
+        case WM_LBUTTONUP: i = hit(m.pt, &n); if (n >= 0 && i >= 0 && !(lev[n].item[i].flags & M_SUB)) { select(&lev[n], i); choose(n); } break;
+        case WM_RBUTTONUP: i = hit(m.pt, &n); if (n >= 0 && i >= 0) { select(&lev[n], i); right(n); }
             break;
         case WM_TIMER:
             if (m.hwnd == lev[0].win) { POINT p; GetCursorPos(&p); i = hit(p, &n); if (n >= 0 && i >= 0 && i == lev[n].sel) open_sub(n); }

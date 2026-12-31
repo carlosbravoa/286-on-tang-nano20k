@@ -31,15 +31,24 @@ typedef struct { char name[MAX_TEXT], command[128], dir[68], icon[68]; int index
 /* groups.c */
 #define ID_GROUP 1000                           /* + group: its menu */
 #define ID_ITEM  2000                           /* + group * MAX_ITEMS + item */
-void groups_menu(Menu *m); void group_menu(Menu *m, int g); void group_run(int id); BOOL group_item(int id, Shortcut *s);
+void groups_menu(Menu *m); void group_menu(Menu *m, int g); void group_run(int id); BOOL group_item_at(int id, Shortcut *s); int group_key(int key);
 
 /* desktop.c */
 BOOL desk_open(int high); void desk_close(void); void desk_down(void); void desk_words(void); void desk_focus(int on); void desk_key(UINT msg, WPARAM k);
 void desk_menu(Menu *m, int id); void desk_add(Shortcut FAR *s);
+BOOL shortcut_dialog(Shortcut *s); void name_of(char FAR *to, char FAR *path);
+HICON icon_of(Shortcut FAR *s, u8 FAR *own);      /* own: destroy it afterwards */
+
+/* shell.c */
+extern HWND pm;                                 /* installers take it for Program Manager */
+extern int is_shell;                            /* Windows started this instead of Program Manager */
+BOOL shell_open(void); void shell_close(void); void shell_startup(char FAR *args); int shell_on(void); BOOL shell_set(int on);
+void shell_changed(void);                       /* the groups are not what they were */
+void run_shortcut(Shortcut *s, int show, int key);
 
 /* vela.c */
 extern HWND bar, root /* has the keyboard for the taskbar, the menus and the desktop; not seen */; extern int cx_screen, cy_screen;
-void run(char FAR *line, char FAR *dir, int show);
+HINSTANCE run(char FAR *line, char FAR *dir, int show);
 DWORD WINAPI DoEnvironmentSubst(LPSTR, WORD);    /* SHELL.DLL */
 void take_focus(void); void background(void); void files_window(char FAR *what);     /* VELAFILE, with that on its command line */
  int say(char *what, int kind); int dialog(int id, DLGPROC f); void put_dialog(HWND d, int middle);

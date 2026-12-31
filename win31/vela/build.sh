@@ -9,12 +9,12 @@ cc="wcc -zq -mm -2 -bt=windows -s -wx -wcd=303 -ox -i=$obj"
 wcc -zq -ms -2 -bt=windows -bd -zu -s -wx -wcd=303 -os -fo=velahook.o "$here/velahook.c"
 wlink op q sys windows_dll op map name "$out/VELAHOOK.DLL" file velahook.o \
     segment type code preload fixed segment type data preload fixed
-for f in vela menu groups icons desktop common; do $cc -zW -fo=$f.o "$here/$f.c" & done
+for f in vela menu groups grpedit shell icons desktop common; do $cc -zW -fo=$f.o "$here/$f.c" & done
 for f in files list tree drag ops bin props dos; do $cc -zW -fo=f_$f.o "$here/files/$f.c" & done
 $cc -zW -DFILES -fo=f_icons.o "$here/icons.c" & wait
-for f in vela menu groups icons desktop common f_files f_list f_tree f_drag f_ops f_bin f_props f_dos f_icons; do test -f $f.o; done
+for f in vela menu groups grpedit shell icons desktop common f_files f_list f_tree f_drag f_ops f_bin f_props f_dos f_icons; do test -f $f.o; done
 wrc -q -r -bt=windows -i="$here" -i="$obj" -i="$WATCOM/h/win" -fo=vela.res "$here/vela.rc"
-wlink op q sys windows op stack=10k,heapsize=2k op map,static name "$out/VELA.EXE" file vela.o,menu.o,groups.o,icons.o,desktop.o,common.o lib commdlg,shell op res=vela.res
+wlink op q sys windows op stack=10k,heapsize=2k op map,static name "$out/VELA.EXE" file vela.o,menu.o,groups.o,grpedit.o,shell.o,icons.o,desktop.o,common.o lib commdlg,shell op res=vela.res
 wrc -q -r -bt=windows -i="$here/files" -i="$obj" -i="$WATCOM/h/win" -fo=files.res "$here/files/files.rc"
 wlink op q sys windows op stack=12k,heapsize=4k op map,static name "$out/VELAFILE.EXE" file f_files.o,f_list.o,f_tree.o,f_drag.o,f_ops.o,f_bin.o,f_props.o,f_dos.o,f_icons.o,common.o \
     lib shell,toolhelp op res=files.res
