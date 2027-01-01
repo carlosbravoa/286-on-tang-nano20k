@@ -3,6 +3,7 @@
 #   make boot           boot the test card image in the simulator
 #   make card           the SD card image, with what is in dos-disk/
 #   make bitstream      Gowin build for the Tang Nano 20K (never flashes); LINES=449: 640x400 at 70 Hz
+#                       GOWIN_HOME: where Gowin is installed (the directory that has IDE/ in it)
 S := ref/SPK286
 # The CPU without the hardware task switch (rtl/cpu_trim has a stand-in that faults).
 # NOLOADALL=1 leaves LOADALL out as well (Microsoft's HIMEM.SYS needs it); FULLCPU=1 builds
@@ -71,8 +72,13 @@ build/simsys: $(RTL) $(SYS) $(CPU) sim/sim_main.cpp build/bios16.hex build/hid_t
 	verilator $(VFLAGS) --top-module pc286_system -Mdir build/obj_sys -o ../simsys \
 	    $(CPU) $(RTL) $(SYS) sim/sim_main.cpp -CFLAGS "-O3 -march=native -DSYSTEM" > build/verilator_sys.log 2>&1 || (tail -40 build/verilator_sys.log; false)
 
+GOWIN_HOME ?= $(HOME)/Documents/gowin
+# Gowin's own libraries, for gw_sh only: they break other programs
+GW_SH = LD_LIBRARY_PATH="$(GOWIN_HOME)/IDE/lib" QT_PLUGIN_PATH="$(GOWIN_HOME)/IDE/plugins/qt" QT_QPA_PLATFORM=minimal "$(GOWIN_HOME)/IDE/bin/gw_sh"
+
 bitstream: build/bios16.hex build/hid_table.hex $(filter $(C)/%,$(CPU))
-	FULLCPU=$(FULLCPU) PLAINCPU=$(PLAINCPU) NOLOADALL=$(NOLOADALL) LINES=$(LINES) QT_QPA_PLATFORM=offscreen $(HOME)/Documents/gowin/IDE/bin/gw_sh.sh board/build.tcl > build/gowin.log 2>&1 || (grep ERROR build/gowin.log; false)
+	@test -x "$(GOWIN_HOME)/IDE/bin/gw_sh" || { echo "No Gowin in $(GOWIN_HOME): make bitstream GOWIN_HOME=/path/to/gowin"; false; }
+	FULLCPU=$(FULLCPU) PLAINCPU=$(PLAINCPU) NOLOADALL=$(NOLOADALL) LINES=$(LINES) $(GW_SH) board/build.tcl > build/gowin.log 2>&1 || (grep ERROR build/gowin.log || tail -5 build/gowin.log; false)
 	@grep -A4 "Resource Usage Summary" -m1 build/gowin/pc286/impl/pnr/pc286.rpt.txt | tail -3
 
 # The SD card image: C: with FreeDOS, the XMS driver and everything in dos-disk/ (not in git:

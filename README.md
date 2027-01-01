@@ -204,12 +204,15 @@ memory). The same tool talks to the simulator: `build/simsys --pty build/pty ...
 
 ## Building
 
-Needs: Verilator 5, NASM, Python 3, the Gowin IDE (for the bitstream).
+Needs: Verilator 5, NASM, Python 3, the Gowin IDE (for the bitstream; the Education edition is enough and needs no
+licence, tried with V1.9.11.03). `make bitstream` looks for Gowin in `~/Documents/gowin`; if yours is somewhere else, set
+`GOWIN_HOME` to the directory that has `IDE/` in it.
 
     git clone https://github.com/aitorgomez-net/SPK286 ref/SPK286
     make sim                 # the BIOS and the fast simulator (build/sim)
     make build/simsys        # the whole system with video (build/simsys), slower
     make bitstream           # Gowin: build/gowin/pc286/impl/pnr/pc286.fs
+    make bitstream GOWIN_HOME=/opt/gowin   # the same, with Gowin in another place
     make bitstream LINES=449 # the same with the 640x400 at 70 Hz raster
 
     build/sim --sd build/card.img --screen --expect 'A:\>' --type 'dir\r'
