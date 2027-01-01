@@ -1,6 +1,6 @@
 # Gowin build of the 286 machine for the Tang Nano 20K.
-#   QT_QPA_PLATFORM=offscreen gw_sh.sh board/build.tcl      (or: make bitstream)
-# Needs LM_LICENSE_FILE for place and route. Run "make sim" first: it builds the BIOS.
+#   make bitstream GOWIN_HOME=/path/to/gowin      (it makes the BIOS and the CPU first, then runs this with gw_sh)
+# Gowin's Education edition (tried with V1.9.11.03) needs no licence; the Standard edition wants LM_LICENSE_FILE.
 set root [file normalize [file dirname [info script]]/..]
 # the CPU: the faster copy that make puts in build/cpu_fast (see rtl/cpu_fast), or SPK286 almost as it is
 set spk "$root/build/cpu_fast"
